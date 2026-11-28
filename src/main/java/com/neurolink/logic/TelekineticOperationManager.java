@@ -62,6 +62,8 @@ public final class TelekineticOperationManager {
         float breakProgress;
         int hoverTicks;
         BlockPos activeCrackPos;
+        int standbySlotIndex;
+        int standbyRecoveryTicks;
 
         ToolSession(RegistryKey<World> dimensionKey) {
             this.dimensionKey = dimensionKey;
@@ -194,7 +196,7 @@ public final class TelekineticOperationManager {
 
         assignTargetFromLook(player, world, hostedStack, maxRange, session);
 
-        Vec3d spawnPos = computeInitialSpawnPos(player, session);
+        Vec3d spawnPos = computeInitialSpawnPos(player, world, session);
         toolEntity.refreshPositionAndAngles(spawnPos.x, spawnPos.y, spawnPos.z, player.getYaw(), 0.0f);
         toolEntity.setOwnerUuid(player.getUuid());
         toolEntity.setToolStack(hostedStack);
@@ -487,13 +489,17 @@ public final class TelekineticOperationManager {
         }
 
         if (session.targetBlockPos == null) {
-            Vec3d look = player.getRotationVec(1.0f).normalize();
-            Vec3d right = new Vec3d(-look.z, 0.0, look.x);
-            if (right.lengthSquared() > 1.0E-4) {
-                right = right.normalize();
-            }
-            Vec3d idlePos = player.getEyePos().add(look.multiply(2.2)).add(right.multiply(0.9)).add(0.0, -0.3, 0.0);
-            toolEntity.setDesiredPosition(idlePos);
+            TelekineticStandbyPlacement.StandbyDecision decision = TelekineticStandbyPlacement.resolveStandbyPosition(
+                    player.getEyePos(),
+                    player.getRotationVec(1.0f),
+                    player.getYaw(),
+                    session.standbySlotIndex,
+                    session.standbyRecoveryTicks,
+                    TelekineticStandbyPlacement.createWorldClearanceProbe(world, toolEntity)
+            );
+            session.standbySlotIndex = decision.slotIndex();
+            session.standbyRecoveryTicks = decision.recoveryTicks();
+            toolEntity.setDesiredPosition(decision.position());
             toolEntity.setWorking(false);
             toolEntity.setTargetPos(null);
             return;
@@ -845,12 +851,21 @@ public final class TelekineticOperationManager {
         }
     }
 
-    private static Vec3d computeInitialSpawnPos(ServerPlayerEntity player, ToolSession session) {
+    private static Vec3d computeInitialSpawnPos(ServerPlayerEntity player, ServerWorld world, ToolSession session) {
         if (session.targetBlockPos != null) {
             return computeStandoffPos(player.getEyePos(), session.targetBlockPos);
         }
-        Vec3d look = player.getRotationVec(1.0f).normalize();
-        return player.getEyePos().add(look.multiply(TelekineticOperationConstants.DEFAULT_HOVER_DISTANCE));
+        TelekineticStandbyPlacement.StandbyDecision decision = TelekineticStandbyPlacement.resolveStandbyPosition(
+                player.getEyePos(),
+                player.getRotationVec(1.0f),
+                player.getYaw(),
+                0,
+                0,
+                TelekineticStandbyPlacement.createWorldClearanceProbe(world, player)
+        );
+        session.standbySlotIndex = decision.slotIndex();
+        session.standbyRecoveryTicks = decision.recoveryTicks();
+        return decision.position();
     }
 
     private static Vec3d computeStandoffPos(Vec3d ownerEye, BlockPos targetPos) {

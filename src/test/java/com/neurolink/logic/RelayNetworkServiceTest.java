@@ -44,4 +44,18 @@ class RelayNetworkServiceTest {
         );
         assertTrue(beyond.minRatio() > 1.0);
     }
+
+    @Test
+    void tierBodyRadiusDistinguishesIntermediate48AndAdvanced80Ranges() {
+        Vec3d body = new Vec3d(0, 64, 0);
+        Vec3d mobAt60 = new Vec3d(60, 64, 0);
+
+        RelayNetworkService.SignalResult t2Signal = RelayNetworkService.evaluateSignal(body, mobAt60, List.of(), 48.0);
+        RelayNetworkService.SignalResult t3Signal = RelayNetworkService.evaluateSignal(body, mobAt60, List.of(), 80.0);
+
+        assertEquals(60.0 / 48.0, t2Signal.minRatio(), 1e-6);
+        assertTrue(t2Signal.minRatio() > 1.0, "60m exceeds T2 48m base signal radius");
+        assertEquals(60.0 / 80.0, t3Signal.minRatio(), 1e-6);
+        assertTrue(t3Signal.minRatio() < 1.0, "60m fits inside T3 80m base signal radius");
+    }
 }

@@ -217,13 +217,21 @@ public final class NeuralProjectionManager {
         }
 
         NeuralChipType neededChip = NeuralProbeItem.requiredChipForMob(mob);
-        if (neededChip == null || !NeuralInterfaceItem.hasChip(equipped, neededChip)) {
+        if (neededChip == null) {
+            player.sendMessage(Text.translatable("message.neurolink.proj_missing_chip"), true);
+            return;
+        }
+        if (neededChip.tier() > iface.getTier()) {
+            player.sendMessage(Text.translatable("message.neurolink.need_chip_tier", neededChip.tier()), true);
+            return;
+        }
+        if (!NeuralInterfaceItem.hasChip(equipped, neededChip)) {
             player.sendMessage(Text.translatable("message.neurolink.proj_missing_chip"), true);
             return;
         }
 
         RelayNetworkService.SignalResult signal = RelayNetworkService.evaluateSignal(
-                player.getPos(), mob.getPos(), RelayNetworkService.getLoadedRelays(world.getRegistryKey())
+                player.getPos(), mob.getPos(), RelayNetworkService.getLoadedRelays(world.getRegistryKey()), iface.getBaseRange()
         );
         if (signal.minRatio() > OverloadCalculator.OVERLOAD_DISCONNECT_RATIO) {
             player.sendMessage(Text.translatable("message.neurolink.proj_out_of_range"), true);
@@ -458,9 +466,12 @@ public final class NeuralProjectionManager {
             return;
         }
 
+        double signalRadius = comp.getEquippedInterface().getItem() instanceof NeuralInterfaceItem iface
+                ? iface.getBaseRange()
+                : OverloadCalculator.BODY_SIGNAL_RADIUS;
         // Evaluate signal graph through Copper-Amethyst Relays
         RelayNetworkService.SignalResult signal = RelayNetworkService.evaluateSignal(
-                body.getPos(), mob.getPos(), RelayNetworkService.getLoadedRelays(world.getRegistryKey())
+                body.getPos(), mob.getPos(), RelayNetworkService.getLoadedRelays(world.getRegistryKey()), signalRadius
         );
         comp.setLastSignalRatio(signal.minRatio());
 

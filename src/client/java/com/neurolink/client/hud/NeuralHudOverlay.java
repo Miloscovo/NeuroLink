@@ -79,8 +79,12 @@ public final class NeuralHudOverlay {
 
         if (isEquipped) {
             NeuralInterfaceItem iface = (NeuralInterfaceItem) equipped.getItem();
-            int primary = iface.supportsProjection() ? ArDrawHelper.COLOR_CYAN : ArDrawHelper.COLOR_CYAN_SOFT;
-            int secondary = iface.supportsProjection() ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN_DIM;
+            int primary = iface.getTier() >= 3
+                    ? ArDrawHelper.COLOR_AMBER
+                    : (iface.supportsProjection() ? ArDrawHelper.COLOR_CYAN : ArDrawHelper.COLOR_CYAN_SOFT);
+            int secondary = iface.getTier() >= 3
+                    ? ArDrawHelper.COLOR_AMETHYST_BRIGHT
+                    : (iface.supportsProjection() ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN_DIM);
             ArDrawHelper.drawVisorCornerBrackets(context, width, height, projecting ? projBoot : equipBoot, primary, secondary);
         }
 

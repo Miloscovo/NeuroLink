@@ -113,8 +113,12 @@ public final class LeftTelemetryPanelRenderer {
         }
 
         try {
-            int frameBorder = iface.supportsProjection() ? ArDrawHelper.COLOR_AMETHYST : ArDrawHelper.COLOR_CYAN_DIM;
-            int headerAccent = iface.supportsProjection() ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN;
+            int frameBorder = iface.getTier() >= 3
+                    ? ArDrawHelper.COLOR_AMBER
+                    : (iface.supportsProjection() ? ArDrawHelper.COLOR_AMETHYST : ArDrawHelper.COLOR_CYAN_DIM);
+            int headerAccent = iface.getTier() >= 3
+                    ? ArDrawHelper.COLOR_AMBER
+                    : (iface.supportsProjection() ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN);
 
             // Main chamfered frame
             ArDrawHelper.drawChamferedPanel(

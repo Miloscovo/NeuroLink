@@ -8,7 +8,7 @@ public enum NeuralChipType {
     TELEKINETIC_PULL("chip_telekinetic_pull", 1, 1),
     TELEKINETIC_OPERATION("chip_telekinetic_operation", 1, 2),
     LIGHT_LINK("chip_light_link", 2, 2),
-    ASSAULT_HIJACK("chip_assault_hijack", 2, 3);
+    ASSAULT_HIJACK("chip_assault_hijack", 3, 3);
 
     private final String id;
     private final int tier;

@@ -36,8 +36,11 @@ public class NeuralChipItem extends Item {
 
     @Override
     public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
+        Formatting tierColor = getTier() >= 3
+                ? Formatting.GOLD
+                : (getTier() == 2 ? Formatting.LIGHT_PURPLE : Formatting.AQUA);
         tooltip.add(Text.translatable("tooltip.neurolink.chip_meta", getTier(), getBandwidthCost())
-                .formatted(getTier() == 1 ? Formatting.AQUA : Formatting.LIGHT_PURPLE));
+                .formatted(tierColor));
         tooltip.add(Text.translatable("tooltip.neurolink." + chipType.id())
                 .formatted(Formatting.GRAY));
     }

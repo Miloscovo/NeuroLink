@@ -81,6 +81,26 @@ public final class ClientOperationHandler {
         return deployPreviewOptimal;
     }
 
+    public static boolean isHighlightedTool(Entity entity) {
+        if (!(entity instanceof TelekineticToolEntity tool) || !tool.isAlive()) {
+            return false;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || ClientProjectionState.isProjecting()) {
+            return false;
+        }
+        return tool.getOwnerUuid()
+                .map(ownerUuid -> ownerUuid.equals(client.player.getUuid()))
+                .orElse(false);
+    }
+
+    public static int getToolOutlineColor(TelekineticToolEntity tool) {
+        return TelekineticOperationConstants.resolveToolOutlineColor(
+                tool != null && tool.isWorking(),
+                operationOverload
+        );
+    }
+
     public static void onTelemetryPacket(float overload) {
         operationOverload = overload;
     }

@@ -23,9 +23,14 @@ public final class ModItems {
             new NeuralInterfaceItem(1, 3, 24, new Item.Settings())
     );
 
+    public static final NeuralInterfaceItem INTERMEDIATE_NEURAL_INTERFACE = register(
+            "intermediate_neural_interface",
+            new NeuralInterfaceItem(2, 5, 48, new Item.Settings())
+    );
+
     public static final NeuralInterfaceItem ADVANCED_NEURAL_INTERFACE = register(
             "advanced_neural_interface",
-            new NeuralInterfaceItem(2, 6, 64, new Item.Settings())
+            new NeuralInterfaceItem(3, 8, 80, new Item.Settings())
     );
 
     public static final NeuralProbeItem NEURAL_PROBE = register(
@@ -66,6 +71,7 @@ public final class ModItems {
                     .icon(() -> new ItemStack(ADVANCED_NEURAL_INTERFACE))
                     .entries((context, entries) -> {
                         entries.add(BASIC_NEURAL_INTERFACE);
+                        entries.add(INTERMEDIATE_NEURAL_INTERFACE);
                         entries.add(ADVANCED_NEURAL_INTERFACE);
                         entries.add(NEURAL_PROBE);
                         entries.add(ModBlocks.COPPER_AMETHYST_RELAY);

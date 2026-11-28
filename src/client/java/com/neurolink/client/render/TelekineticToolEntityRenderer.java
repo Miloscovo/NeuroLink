@@ -1,6 +1,8 @@
 package com.neurolink.client.render;
 
 import com.neurolink.entity.TelekineticToolEntity;
+import com.neurolink.logic.NeuralRenderMath;
+import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.EntityRenderer;
@@ -54,11 +56,18 @@ public class TelekineticToolEntityRenderer extends EntityRenderer<TelekineticToo
             matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-15.0f));
         }
 
+        int blockLight = LightmapTextureManager.getBlockLightCoordinates(light);
+        int skyLight = LightmapTextureManager.getSkyLightCoordinates(light);
+        int effectiveLight = LightmapTextureManager.pack(
+                NeuralRenderMath.applyMinimumBlockLight(blockLight, NeuralRenderMath.MIN_TOOL_BLOCK_LIGHT),
+                skyLight
+        );
+
         matrices.scale(1.2f, 1.2f, 1.2f);
         this.itemRenderer.renderItem(
                 stack,
                 ModelTransformationMode.FIXED,
-                light,
+                effectiveLight,
                 OverlayTexture.DEFAULT_UV,
                 matrices,
                 vertexConsumers,

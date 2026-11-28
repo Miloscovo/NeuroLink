@@ -9,7 +9,8 @@ import net.minecraft.util.math.MathHelper;
  */
 public final class NeuralEnergyRules {
     public static final int T1_MAX_ENERGY = 1_000;
-    public static final int T2_MAX_ENERGY = 4_000;
+    public static final int T2_MAX_ENERGY = 2_500;
+    public static final int T3_MAX_ENERGY = 6_000;
 
     public static final int GAZE_REDSTONE_COST = 5;
     public static final int TELEKINESIS_PULL_COST = 10;
@@ -41,6 +42,9 @@ public final class NeuralEnergyRules {
     }
 
     public static int getMaxEnergyForTier(int tier) {
+        if (tier >= 3) {
+            return T3_MAX_ENERGY;
+        }
         return tier >= 2 ? T2_MAX_ENERGY : T1_MAX_ENERGY;
     }
 

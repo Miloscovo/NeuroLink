@@ -8,10 +8,12 @@ class NeuralEnergyRulesTest {
     @Test
     void tierCapacitiesAndBarMath() {
         assertEquals(1_000, NeuralEnergyRules.getMaxEnergyForTier(1));
-        assertEquals(4_000, NeuralEnergyRules.getMaxEnergyForTier(2));
+        assertEquals(2_500, NeuralEnergyRules.getMaxEnergyForTier(2));
+        assertEquals(6_000, NeuralEnergyRules.getMaxEnergyForTier(3));
 
         assertEquals(0, NeuralEnergyRules.computeItemBarStep(0, 1_000));
-        assertEquals(1, NeuralEnergyRules.computeItemBarStep(1, 4_000));
+        assertEquals(1, NeuralEnergyRules.computeItemBarStep(1, 2_500));
+        assertEquals(1, NeuralEnergyRules.computeItemBarStep(1, 6_000));
         assertEquals(13, NeuralEnergyRules.computeItemBarStep(1_000, 1_000));
 
         assertEquals(NeuralEnergyRules.COLOR_NORMAL & 0xFFFFFF, NeuralEnergyRules.computeEnergyColorRgb(500, 1_000));

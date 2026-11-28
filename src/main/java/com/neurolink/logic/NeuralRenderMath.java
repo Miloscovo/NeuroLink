@@ -6,8 +6,15 @@ package com.neurolink.logic;
 public final class NeuralRenderMath {
     public static final float HELMET_EXPANSION_SCALE = 1.14f;
     public static final float HEAD_CENTER_Y_BLOCKS = -4.0f / 16.0f;
+    public static final int MIN_TOOL_BLOCK_LIGHT = 11;
 
     private NeuralRenderMath() {
+    }
+
+    public static int applyMinimumBlockLight(int currentBlockLight, int minBlockLight) {
+        int clampedCurrent = Math.max(0, Math.min(15, currentBlockLight));
+        int clampedMin = Math.max(0, Math.min(15, minBlockLight));
+        return Math.max(clampedCurrent, clampedMin);
     }
 
     public static float resolveHeadScale(boolean hasHeadEquipment) {

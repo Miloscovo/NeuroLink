@@ -1,12 +1,12 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    " C ",
-    "CAC",
+    " I ",
+    "IAI",
     " R "
   ],
   "key": {
-    "C": { "item": "minecraft:copper_ingot" },
+    "I": { "item": "minecraft:iron_ingot" },
     "A": { "item": "minecraft:amethyst_shard" },
     "R": { "item": "minecraft:redstone_block" }
   },

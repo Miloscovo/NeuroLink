@@ -59,8 +59,21 @@ public final class RelayNetworkService {
      * Pure BFS signal calculation from bodyPos through candidateRelays to mobPos.
      */
     public static SignalResult evaluateSignal(Vec3d bodyPos, Vec3d mobPos, Collection<BlockPos> candidateRelays) {
+        return evaluateSignal(bodyPos, mobPos, candidateRelays, OverloadCalculator.BODY_SIGNAL_RADIUS);
+    }
+
+    /**
+     * Pure BFS signal calculation from bodyPos through candidateRelays to mobPos using the interface's body signal radius.
+     */
+    public static SignalResult evaluateSignal(
+            Vec3d bodyPos,
+            Vec3d mobPos,
+            Collection<BlockPos> candidateRelays,
+            double bodySignalRadius
+    ) {
+        double effectiveBodyRadius = bodySignalRadius > 0.0 ? bodySignalRadius : OverloadCalculator.BODY_SIGNAL_RADIUS;
         double bodyDist = bodyPos.distanceTo(mobPos);
-        double bestRatio = bodyDist / OverloadCalculator.BODY_SIGNAL_RADIUS;
+        double bestRatio = bodyDist / effectiveBodyRadius;
         BlockPos bestRelay = null;
 
         if (candidateRelays.isEmpty()) {
@@ -71,7 +84,7 @@ public final class RelayNetworkService {
         Set<BlockPos> visited = new HashSet<>();
         ArrayDeque<HopNode> queue = new ArrayDeque<>();
 
-        double bodyRadiusSq = OverloadCalculator.BODY_SIGNAL_RADIUS * OverloadCalculator.BODY_SIGNAL_RADIUS;
+        double bodyRadiusSq = effectiveBodyRadius * effectiveBodyRadius;
         for (BlockPos relay : candidateRelays) {
             Vec3d center = Vec3d.ofCenter(relay);
             if (bodyPos.squaredDistanceTo(center) <= bodyRadiusSq && visited.add(relay)) {

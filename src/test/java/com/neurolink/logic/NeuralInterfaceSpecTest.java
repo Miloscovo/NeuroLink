@@ -21,31 +21,41 @@ class NeuralInterfaceSpecTest {
     }
 
     @Test
-    void tier2AllowsAllFourChipsExactlyAtBandwidthLimitAndRejectsOverBudget() {
+    void tier2AllowsLightProjectionWithinBandwidth5AndRejectsTier3Assault() {
         List<NeuralChipType> rack = Arrays.asList(
-                NeuralChipType.GAZE_REDSTONE,   // 1
-                NeuralChipType.TELEKINETIC_PULL,// 1
-                NeuralChipType.LIGHT_LINK,      // 2
-                null,
-                null,
-                null
-        );
-        assertEquals(4, NeuralInterfaceSpec.calculateUsedBandwidth(rack));
-        // Assault Hijack costs 3 -> 4 + 3 = 7 > 6 -> rejected
-        assertFalse(NeuralInterfaceSpec.canInstallChip(2, 6, rack, 3, NeuralChipType.ASSAULT_HIJACK));
-
-        // Replacing Light Link (slot 2, cost 2) with Assault Hijack (cost 3) -> 1 + 1 + 3 = 5 <= 6 -> allowed!
-        assertTrue(NeuralInterfaceSpec.canInstallChip(2, 6, rack, 2, NeuralChipType.ASSAULT_HIJACK));
-
-        // Replacing Gaze Redstone (slot 0) removed -> 1 + 2 + 3 = 6 <= 6 -> allowed
-        List<NeuralChipType> combo = Arrays.asList(
-                NeuralChipType.TELEKINETIC_PULL,
-                NeuralChipType.LIGHT_LINK,
+                NeuralChipType.GAZE_REDSTONE,           // 1
+                NeuralChipType.TELEKINETIC_OPERATION,   // 2
                 null,
                 null,
                 null,
                 null
         );
-        assertTrue(NeuralInterfaceSpec.canInstallChip(2, 6, combo, 2, NeuralChipType.ASSAULT_HIJACK));
+        assertEquals(3, NeuralInterfaceSpec.calculateUsedBandwidth(rack));
+        assertTrue(NeuralInterfaceSpec.canInstallChip(2, 5, rack, 2, NeuralChipType.LIGHT_LINK));
+        assertFalse(NeuralInterfaceSpec.canInstallChip(2, 5, rack, 2, NeuralChipType.ASSAULT_HIJACK));
+    }
+
+    @Test
+    void tier3AllowsAssaultAndComboWithinBandwidth8AndRejectsOverBudget() {
+        List<NeuralChipType> rack = Arrays.asList(
+                NeuralChipType.TELEKINETIC_OPERATION,   // 2
+                NeuralChipType.LIGHT_LINK,              // 2
+                NeuralChipType.ASSAULT_HIJACK,          // 3
+                null,
+                null,
+                null
+        );
+        assertEquals(7, NeuralInterfaceSpec.calculateUsedBandwidth(rack));
+        assertTrue(NeuralInterfaceSpec.canInstallChip(3, 8, rack, 3, NeuralChipType.TELEKINETIC_PULL));
+
+        List<NeuralChipType> fullEight = Arrays.asList(
+                NeuralChipType.TELEKINETIC_OPERATION,   // 2
+                NeuralChipType.LIGHT_LINK,              // 2
+                NeuralChipType.ASSAULT_HIJACK,          // 3
+                NeuralChipType.TELEKINETIC_PULL,        // 1
+                null,
+                null
+        );
+        assertFalse(NeuralInterfaceSpec.canInstallChip(3, 8, fullEight, 4, NeuralChipType.GAZE_REDSTONE));
     }
 }

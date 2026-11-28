@@ -2,6 +2,7 @@ package com.neurolink.client.render;
 
 import com.neurolink.client.render.model.AdvancedNeuralInterfaceModel;
 import com.neurolink.client.render.model.BasicNeuralInterfaceModel;
+import com.neurolink.client.render.model.IntermediateNeuralInterfaceModel;
 import com.neurolink.client.render.model.NeuralHeadWearableModel;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
@@ -35,7 +36,8 @@ public class NeuralInterfaceFeatureRenderer<T extends LivingEntity, M extends Bi
         super(context);
         this.modelsByTier = Map.of(
                 1, new BasicNeuralInterfaceModel(modelLoader.getModelPart(BasicNeuralInterfaceModel.LAYER)),
-                2, new AdvancedNeuralInterfaceModel(modelLoader.getModelPart(AdvancedNeuralInterfaceModel.LAYER))
+                2, new IntermediateNeuralInterfaceModel(modelLoader.getModelPart(IntermediateNeuralInterfaceModel.LAYER)),
+                3, new AdvancedNeuralInterfaceModel(modelLoader.getModelPart(AdvancedNeuralInterfaceModel.LAYER))
         );
     }
 

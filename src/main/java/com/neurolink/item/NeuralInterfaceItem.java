@@ -122,7 +122,7 @@ public class NeuralInterfaceItem extends Item {
                 : (ratio < NeuralEnergyRules.LOW_ENERGY_RATIO ? Formatting.GOLD : Formatting.AQUA);
 
         tooltip.add(Text.translatable("tooltip.neurolink.interface_tier", tier, usedBw, maxBandwidth)
-                .formatted(tier >= 2 ? Formatting.LIGHT_PURPLE : Formatting.DARK_AQUA));
+                .formatted(tier >= 3 ? Formatting.GOLD : (tier == 2 ? Formatting.LIGHT_PURPLE : Formatting.DARK_AQUA)));
         tooltip.add(Text.translatable("tooltip.neurolink.interface_energy", energy, maxEnergy)
                 .formatted(energyColor));
         tooltip.add(Text.translatable("tooltip.neurolink.interface_range", baseRange)

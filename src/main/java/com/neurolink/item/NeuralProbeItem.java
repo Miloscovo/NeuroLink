@@ -81,6 +81,10 @@ public class NeuralProbeItem extends Item {
             serverPlayer.sendMessage(Text.translatable("message.neurolink.probe_unsupported_mob"), true);
             return ActionResult.FAIL;
         }
+        if (requiredChip.tier() > iface.getTier()) {
+            serverPlayer.sendMessage(Text.translatable("message.neurolink.need_chip_tier", requiredChip.tier()), true);
+            return ActionResult.FAIL;
+        }
         if (!NeuralInterfaceItem.hasChip(equipped, requiredChip)) {
             serverPlayer.sendMessage(Text.translatable("message.neurolink.probe_missing_chip",
                     Text.translatable("item.neurolink." + requiredChip.id())), true);

@@ -1,18 +1,15 @@
 {
-  "type": "minecraft:crafting_shaped",
-  "pattern": [
-    " E ",
-    "SBS",
-    " C "
-  ],
-  "key": {
-    "E": { "item": "minecraft:echo_shard" },
-    "S": { "item": "minecraft:sculk_sensor" },
-    "B": { "item": "neurolink:basic_neural_interface" },
-    "C": { "item": "minecraft:sculk_catalyst" }
+  "type": "minecraft:smithing_transform",
+  "addition": {
+    "item": "minecraft:netherite_ingot"
+  },
+  "base": {
+    "item": "neurolink:intermediate_neural_interface"
   },
   "result": {
-    "item": "neurolink:advanced_neural_interface",
-    "count": 1
+    "item": "neurolink:advanced_neural_interface"
+  },
+  "template": {
+    "item": "minecraft:netherite_upgrade_smithing_template"
   }
 }

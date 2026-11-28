@@ -2,6 +2,7 @@ package com.neurolink.entity;
 
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
+import com.neurolink.logic.TelekineticStandbyPlacement;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.damage.DamageSource;
@@ -172,7 +173,14 @@ public class TelekineticToolEntity extends Entity {
         }
 
         if (this.desiredPosition != null && !this.desiredPosition.equals(Vec3d.ZERO)) {
-            Vec3d next = this.getPos().lerp(this.desiredPosition, 0.35);
+            boolean standbyMode = !isWorking() && getTargetPos().isEmpty();
+            Vec3d next = standbyMode
+                    ? TelekineticStandbyPlacement.computeStandbyStep(
+                            this.getPos(),
+                            this.desiredPosition,
+                            TelekineticStandbyPlacement.createWorldStepProbe(serverWorld, this)
+                    )
+                    : this.getPos().lerp(this.desiredPosition, 0.35);
             this.setPosition(next.x, next.y, next.z);
             Vec3d delta = this.desiredPosition.subtract(this.getPos());
             if (delta.horizontalLengthSquared() > 1.0E-4) {

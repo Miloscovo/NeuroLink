@@ -26,14 +26,16 @@ class TelekineticOperationRulesTest {
                 null, null, null, null
         );
         assertFalse(NeuralInterfaceSpec.canInstallChip(1, 3, rackWithTwoChips, 2, NeuralChipType.TELEKINETIC_OPERATION));
-        assertTrue(NeuralInterfaceSpec.canInstallChip(2, 6, rackWithTwoChips, 2, NeuralChipType.TELEKINETIC_OPERATION));
+        assertTrue(NeuralInterfaceSpec.canInstallChip(2, 5, rackWithTwoChips, 2, NeuralChipType.TELEKINETIC_OPERATION));
+        assertTrue(NeuralInterfaceSpec.canInstallChip(3, 8, rackWithTwoChips, 2, NeuralChipType.TELEKINETIC_OPERATION));
     }
 
     @Test
     void singleBlockOperationAndTierRangesMatchSpec() {
         assertEquals(1, TelekineticOperationConstants.MAX_BLOCKS_PER_COMMAND);
         assertEquals(16.0, TelekineticOperationConstants.getMaxRange(1));
-        assertEquals(24.0, TelekineticOperationConstants.getMaxRange(2));
+        assertEquals(22.0, TelekineticOperationConstants.getMaxRange(2));
+        assertEquals(28.0, TelekineticOperationConstants.getMaxRange(3));
     }
 
     @Test
@@ -54,5 +56,37 @@ class TelekineticOperationRulesTest {
         assertFalse(TelekineticOperationConstants.isDurabilityCritical(true, 250, 247));
         assertTrue(TelekineticOperationConstants.isDurabilityCritical(true, 250, 248));
         assertFalse(TelekineticOperationConstants.isDurabilityCritical(false, 0, 0));
+    }
+
+    @Test
+    void toolOutlineColorReflectsStandbyWorkingAndOverloadThresholds() {
+        assertEquals(
+                TelekineticOperationConstants.HIGHLIGHT_OPTIMAL_COLOR,
+                TelekineticOperationConstants.resolveToolOutlineColor(false, 0.0f)
+        );
+        assertEquals(
+                TelekineticOperationConstants.HIGHLIGHT_OPTIMAL_COLOR,
+                TelekineticOperationConstants.resolveToolOutlineColor(false, 74.9f)
+        );
+        assertEquals(
+                TelekineticOperationConstants.HIGHLIGHT_WORKING_COLOR,
+                TelekineticOperationConstants.resolveToolOutlineColor(true, 40.0f)
+        );
+        assertEquals(
+                TelekineticOperationConstants.HIGHLIGHT_WARN_COLOR,
+                TelekineticOperationConstants.resolveToolOutlineColor(true, 75.0f)
+        );
+        assertEquals(
+                TelekineticOperationConstants.HIGHLIGHT_WARN_COLOR,
+                TelekineticOperationConstants.resolveToolOutlineColor(false, 89.9f)
+        );
+        assertEquals(
+                TelekineticOperationConstants.HIGHLIGHT_CRITICAL_COLOR,
+                TelekineticOperationConstants.resolveToolOutlineColor(false, 90.0f)
+        );
+        assertEquals(
+                TelekineticOperationConstants.HIGHLIGHT_CRITICAL_COLOR,
+                TelekineticOperationConstants.resolveToolOutlineColor(true, 100.0f)
+        );
     }
 }

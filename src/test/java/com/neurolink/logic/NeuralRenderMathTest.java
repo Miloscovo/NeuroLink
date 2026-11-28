@@ -41,4 +41,13 @@ class NeuralRenderMathTest {
         assertTrue(Math.abs(bodyPose.leftPitch()) <= 0.11f + 1e-6f);
         assertTrue(Math.abs(bodyPose.leftRoll()) <= 0.09f + 1e-6f);
     }
+
+    @Test
+    void minimumBlockLightPreservesBrighterLightAndRaisesDarkCaves() {
+        assertEquals(11, NeuralRenderMath.applyMinimumBlockLight(0, NeuralRenderMath.MIN_TOOL_BLOCK_LIGHT));
+        assertEquals(11, NeuralRenderMath.applyMinimumBlockLight(5, NeuralRenderMath.MIN_TOOL_BLOCK_LIGHT));
+        assertEquals(14, NeuralRenderMath.applyMinimumBlockLight(14, NeuralRenderMath.MIN_TOOL_BLOCK_LIGHT));
+        assertEquals(15, NeuralRenderMath.applyMinimumBlockLight(20, 20));
+        assertEquals(11, NeuralRenderMath.applyMinimumBlockLight(-3, NeuralRenderMath.MIN_TOOL_BLOCK_LIGHT));
+    }
 }

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "DED",
+    "SBS",
+    " D "
+  ],
+  "key": {
+    "D": { "item": "minecraft:diamond" },
+    "E": { "item": "minecraft:echo_shard" },
+    "S": { "item": "minecraft:sculk_sensor" },
+    "B": { "item": "neurolink:basic_neural_interface" }
+  },
+  "result": {
+    "item": "neurolink:intermediate_neural_interface",
+    "count": 1
+  }
+}

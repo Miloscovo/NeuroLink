@@ -2,6 +2,7 @@ package com.neurolink.client.render;
 
 import com.neurolink.client.render.model.AdvancedNeuralInterfaceModel;
 import com.neurolink.client.render.model.BasicNeuralInterfaceModel;
+import com.neurolink.client.render.model.IntermediateNeuralInterfaceModel;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityModelLayerRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
@@ -17,6 +18,10 @@ public final class NeuralInterfaceRenderers {
         EntityModelLayerRegistry.registerModelLayer(
                 BasicNeuralInterfaceModel.LAYER,
                 BasicNeuralInterfaceModel::getTexturedModelData
+        );
+        EntityModelLayerRegistry.registerModelLayer(
+                IntermediateNeuralInterfaceModel.LAYER,
+                IntermediateNeuralInterfaceModel::getTexturedModelData
         );
         EntityModelLayerRegistry.registerModelLayer(
                 AdvancedNeuralInterfaceModel.LAYER,

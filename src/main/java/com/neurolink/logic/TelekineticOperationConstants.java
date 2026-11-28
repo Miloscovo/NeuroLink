@@ -16,7 +16,8 @@ public final class TelekineticOperationConstants {
     public static final int MAX_BLOCKS_PER_COMMAND = 1;
 
     public static final double T1_MAX_RANGE = 16.0;
-    public static final double T2_MAX_RANGE = 24.0;
+    public static final double T2_MAX_RANGE = 22.0;
+    public static final double T3_MAX_RANGE = 28.0;
 
     public static final double RECALL_OVER_RANGE_BUFFER = 4.0;
     public static final double DEFAULT_HOVER_DISTANCE = 3.0;
@@ -35,12 +36,33 @@ public final class TelekineticOperationConstants {
     public static final int DURABILITY_FUSE_REMAINING = 2;
 
     public static final int HIGHLIGHT_OPTIMAL_COLOR = 0x38D6C6;
+    public static final int HIGHLIGHT_WORKING_COLOR = 0x5FE89D;
     public static final int HIGHLIGHT_WARN_COLOR = 0xF5B041;
+    public static final int HIGHLIGHT_CRITICAL_COLOR = 0xFF4D4D;
+
+    public static final float OVERLOAD_WARN_THRESHOLD = (float) (OverloadCalculator.MAX_OVERLOAD * OVERLOAD_THRESHOLD_RATIO);
+    public static final float OVERLOAD_CRITICAL_THRESHOLD = 90.0f;
 
     private TelekineticOperationConstants() {
     }
 
+    /**
+     * Resolves the client outline RGB color for a floating TelekineticToolEntity based on state and overload.
+     */
+    public static int resolveToolOutlineColor(boolean working, float overload) {
+        if (overload >= OVERLOAD_CRITICAL_THRESHOLD) {
+            return HIGHLIGHT_CRITICAL_COLOR;
+        }
+        if (overload >= OVERLOAD_WARN_THRESHOLD) {
+            return HIGHLIGHT_WARN_COLOR;
+        }
+        return working ? HIGHLIGHT_WORKING_COLOR : HIGHLIGHT_OPTIMAL_COLOR;
+    }
+
     public static double getMaxRange(int interfaceTier) {
+        if (interfaceTier >= 3) {
+            return T3_MAX_RANGE;
+        }
         return interfaceTier >= 2 ? T2_MAX_RANGE : T1_MAX_RANGE;
     }
 
