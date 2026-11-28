@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " E ",
+    "AFA",
+    " V "
+  ],
+  "key": {
+    "E": { "item": "minecraft:echo_shard" },
+    "A": { "item": "minecraft:amethyst_shard" },
+    "F": { "item": "minecraft:feather" },
+    "V": { "item": "minecraft:sculk_vein" }
+  },
+  "result": {
+    "item": "neurolink:chip_light_link",
+    "count": 1
+  }
+}

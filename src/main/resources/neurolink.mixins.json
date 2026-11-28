@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "package": "com.neurolink.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "ActiveTargetGoalMixin",
+    "CreeperEntityAccessor",
+    "EntityIsolationMixin",
+    "IronGolemEntityAccessor",
+    "LivingEntityMixin",
+    "MobEntityMixin",
+    "PlayerEntityMixin",
+    "ServerPlayNetworkHandlerMixin",
+    "TrapdoorBlockAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

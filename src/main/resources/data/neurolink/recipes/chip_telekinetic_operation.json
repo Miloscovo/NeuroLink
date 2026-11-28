@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " A ",
+    "CRC",
+    " P "
+  ],
+  "key": {
+    "A": { "item": "minecraft:amethyst_shard" },
+    "C": { "item": "minecraft:copper_ingot" },
+    "R": { "item": "minecraft:redstone" },
+    "P": { "item": "minecraft:piston" }
+  },
+  "result": {
+    "item": "neurolink:chip_telekinetic_operation",
+    "count": 1
+  }
+}

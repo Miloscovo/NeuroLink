@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " E ",
+    "SBS",
+    " C "
+  ],
+  "key": {
+    "E": { "item": "minecraft:echo_shard" },
+    "S": { "item": "minecraft:sculk_sensor" },
+    "B": { "item": "neurolink:basic_neural_interface" },
+    "C": { "item": "minecraft:sculk_catalyst" }
+  },
+  "result": {
+    "item": "neurolink:advanced_neural_interface",
+    "count": 1
+  }
+}

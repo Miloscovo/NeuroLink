@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "neurolink:block/neural_charger_top",
+    "bottom": "neurolink:block/neural_charger_bottom",
+    "side": "neurolink:block/neural_charger_side",
+    "front": "neurolink:block/neural_charger_front_on"
+  }
+}

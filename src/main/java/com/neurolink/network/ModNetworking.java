@@ -1,0 +1,128 @@
+package com.neurolink.network;
+
+import com.neurolink.NeuroLinkMod;
+import com.neurolink.component.ModComponents;
+import com.neurolink.component.PlayerNeuralComponent;
+import com.neurolink.logic.GazeRedstoneHelper;
+import com.neurolink.logic.MobControlExecutor;
+import com.neurolink.logic.NeuralProjectionManager;
+import com.neurolink.logic.TelekinesisPullManager;
+import com.neurolink.logic.TelekineticOperationManager;
+import com.neurolink.screen.NeuralInterfaceScreenHandler;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Vec3d;
+
+/**
+ * Defines C2S and S2C networking channels and registers server packet receivers.
+ */
+public final class ModNetworking {
+    public static final Identifier OPEN_GUI_C2S = new Identifier(NeuroLinkMod.MOD_ID, "open_gui");
+    public static final Identifier TOGGLE_PROJECTION_C2S = new Identifier(NeuroLinkMod.MOD_ID, "toggle_projection");
+    public static final Identifier GAZE_REDSTONE_C2S = new Identifier(NeuroLinkMod.MOD_ID, "gaze_redstone");
+    public static final Identifier TELEKINETIC_PULL_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_pull");
+    public static final Identifier TELEKINETIC_TOOL_TOGGLE_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_tool_toggle");
+    public static final Identifier TELEKINETIC_TOOL_RETARGET_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_tool_retarget");
+    public static final Identifier CONTROL_INPUT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "control_input");
+
+    public static final Identifier PROJECTION_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_state");
+    public static final Identifier PROJECTION_TELEMETRY_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_telemetry");
+    public static final Identifier OPERATION_TELEMETRY_S2C = new Identifier(NeuroLinkMod.MOD_ID, "operation_telemetry");
+    public static final Identifier BODY_ATTACK_ALERT_S2C = new Identifier(NeuroLinkMod.MOD_ID, "body_attack_alert");
+
+    private ModNetworking() {
+    }
+
+    public static void registerServerReceivers() {
+        ServerPlayNetworking.registerGlobalReceiver(OPEN_GUI_C2S, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> player.openHandledScreen(new SimpleNamedScreenHandlerFactory(
+                        (syncId, inv, p) -> new NeuralInterfaceScreenHandler(syncId, inv, p),
+                        Text.translatable("gui.neurolink.title")
+                )))
+        );
+
+        ServerPlayNetworking.registerGlobalReceiver(TOGGLE_PROJECTION_C2S, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> {
+                    PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
+                    if (comp.isProjecting()) {
+                        NeuralProjectionManager.disconnectProjection(player, false);
+                    } else {
+                        NeuralProjectionManager.startProjection(player);
+                    }
+                })
+        );
+
+        ServerPlayNetworking.registerGlobalReceiver(GAZE_REDSTONE_C2S, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> GazeRedstoneHelper.tryToggleGazedRedstone(player))
+        );
+
+        ServerPlayNetworking.registerGlobalReceiver(TELEKINETIC_PULL_C2S, (server, player, handler, buf, responseSender) -> {
+            int entityId = buf.readInt();
+            server.execute(() -> TelekinesisPullManager.tryStartPull(player, entityId));
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(TELEKINETIC_TOOL_TOGGLE_C2S, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> TelekineticOperationManager.toggleTool(player))
+        );
+
+        ServerPlayNetworking.registerGlobalReceiver(TELEKINETIC_TOOL_RETARGET_C2S, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> TelekineticOperationManager.retargetTool(player))
+        );
+
+        ServerPlayNetworking.registerGlobalReceiver(CONTROL_INPUT_C2S, (server, player, handler, buf, responseSender) -> {
+            float forward = buf.readFloat();
+            float strafe = buf.readFloat();
+            boolean jump = buf.readBoolean();
+            boolean sneak = buf.readBoolean();
+            float yaw = buf.readFloat();
+            float pitch = buf.readFloat();
+            boolean abilityHeld = buf.readBoolean();
+            boolean attackPressed = buf.readBoolean();
+            server.execute(() -> MobControlExecutor.acceptClientInput(
+                    player, new MobControlExecutor.ControlInput(forward, strafe, jump, sneak, yaw, pitch, abilityHeld, attackPressed)
+            ));
+        });
+    }
+
+    public static void sendProjectionState(ServerPlayerEntity player, boolean projecting, int possessedEntityId, Vec3d bodyPos) {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeBoolean(projecting);
+        buf.writeInt(possessedEntityId);
+        buf.writeDouble(bodyPos.x);
+        buf.writeDouble(bodyPos.y);
+        buf.writeDouble(bodyPos.z);
+        ServerPlayNetworking.send(player, PROJECTION_STATE_S2C, buf);
+    }
+
+    public static void sendProjectionTelemetry(
+            ServerPlayerEntity player,
+            float overload,
+            int creeperChargeTicks,
+            int golemCooldownTicks,
+            float signalRatio
+    ) {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeFloat(overload);
+        buf.writeInt(creeperChargeTicks);
+        buf.writeInt(golemCooldownTicks);
+        buf.writeFloat(signalRatio);
+        ServerPlayNetworking.send(player, PROJECTION_TELEMETRY_S2C, buf);
+    }
+
+    public static void sendBodyAttackAlert(ServerPlayerEntity player, int alertTicks) {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeInt(alertTicks);
+        ServerPlayNetworking.send(player, BODY_ATTACK_ALERT_S2C, buf);
+    }
+
+    public static void sendOperationTelemetry(ServerPlayerEntity player, float overload) {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeFloat(overload);
+        ServerPlayNetworking.send(player, OPERATION_TELEMETRY_S2C, buf);
+    }
+}

@@ -1,0 +1,36 @@
+package com.neurolink;
+
+import com.neurolink.logic.NeuralProjectionManager;
+import com.neurolink.logic.TelekinesisPullManager;
+import com.neurolink.logic.TelekineticOperationManager;
+import com.neurolink.network.ModNetworking;
+import com.neurolink.registry.ModBlocks;
+import com.neurolink.registry.ModEntities;
+import com.neurolink.registry.ModItems;
+import com.neurolink.registry.ModScreenHandlers;
+import com.neurolink.screen.NeuralInterfaceScreenHandler;
+import net.fabricmc.api.ModInitializer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Entry point for the NeuroLink mod.
+ */
+public class NeuroLinkMod implements ModInitializer {
+    public static final String MOD_ID = "neurolink";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    @Override
+    public void onInitialize() {
+        ModItems.register();
+        ModBlocks.register();
+        ModEntities.register();
+        ModScreenHandlers.register();
+        ModNetworking.registerServerReceivers();
+        NeuralProjectionManager.registerEvents();
+        TelekinesisPullManager.registerEvents();
+        TelekineticOperationManager.registerEvents();
+        NeuralInterfaceScreenHandler.setEquipmentChangeListener(NeuralProjectionManager::onEquipmentChanged);
+        LOGGER.info("NeuroLink initialized.");
+    }
+}

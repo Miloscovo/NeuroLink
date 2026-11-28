@@ -1,0 +1,58 @@
+package com.neurolink.logic;
+
+import net.minecraft.item.*;
+import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class TelekineticOperationRulesTest {
+    @Test
+    void chipFitsTier1WithTelekineticPullIn3Bandwidth() {
+        assertEquals(1, NeuralChipType.TELEKINETIC_OPERATION.tier());
+        assertEquals(2, NeuralChipType.TELEKINETIC_OPERATION.bandwidthCost());
+
+        List<NeuralChipType> rackWithPull = Arrays.asList(
+                NeuralChipType.TELEKINETIC_PULL,
+                null, null, null, null, null
+        );
+        assertTrue(NeuralInterfaceSpec.canInstallChip(1, 3, rackWithPull, 1, NeuralChipType.TELEKINETIC_OPERATION));
+
+        List<NeuralChipType> rackWithTwoChips = Arrays.asList(
+                NeuralChipType.TELEKINETIC_PULL,
+                NeuralChipType.VITAL_SCAN,
+                null, null, null, null
+        );
+        assertFalse(NeuralInterfaceSpec.canInstallChip(1, 3, rackWithTwoChips, 2, NeuralChipType.TELEKINETIC_OPERATION));
+        assertTrue(NeuralInterfaceSpec.canInstallChip(2, 6, rackWithTwoChips, 2, NeuralChipType.TELEKINETIC_OPERATION));
+    }
+
+    @Test
+    void singleBlockOperationAndTierRangesMatchSpec() {
+        assertEquals(1, TelekineticOperationConstants.MAX_BLOCKS_PER_COMMAND);
+        assertEquals(16.0, TelekineticOperationConstants.getMaxRange(1));
+        assertEquals(24.0, TelekineticOperationConstants.getMaxRange(2));
+    }
+
+    @Test
+    void supportedToolsExcludeWeaponsAndDetectDurabilityFuseAt2() {
+        assertTrue(TelekineticOperationConstants.isSupportedToolClass(PickaxeItem.class));
+        assertTrue(TelekineticOperationConstants.isSupportedToolClass(AxeItem.class));
+        assertTrue(TelekineticOperationConstants.isSupportedToolClass(ShovelItem.class));
+        assertTrue(TelekineticOperationConstants.isSupportedToolClass(HoeItem.class));
+        assertTrue(TelekineticOperationConstants.isSupportedToolClass(ShearsItem.class));
+        assertTrue(TelekineticOperationConstants.isSupportedToolClass(FlintAndSteelItem.class));
+
+        assertFalse(TelekineticOperationConstants.isSupportedToolClass(SwordItem.class));
+        assertFalse(TelekineticOperationConstants.isSupportedToolClass(TridentItem.class));
+        assertFalse(TelekineticOperationConstants.isSupportedToolClass(BowItem.class));
+        assertFalse(TelekineticOperationConstants.isSupportedToolClass(CrossbowItem.class));
+        assertFalse(TelekineticOperationConstants.isSupportedToolClass(Item.class));
+
+        assertFalse(TelekineticOperationConstants.isDurabilityCritical(true, 250, 247));
+        assertTrue(TelekineticOperationConstants.isDurabilityCritical(true, 250, 248));
+        assertFalse(TelekineticOperationConstants.isDurabilityCritical(false, 0, 0));
+    }
+}

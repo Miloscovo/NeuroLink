@@ -1,0 +1,211 @@
+package com.neurolink.entity;
+
+import com.neurolink.component.ModComponents;
+import com.neurolink.component.PlayerNeuralComponent;
+import com.neurolink.logic.NeuralProjectionManager;
+import com.neurolink.network.ModNetworking;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.attribute.DefaultAttributeContainer;
+import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.entity.data.DataTracker;
+import net.minecraft.entity.data.TrackedData;
+import net.minecraft.entity.data.TrackedDataHandlerRegistry;
+import net.minecraft.entity.mob.PathAwareEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.particle.ParticleTypes;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
+import net.minecraft.text.Text;
+import net.minecraft.world.World;
+
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Physical body proxy left behind at the player's origin while projecting consciousness.
+ * Copies the player's skin and all 4 armor slots, emits soul resonance particles, and forwards
+ * all incoming damage straight to the real ServerPlayerEntity.
+ */
+public class NeuralBodyEntity extends PathAwareEntity {
+    private static final TrackedData<Optional<UUID>> OWNER_UUID = DataTracker.registerData(
+            NeuralBodyEntity.class,
+            TrackedDataHandlerRegistry.OPTIONAL_UUID
+    );
+
+    public NeuralBodyEntity(EntityType<? extends PathAwareEntity> entityType, World world) {
+        super(entityType, world);
+        this.setPersistent();
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            this.setEquipmentDropChance(slot, 0.0f);
+        }
+    }
+
+    public static DefaultAttributeContainer.Builder createAttributes() {
+        return PathAwareEntity.createMobAttributes()
+                .add(EntityAttributes.GENERIC_MAX_HEALTH, 20.0)
+                .add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.0)
+                .add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, 0.35);
+    }
+
+    @Override
+    protected void initDataTracker() {
+        super.initDataTracker();
+        this.dataTracker.startTracking(OWNER_UUID, Optional.empty());
+    }
+
+    @Override
+    protected void initGoals() {
+        // Silent, stationary bowed posture
+    }
+
+    public Optional<UUID> getOwnerUuid() {
+        return this.dataTracker.get(OWNER_UUID);
+    }
+
+    public void setOwnerUuid(UUID ownerUuid) {
+        this.dataTracker.set(OWNER_UUID, Optional.ofNullable(ownerUuid));
+    }
+
+    public void copyPlayerAppearance(ServerPlayerEntity player) {
+        setOwnerUuid(player.getUuid());
+        this.setCustomName(player.getDisplayName());
+        this.setCustomNameVisible(true);
+        syncArmorFromPlayer(player);
+        this.setHealth(Math.max(1.0f, Math.min(this.getMaxHealth(), player.getHealth())));
+    }
+
+    private void syncArmorFromPlayer(ServerPlayerEntity player) {
+        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            ItemStack playerArmor = player.getEquippedStack(slot);
+            if (!ItemStack.areEqual(this.getEquippedStack(slot), playerArmor)) {
+                this.equipStack(slot, playerArmor.copy());
+            }
+        }
+    }
+
+    @Override
+    public boolean cannotDespawn() {
+        return true;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        this.setPitch(32.0f);
+        this.prevPitch = 32.0f;
+        this.headYaw = this.bodyYaw;
+
+        if (this.getWorld().isClient) {
+            if (this.random.nextInt(4) == 0) {
+                this.getWorld().addParticle(
+                        ParticleTypes.SCULK_SOUL,
+                        this.getX() + (this.random.nextDouble() - 0.5) * 0.6,
+                        this.getY() + 0.8 + this.random.nextDouble() * 0.9,
+                        this.getZ() + (this.random.nextDouble() - 0.5) * 0.6,
+                        0.0, 0.02, 0.0
+                );
+            }
+            return;
+        }
+
+        if (!(this.getWorld() instanceof ServerWorld serverWorld)) {
+            return;
+        }
+        Optional<UUID> ownerId = getOwnerUuid();
+        if (ownerId.isEmpty()) {
+            this.discard();
+            return;
+        }
+        ServerPlayerEntity owner = serverWorld.getServer().getPlayerManager().getPlayer(ownerId.get());
+        if (owner == null) {
+            this.discard();
+            return;
+        }
+        PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(owner);
+        if (!comp.isProjecting() || !this.getUuid().equals(comp.getBodyEntityUuid())) {
+            this.discard();
+            return;
+        }
+
+        syncArmorFromPlayer(owner);
+        this.setHealth(Math.max(1.0f, Math.min(this.getMaxHealth(), owner.getHealth())));
+    }
+
+    @Override
+    public boolean damage(DamageSource source, float amount) {
+        if (this.getWorld().isClient || !(this.getWorld() instanceof ServerWorld serverWorld)) {
+            return false;
+        }
+        Optional<UUID> ownerId = getOwnerUuid();
+        if (ownerId.isEmpty()) {
+            return false;
+        }
+        ServerPlayerEntity owner = serverWorld.getServer().getPlayerManager().getPlayer(ownerId.get());
+        if (owner == null || !owner.isAlive()) {
+            return false;
+        }
+
+        PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(owner);
+        boolean damaged;
+        comp.setForwardingBodyDamage(true);
+        try {
+            damaged = owner.damage(source, amount);
+        } finally {
+            comp.setForwardingBodyDamage(false);
+        }
+
+        if (damaged) {
+            this.hurtTime = 10;
+            this.maxHurtTime = 10;
+            serverWorld.sendEntityDamage(this, source);
+            serverWorld.playSound(null, this.getBlockPos(), SoundEvents.ENTITY_PLAYER_HURT,
+                    SoundCategory.PLAYERS, 1.0f, 1.0f);
+
+            comp.setBodyAttackAlertTicks(60);
+            ModNetworking.sendBodyAttackAlert(owner, 60);
+            owner.sendMessage(Text.translatable("message.neurolink.body_under_attack"), true);
+
+            if (!owner.isAlive()) {
+                NeuralProjectionManager.disconnectProjection(owner, false);
+            }
+        }
+        return damaged;
+    }
+
+    @Override
+    protected void dropEquipment(DamageSource source, int lootingMultiplier, boolean allowDrops) {
+        // Never drop copied player armor
+    }
+
+    @Override
+    public void onDeath(DamageSource damageSource) {
+        super.onDeath(damageSource);
+        if (!this.getWorld().isClient && this.getWorld() instanceof ServerWorld serverWorld) {
+            getOwnerUuid().ifPresent(uuid -> {
+                ServerPlayerEntity owner = serverWorld.getServer().getPlayerManager().getPlayer(uuid);
+                if (owner != null) {
+                    NeuralProjectionManager.disconnectProjection(owner, false);
+                }
+            });
+        }
+    }
+
+    @Override
+    public void writeCustomDataToNbt(NbtCompound nbt) {
+        super.writeCustomDataToNbt(nbt);
+        getOwnerUuid().ifPresent(uuid -> nbt.putUuid("OwnerUuid", uuid));
+    }
+
+    @Override
+    public void readCustomDataFromNbt(NbtCompound nbt) {
+        super.readCustomDataFromNbt(nbt);
+        if (nbt.containsUuid("OwnerUuid")) {
+            setOwnerUuid(nbt.getUuid("OwnerUuid"));
+        }
+    }
+}

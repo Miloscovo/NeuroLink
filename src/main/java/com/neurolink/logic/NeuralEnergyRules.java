@@ -1,0 +1,121 @@
+package com.neurolink.logic;
+
+import net.minecraft.item.Item;
+import net.minecraft.item.Items;
+import net.minecraft.util.math.MathHelper;
+
+/**
+ * Pure energy math, capacities, operation costs, fuel conversions, and UI color helpers.
+ */
+public final class NeuralEnergyRules {
+    public static final int T1_MAX_ENERGY = 1_000;
+    public static final int T2_MAX_ENERGY = 4_000;
+
+    public static final int GAZE_REDSTONE_COST = 5;
+    public static final int TELEKINESIS_PULL_COST = 10;
+
+    public static final int TELEKINETIC_HOVER_INTERVAL_TICKS = 40;
+    public static final int TELEKINETIC_HOVER_COST = 4;
+    public static final int TELEKINETIC_ACTION_COST = 8;
+
+    public static final int PROJECTION_COST_INTERVAL_TICKS = 20;
+    public static final int PROJECTION_ALLAY_COST = 5;
+    public static final int PROJECTION_CREEPER_COST = 15;
+    public static final int PROJECTION_GOLEM_COST = 25;
+
+    public static final int CHARGER_MAX_BUFFER = 2_000;
+    public static final int CHARGER_CHARGE_RATE_PER_TICK = 20;
+
+    public static final int FUEL_REDSTONE_VALUE = 100;
+    public static final int FUEL_AMETHYST_VALUE = 150;
+    public static final int FUEL_REDSTONE_BLOCK_VALUE = 900;
+
+    public static final float LOW_ENERGY_RATIO = 0.20f;
+    public static final float CRITICAL_ENERGY_RATIO = 0.05f;
+
+    public static final int COLOR_NORMAL = 0xFF2CE6D8;
+    public static final int COLOR_LOW = 0xFFF5B041;
+    public static final int COLOR_CRITICAL = 0xFFFF4D4D;
+
+    private NeuralEnergyRules() {
+    }
+
+    public static int getMaxEnergyForTier(int tier) {
+        return tier >= 2 ? T2_MAX_ENERGY : T1_MAX_ENERGY;
+    }
+
+    public static int clampEnergy(int energy, int maxEnergy) {
+        if (maxEnergy <= 0) {
+            return 0;
+        }
+        return Math.max(0, Math.min(maxEnergy, energy));
+    }
+
+    public static float computeEnergyRatio(int energy, int maxEnergy) {
+        if (maxEnergy <= 0) {
+            return 0.0f;
+        }
+        return MathHelper.clamp(energy / (float) maxEnergy, 0.0f, 1.0f);
+    }
+
+    public static int computeItemBarStep(int energy, int maxEnergy) {
+        int clamped = clampEnergy(energy, maxEnergy);
+        if (clamped <= 0) {
+            return 0;
+        }
+        return Math.max(1, Math.min(13, Math.round(13.0f * computeEnergyRatio(clamped, maxEnergy))));
+    }
+
+    public static int computeEnergyColorRgb(int energy, int maxEnergy) {
+        float ratio = computeEnergyRatio(energy, maxEnergy);
+        if (ratio < CRITICAL_ENERGY_RATIO) {
+            return COLOR_CRITICAL & 0xFFFFFF;
+        }
+        if (ratio < LOW_ENERGY_RATIO) {
+            return COLOR_LOW & 0xFFFFFF;
+        }
+        return COLOR_NORMAL & 0xFFFFFF;
+    }
+
+    public static int computeEnergyColorArgb(int energy, int maxEnergy) {
+        return 0xFF000000 | computeEnergyColorRgb(energy, maxEnergy);
+    }
+
+    public static int getFuelEnergyValue(Item item) {
+        if (item == Items.REDSTONE) {
+            return FUEL_REDSTONE_VALUE;
+        }
+        if (item == Items.AMETHYST_SHARD) {
+            return FUEL_AMETHYST_VALUE;
+        }
+        if (item == Items.REDSTONE_BLOCK) {
+            return FUEL_REDSTONE_BLOCK_VALUE;
+        }
+        return 0;
+    }
+
+    /**
+     * Converts fuel only when it fits inside the charger buffer without wasting overflow.
+     */
+    public static boolean canAbsorbFuel(int currentBuffer, int maxBuffer, int fuelValue) {
+        return fuelValue > 0 && currentBuffer >= 0 && currentBuffer + fuelValue <= maxBuffer;
+    }
+
+    /**
+     * Computes vanilla 0..15 comparator strength prioritizing the slotted interface, or buffer when empty.
+     */
+    public static int computeComparatorOutput(
+            boolean hasInterface,
+            int interfaceEnergy,
+            int interfaceMaxEnergy,
+            int bufferEnergy,
+            int maxBuffer
+    ) {
+        int current = hasInterface ? clampEnergy(interfaceEnergy, interfaceMaxEnergy) : clampEnergy(bufferEnergy, maxBuffer);
+        int max = hasInterface ? interfaceMaxEnergy : maxBuffer;
+        if (max <= 0 || current <= 0) {
+            return 0;
+        }
+        return MathHelper.floor((current / (float) max) * 14.0f) + 1;
+    }
+}

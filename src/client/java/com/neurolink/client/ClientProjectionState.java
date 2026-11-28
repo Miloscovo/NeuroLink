@@ -1,0 +1,254 @@
+package com.neurolink.client;
+
+import com.neurolink.network.ModNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvent;
+import net.minecraft.sound.SoundEvents;
+import net.minecraft.util.math.Vec3d;
+
+import java.util.Random;
+
+/**
+ * Holds client-side projection state, handles camera binding to the possessed mob,
+ * emits ControlInputC2SPacket, and plays overload >= 50% auditory hallucinations.
+ */
+public final class ClientProjectionState {
+    private static final Random RANDOM = new Random();
+    private static final SoundEvent[] HALLUCINATION_SOUNDS = new SoundEvent[]{
+            SoundEvents.ENTITY_CREEPER_PRIMED,
+            SoundEvents.ENTITY_ZOMBIE_AMBIENT,
+            SoundEvents.BLOCK_STONE_STEP,
+            SoundEvents.ENTITY_SKELETON_AMBIENT
+    };
+
+    private static boolean projecting = false;
+    private static int possessedEntityId = -1;
+    private static Vec3d bodyPos = Vec3d.ZERO;
+
+    private static float overload = 0.0f;
+    private static int creeperChargeTicks = 0;
+    private static int golemCooldownTicks = 0;
+    private static float signalRatio = 0.0f;
+    private static int bodyAttackAlertTicks = 0;
+
+    private static boolean pendingAttackClick = false;
+    private static boolean syncedInitialLook = false;
+    private static int hallucinationCountdownTicks = 100;
+
+    private ClientProjectionState() {
+    }
+
+    public static boolean isProjecting() {
+        return projecting;
+    }
+
+    public static int getPossessedEntityId() {
+        return possessedEntityId;
+    }
+
+    public static Vec3d getBodyPos() {
+        return bodyPos;
+    }
+
+    public static float getOverload() {
+        return overload;
+    }
+
+    public static int getCreeperChargeTicks() {
+        return creeperChargeTicks;
+    }
+
+    public static int getGolemCooldownTicks() {
+        return golemCooldownTicks;
+    }
+
+    public static float getSignalRatio() {
+        return signalRatio;
+    }
+
+    public static int getBodyAttackAlertTicks() {
+        return bodyAttackAlertTicks;
+    }
+
+    public static void triggerAttackClick() {
+        pendingAttackClick = true;
+    }
+
+    public static void onProjectionStatePacket(boolean nextProjecting, int entityId, Vec3d bodyPosition) {
+        projecting = nextProjecting;
+        possessedEntityId = entityId;
+        bodyPos = bodyPosition;
+        syncedInitialLook = false;
+        pendingAttackClick = false;
+
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (!nextProjecting) {
+            overload = 0.0f;
+            creeperChargeTicks = 0;
+            golemCooldownTicks = 0;
+            signalRatio = 0.0f;
+            bodyAttackAlertTicks = 0;
+            if (client.player != null) {
+                client.player.setNoGravity(false);
+                client.setCameraEntity(client.player);
+            }
+        } else {
+            hallucinationCountdownTicks = 80 + RANDOM.nextInt(81);
+            bindCameraIfReady(client);
+        }
+    }
+
+    public static void onTelemetryPacket(float nextOverload, int creeperCharge, int golemCooldown, float ratio) {
+        overload = nextOverload;
+        creeperChargeTicks = creeperCharge;
+        golemCooldownTicks = golemCooldown;
+        signalRatio = ratio;
+    }
+
+    public static void onBodyAttackAlertPacket(int alertTicks) {
+        bodyAttackAlertTicks = alertTicks;
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.world != null && client.player != null) {
+            Entity cam = client.getCameraEntity() != null ? client.getCameraEntity() : client.player;
+            client.world.playSound(cam.getX(), cam.getY(), cam.getZ(),
+                    SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), SoundCategory.PLAYERS, 1.0f, 0.55f, false);
+        }
+    }
+
+    public static void reset() {
+        projecting = false;
+        possessedEntityId = -1;
+        overload = 0.0f;
+        creeperChargeTicks = 0;
+        golemCooldownTicks = 0;
+        signalRatio = 0.0f;
+        bodyAttackAlertTicks = 0;
+        pendingAttackClick = false;
+        syncedInitialLook = false;
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player != null) {
+            client.setCameraEntity(client.player);
+        }
+    }
+
+    public static void onClientTick(MinecraftClient client, KeyBinding abilityKey) {
+        if (bodyAttackAlertTicks > 0) {
+            bodyAttackAlertTicks--;
+        }
+        if (!projecting || client.player == null || client.world == null) {
+            return;
+        }
+
+        Entity target = bindCameraIfReady(client);
+        if (target instanceof MobEntity mob) {
+            if (!syncedInitialLook) {
+                client.player.setYaw(mob.getYaw());
+                client.player.setPitch(mob.getPitch());
+                syncedInitialLook = true;
+            } else {
+                // Mirror local mouse rotation onto possessed mob immediately for zero-latency camera feel
+                float yaw = client.player.getYaw();
+                float pitch = client.player.getPitch();
+                mob.setYaw(yaw);
+                mob.setHeadYaw(yaw);
+                mob.setBodyYaw(yaw);
+                mob.setPitch(pitch);
+            }
+            client.player.setNoGravity(true);
+            client.player.setVelocity(Vec3d.ZERO);
+            client.player.setPosition(mob.getX(), mob.getY(), mob.getZ());
+        }
+
+        if (overload >= 50.0f) {
+            tickOverloadHallucinations(client);
+        }
+
+        // Send movement & ability state every tick
+        boolean abilityHeld = client.currentScreen == null && (abilityKey.isPressed() || client.options.useKey.isPressed());
+        boolean attackNow = pendingAttackClick;
+        pendingAttackClick = false;
+
+        sendControlInput(
+                capturedForward,
+                capturedStrafe,
+                capturedJump,
+                capturedSneak,
+                client.player.getYaw(),
+                client.player.getPitch(),
+                abilityHeld,
+                attackNow
+        );
+    }
+
+    private static float capturedForward = 0.0f;
+    private static float capturedStrafe = 0.0f;
+    private static boolean capturedJump = false;
+    private static boolean capturedSneak = false;
+
+    public static void captureMovementInput(float forward, float strafe, boolean jump, boolean sneak) {
+        capturedForward = forward;
+        capturedStrafe = strafe;
+        capturedJump = jump;
+        capturedSneak = sneak;
+    }
+
+    private static Entity bindCameraIfReady(MinecraftClient client) {
+        if (client.world == null) {
+            return null;
+        }
+        Entity entity = client.world.getEntityById(possessedEntityId);
+        if (entity instanceof LivingEntity && client.getCameraEntity() != entity) {
+            client.setCameraEntity(entity);
+        }
+        return entity;
+    }
+
+    private static void tickOverloadHallucinations(MinecraftClient client) {
+        hallucinationCountdownTicks--;
+        if (hallucinationCountdownTicks > 0) {
+            return;
+        }
+        hallucinationCountdownTicks = 80 + RANDOM.nextInt(81); // 4-8 seconds
+        Entity cam = client.getCameraEntity() != null ? client.getCameraEntity() : client.player;
+        if (cam == null || client.world == null) {
+            return;
+        }
+        double angle = RANDOM.nextDouble() * Math.PI * 2.0;
+        double dist = 4.0 + RANDOM.nextDouble() * 6.0;
+        double sx = cam.getX() + Math.cos(angle) * dist;
+        double sy = cam.getY() + (RANDOM.nextDouble() - 0.5) * 2.0;
+        double sz = cam.getZ() + Math.sin(angle) * dist;
+        SoundEvent sound = HALLUCINATION_SOUNDS[RANDOM.nextInt(HALLUCINATION_SOUNDS.length)];
+        client.world.playSound(sx, sy, sz, sound, SoundCategory.HOSTILE, 0.75f, 0.85f + RANDOM.nextFloat() * 0.25f, false);
+    }
+
+    private static void sendControlInput(
+            float forward,
+            float strafe,
+            boolean jump,
+            boolean sneak,
+            float yaw,
+            float pitch,
+            boolean abilityHeld,
+            boolean attackPressed
+    ) {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeFloat(forward);
+        buf.writeFloat(strafe);
+        buf.writeBoolean(jump);
+        buf.writeBoolean(sneak);
+        buf.writeFloat(yaw);
+        buf.writeFloat(pitch);
+        buf.writeBoolean(abilityHeld);
+        buf.writeBoolean(attackPressed);
+        ClientPlayNetworking.send(ModNetworking.CONTROL_INPUT_C2S, buf);
+    }
+}

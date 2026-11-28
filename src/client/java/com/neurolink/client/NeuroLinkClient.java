@@ -1,0 +1,135 @@
+package com.neurolink.client;
+
+import com.neurolink.client.hud.NeuralHudOverlay;
+import com.neurolink.client.render.NeuralBodyEntityRenderer;
+import com.neurolink.client.render.TelekineticBlockHighlightRenderer;
+import com.neurolink.client.render.TelekineticToolEntityRenderer;
+import com.neurolink.client.screen.NeuralChargerScreen;
+import com.neurolink.client.screen.NeuralInterfaceScreen;
+import net.minecraft.client.gui.screen.Screen;
+import com.neurolink.network.ModNetworking;
+import com.neurolink.registry.ModEntities;
+import com.neurolink.registry.ModScreenHandlers;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.minecraft.client.gui.screen.ingame.HandledScreens;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.entity.ItemEntity;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.util.math.Vec3d;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * Client initialization: keybinds (N/V/R), screen & renderer registration, HUD, and S2C handlers.
+ */
+public class NeuroLinkClient implements ClientModInitializer {
+    private static KeyBinding openGuiKey;
+    private static KeyBinding toggleProjectionKey;
+    private static KeyBinding activeAbilityKey;
+
+    @Override
+    public void onInitializeClient() {
+        HandledScreens.register(ModScreenHandlers.NEURAL_INTERFACE, NeuralInterfaceScreen::new);
+        HandledScreens.register(ModScreenHandlers.NEURAL_CHARGER, NeuralChargerScreen::new);
+        EntityRendererRegistry.register(ModEntities.NEURAL_BODY, NeuralBodyEntityRenderer::new);
+        EntityRendererRegistry.register(ModEntities.TELEKINETIC_TOOL, TelekineticToolEntityRenderer::new);
+        HudRenderCallback.EVENT.register(NeuralHudOverlay::render);
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(TelekineticBlockHighlightRenderer::render);
+
+        openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.neurolink.open_gui",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_N,
+                "key.categories.neurolink"
+        ));
+        toggleProjectionKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.neurolink.toggle_projection",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_V,
+                "key.categories.neurolink"
+        ));
+        activeAbilityKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.neurolink.active_ability",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_R,
+                "key.categories.neurolink"
+        ));
+
+        registerNetworkReceivers();
+
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            ClientProjectionState.reset();
+            ClientTelekinesisHandler.reset();
+            ClientOperationHandler.reset();
+        });
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player == null) {
+                return;
+            }
+            ClientTelekinesisHandler.tick(client);
+            ClientOperationHandler.tick(client);
+            while (openGuiKey.wasPressed()) {
+                ClientPlayNetworking.send(ModNetworking.OPEN_GUI_C2S, PacketByteBufs.empty());
+            }
+            while (toggleProjectionKey.wasPressed()) {
+                ClientPlayNetworking.send(ModNetworking.TOGGLE_PROJECTION_C2S, PacketByteBufs.empty());
+            }
+            while (activeAbilityKey.wasPressed()) {
+                if (!ClientProjectionState.isProjecting()) {
+                    boolean sneaking = client.options.sneakKey.isPressed() || client.player.isSneaking() || Screen.hasShiftDown();
+                    if (sneaking) {
+                        ClientPlayNetworking.send(ModNetworking.TELEKINETIC_TOOL_TOGGLE_C2S, PacketByteBufs.empty());
+                    } else {
+                        ItemEntity aimed = ClientTelekinesisHandler.getAimedItemEntity();
+                        if (aimed != null) {
+                            PacketByteBuf buf = PacketByteBufs.create();
+                            buf.writeInt(aimed.getId());
+                            ClientPlayNetworking.send(ModNetworking.TELEKINETIC_PULL_C2S, buf);
+                        } else if (ClientOperationHandler.hasValidRetargetTarget(client)) {
+                            ClientPlayNetworking.send(ModNetworking.TELEKINETIC_TOOL_RETARGET_C2S, PacketByteBufs.empty());
+                        } else {
+                            ClientPlayNetworking.send(ModNetworking.GAZE_REDSTONE_C2S, PacketByteBufs.empty());
+                        }
+                    }
+                }
+            }
+            ClientProjectionState.onClientTick(client, activeAbilityKey);
+        });
+    }
+
+    private static void registerNetworkReceivers() {
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.PROJECTION_STATE_S2C, (client, handler, buf, responseSender) -> {
+            boolean projecting = buf.readBoolean();
+            int entityId = buf.readInt();
+            Vec3d bodyPos = new Vec3d(buf.readDouble(), buf.readDouble(), buf.readDouble());
+            client.execute(() -> ClientProjectionState.onProjectionStatePacket(projecting, entityId, bodyPos));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.PROJECTION_TELEMETRY_S2C, (client, handler, buf, responseSender) -> {
+            float overload = buf.readFloat();
+            int creeperCharge = buf.readInt();
+            int golemCooldown = buf.readInt();
+            float signalRatio = buf.readFloat();
+            client.execute(() -> ClientProjectionState.onTelemetryPacket(overload, creeperCharge, golemCooldown, signalRatio));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.BODY_ATTACK_ALERT_S2C, (client, handler, buf, responseSender) -> {
+            int alertTicks = buf.readInt();
+            client.execute(() -> ClientProjectionState.onBodyAttackAlertPacket(alertTicks));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.OPERATION_TELEMETRY_S2C, (client, handler, buf, responseSender) -> {
+            float overload = buf.readFloat();
+            client.execute(() -> ClientOperationHandler.onTelemetryPacket(overload));
+        });
+    }
+}

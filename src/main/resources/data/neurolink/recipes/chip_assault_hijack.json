@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " E ",
+    "IAI",
+    " G "
+  ],
+  "key": {
+    "E": { "item": "minecraft:echo_shard" },
+    "I": { "item": "minecraft:iron_ingot" },
+    "A": { "item": "minecraft:amethyst_block" },
+    "G": { "item": "minecraft:gunpowder" }
+  },
+  "result": {
+    "item": "neurolink:chip_assault_hijack",
+    "count": 1
+  }
+}

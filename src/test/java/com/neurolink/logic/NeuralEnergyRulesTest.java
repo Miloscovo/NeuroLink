@@ -1,0 +1,42 @@
+package com.neurolink.logic;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class NeuralEnergyRulesTest {
+    @Test
+    void tierCapacitiesAndBarMath() {
+        assertEquals(1_000, NeuralEnergyRules.getMaxEnergyForTier(1));
+        assertEquals(4_000, NeuralEnergyRules.getMaxEnergyForTier(2));
+
+        assertEquals(0, NeuralEnergyRules.computeItemBarStep(0, 1_000));
+        assertEquals(1, NeuralEnergyRules.computeItemBarStep(1, 4_000));
+        assertEquals(13, NeuralEnergyRules.computeItemBarStep(1_000, 1_000));
+
+        assertEquals(NeuralEnergyRules.COLOR_NORMAL & 0xFFFFFF, NeuralEnergyRules.computeEnergyColorRgb(500, 1_000));
+        assertEquals(NeuralEnergyRules.COLOR_LOW & 0xFFFFFF, NeuralEnergyRules.computeEnergyColorRgb(150, 1_000));
+        assertEquals(NeuralEnergyRules.COLOR_CRITICAL & 0xFFFFFF, NeuralEnergyRules.computeEnergyColorRgb(40, 1_000));
+    }
+
+    @Test
+    void fuelAbsorptionPreventsWaste() {
+        assertTrue(NeuralEnergyRules.canAbsorbFuel(0, 2_000, NeuralEnergyRules.FUEL_REDSTONE_BLOCK_VALUE));
+        assertTrue(NeuralEnergyRules.canAbsorbFuel(1_100, 2_000, NeuralEnergyRules.FUEL_REDSTONE_BLOCK_VALUE));
+        assertFalse(NeuralEnergyRules.canAbsorbFuel(1_200, 2_000, NeuralEnergyRules.FUEL_REDSTONE_BLOCK_VALUE));
+        assertTrue(NeuralEnergyRules.canAbsorbFuel(1_850, 2_000, NeuralEnergyRules.FUEL_AMETHYST_VALUE));
+        assertFalse(NeuralEnergyRules.canAbsorbFuel(0, 2_000, 0));
+    }
+
+    @Test
+    void comparatorPrioritizesInterfaceThenBuffer() {
+        assertEquals(0, NeuralEnergyRules.computeComparatorOutput(false, 0, 0, 0, 2_000));
+        assertEquals(1, NeuralEnergyRules.computeComparatorOutput(false, 0, 0, 1, 2_000));
+        assertEquals(15, NeuralEnergyRules.computeComparatorOutput(false, 0, 0, 2_000, 2_000));
+
+        // Slotted half-charged interface overrides full buffer
+        assertEquals(8, NeuralEnergyRules.computeComparatorOutput(true, 500, 1_000, 2_000, 2_000));
+        assertEquals(0, NeuralEnergyRules.computeComparatorOutput(true, 0, 1_000, 2_000, 2_000));
+        assertEquals(15, NeuralEnergyRules.computeComparatorOutput(true, 4_000, 4_000, 0, 2_000));
+    }
+}

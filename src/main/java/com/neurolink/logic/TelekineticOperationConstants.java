@@ -1,0 +1,108 @@
+package com.neurolink.logic;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.item.*;
+import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.BlockView;
+
+/**
+ * Centralized constants and pure validation helpers for the Telekinetic Operation Chip.
+ */
+public final class TelekineticOperationConstants {
+    public static final int MAX_ACTIVE_TOOLS_PER_PLAYER = 1;
+    public static final int MAX_BLOCKS_PER_COMMAND = 1;
+
+    public static final double T1_MAX_RANGE = 16.0;
+    public static final double T2_MAX_RANGE = 24.0;
+
+    public static final double RECALL_OVER_RANGE_BUFFER = 4.0;
+    public static final double DEFAULT_HOVER_DISTANCE = 3.0;
+    public static final double WORKING_STANDOFF_DISTANCE = 0.85;
+
+    public static final int HOVER_ENERGY_INTERVAL_TICKS = NeuralEnergyRules.TELEKINETIC_HOVER_INTERVAL_TICKS;
+    public static final int HOVER_ENERGY_COST = NeuralEnergyRules.TELEKINETIC_HOVER_COST;
+    public static final int ACTION_ENERGY_COST = NeuralEnergyRules.TELEKINETIC_ACTION_COST;
+
+    public static final double ACTION_OVERLOAD_GAIN = 2.0;
+    public static final double HAZARD_OVERLOAD_GAIN = 25.0;
+    public static final double OVERLOAD_THRESHOLD_RATIO = 0.75;
+    public static final double MAX_TOOL_OVERLOAD_DISTANCE_CLAMP = 1.6;
+    public static final float OVERLOAD_BACKLASH_DAMAGE = 2.0f;
+
+    public static final int DURABILITY_FUSE_REMAINING = 2;
+
+    public static final int HIGHLIGHT_OPTIMAL_COLOR = 0x38D6C6;
+    public static final int HIGHLIGHT_WARN_COLOR = 0xF5B041;
+
+    private TelekineticOperationConstants() {
+    }
+
+    public static double getMaxRange(int interfaceTier) {
+        return interfaceTier >= 2 ? T2_MAX_RANGE : T1_MAX_RANGE;
+    }
+
+    /**
+     * Checks whether the given item is one of the 4 supported non-weapon tool classes.
+     */
+    public static boolean isSupportedTool(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        return isSupportedToolClass(stack.getItem().getClass());
+    }
+
+    public static boolean isSupportedToolClass(Class<? extends Item> itemClass) {
+        if (itemClass == null) {
+            return false;
+        }
+        return PickaxeItem.class.isAssignableFrom(itemClass)
+                || AxeItem.class.isAssignableFrom(itemClass)
+                || ShovelItem.class.isAssignableFrom(itemClass)
+                || HoeItem.class.isAssignableFrom(itemClass)
+                || ShearsItem.class.isAssignableFrom(itemClass)
+                || FlintAndSteelItem.class.isAssignableFrom(itemClass);
+    }
+
+    /**
+     * Returns true when a damageable tool has reached the safety fuse threshold (remaining <= 2).
+     */
+    public static boolean isDurabilityCritical(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        return isDurabilityCritical(stack.isDamageable(), stack.getMaxDamage(), stack.getDamage());
+    }
+
+    public static boolean isDurabilityCritical(boolean damageable, int maxDamage, int damage) {
+        return damageable && (maxDamage - damage) <= DURABILITY_FUSE_REMAINING;
+    }
+
+    public static boolean isTillableBlock(BlockView world, BlockPos pos, BlockState state) {
+        if (!world.getBlockState(pos.up()).isAir()) {
+            return false;
+        }
+        Block block = state.getBlock();
+        return block == Blocks.DIRT
+                || block == Blocks.GRASS_BLOCK
+                || block == Blocks.DIRT_PATH
+                || block == Blocks.COARSE_DIRT
+                || block == Blocks.ROOTED_DIRT;
+    }
+
+    public static boolean isShearableBlock(BlockState state, ItemStack shears) {
+        return shears.isSuitableFor(state)
+                || state.isIn(BlockTags.LEAVES)
+                || state.isOf(Blocks.COBWEB)
+                || state.isOf(Blocks.VINE)
+                || state.isOf(Blocks.GLOW_LICHEN)
+                || state.isOf(Blocks.GRASS)
+                || state.isOf(Blocks.TALL_GRASS)
+                || state.isOf(Blocks.FERN)
+                || state.isOf(Blocks.LARGE_FERN)
+                || state.isOf(Blocks.DEAD_BUSH)
+                || state.isOf(Blocks.SEAGRASS);
+    }
+}

@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "package": "com.neurolink.client.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "ClientPlayerInputMixin",
+    "EntityOutlineColorMixin",
+    "GameRendererMixin",
+    "InGameHudMixin",
+    "MinecraftClientInputMixin",
+    "MinecraftClientOutlineMixin",
+    "PlayerEntityRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "neurolink",
+  "version": "${version}",
+  "name": "NeuroLink",
+  "description": "Vanilla+ neural link interface, remote mob projection, telekinetic tools, and utility chips.",
+  "authors": [
+    "Miloscovo"
+  ],
+  "license": "MIT",
+  "icon": "assets/neurolink/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.neurolink.NeuroLinkMod"
+    ],
+    "client": [
+      "com.neurolink.client.NeuroLinkClient"
+    ],
+    "cardinal-components": [
+      "com.neurolink.component.ModComponents"
+    ]
+  },
+  "mixins": [
+    "neurolink.mixins.json",
+    {
+      "config": "neurolink.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "custom": {
+    "cardinal-components": [
+      "neurolink:player_neural",
+      "neurolink:mob_neural"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.20.1",
+    "java": ">=17",
+    "fabric-api": "*",
+    "cardinal-components-base": ">=5.2.0",
+    "cardinal-components-entity": ">=5.2.0"
+  }
+}

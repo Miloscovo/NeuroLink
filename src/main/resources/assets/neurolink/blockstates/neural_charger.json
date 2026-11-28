@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "facing=north,charging=false": { "model": "neurolink:block/neural_charger" },
+    "facing=south,charging=false": { "model": "neurolink:block/neural_charger", "y": 180 },
+    "facing=west,charging=false":  { "model": "neurolink:block/neural_charger", "y": 270 },
+    "facing=east,charging=false":  { "model": "neurolink:block/neural_charger", "y": 90 },
+    "facing=north,charging=true":  { "model": "neurolink:block/neural_charger_on" },
+    "facing=south,charging=true":  { "model": "neurolink:block/neural_charger_on", "y": 180 },
+    "facing=west,charging=true":   { "model": "neurolink:block/neural_charger_on", "y": 270 },
+    "facing=east,charging=true":   { "model": "neurolink:block/neural_charger_on", "y": 90 }
+  }
+}

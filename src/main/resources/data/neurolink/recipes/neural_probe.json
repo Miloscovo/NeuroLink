@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "  A",
+    " C ",
+    "V  "
+  ],
+  "key": {
+    "A": { "item": "minecraft:amethyst_shard" },
+    "C": { "item": "minecraft:copper_ingot" },
+    "V": { "item": "minecraft:sculk_vein" }
+  },
+  "result": {
+    "item": "neurolink:neural_probe",
+    "count": 1
+  }
+}
