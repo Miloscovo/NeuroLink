@@ -46,6 +46,9 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
 
     // Server-side transient bypass flag when forwarding damage from NeuralBodyEntity
     private transient boolean forwardingBodyDamage = false;
+    // Client-side appearance cache replicated to non-owner observers for 3D headgear rendering
+    private transient int remoteInterfaceTier = 0;
+    private transient boolean remoteInterfacePowered = false;
 
     public PlayerNeuralComponent(PlayerEntity player) {
         this.player = player;
@@ -58,6 +61,33 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
     public void setEquippedInterface(ItemStack stack) {
         this.equippedInterface = stack == null ? ItemStack.EMPTY : stack;
         sync();
+    }
+
+    public int getVisibleInterfaceTier() {
+        if (!equippedInterface.isEmpty() && equippedInterface.getItem() instanceof com.neurolink.item.NeuralInterfaceItem item) {
+            return item.getTier();
+        }
+        return player.getWorld().isClient ? remoteInterfaceTier : 0;
+    }
+
+    public boolean isVisibleInterfacePowered() {
+        if (!equippedInterface.isEmpty() && equippedInterface.getItem() instanceof com.neurolink.item.NeuralInterfaceItem) {
+            return com.neurolink.item.NeuralInterfaceItem.getEnergy(equippedInterface) > 0;
+        }
+        return player.getWorld().isClient && remoteInterfacePowered;
+    }
+
+    private int computeLocalInterfaceTier() {
+        if (!equippedInterface.isEmpty() && equippedInterface.getItem() instanceof com.neurolink.item.NeuralInterfaceItem item) {
+            return item.getTier();
+        }
+        return 0;
+    }
+
+    private boolean computeLocalInterfacePowered() {
+        return !equippedInterface.isEmpty()
+                && equippedInterface.getItem() instanceof com.neurolink.item.NeuralInterfaceItem
+                && com.neurolink.item.NeuralInterfaceItem.getEnergy(equippedInterface) > 0;
     }
 
     public List<BoundMobEntry> getBoundMobs() {
@@ -306,6 +336,8 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
             buf.writeNbt(nbt);
         } else {
             buf.writeBoolean(this.projecting);
+            buf.writeByte(computeLocalInterfaceTier());
+            buf.writeBoolean(computeLocalInterfacePowered());
         }
     }
 
@@ -319,6 +351,8 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
             }
         } else {
             this.projecting = buf.readBoolean();
+            this.remoteInterfaceTier = buf.readByte();
+            this.remoteInterfacePowered = buf.readBoolean();
         }
     }
 

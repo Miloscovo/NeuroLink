@@ -68,6 +68,7 @@ public class NeuroLinkClient implements ClientModInitializer {
         HandledScreens.register(ModScreenHandlers.NEURAL_CHARGER, NeuralChargerScreen::new);
         EntityRendererRegistry.register(ModEntities.NEURAL_BODY, NeuralBodyEntityRenderer::new);
         EntityRendererRegistry.register(ModEntities.TELEKINETIC_TOOL, TelekineticToolEntityRenderer::new);
+        com.neurolink.client.render.NeuralInterfaceRenderers.register();
         HudRenderCallback.EVENT.register(NeuralHudOverlay::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(TelekineticBlockHighlightRenderer::render);
 

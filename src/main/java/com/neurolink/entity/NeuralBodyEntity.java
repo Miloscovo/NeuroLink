@@ -36,6 +36,14 @@ public class NeuralBodyEntity extends PathAwareEntity {
             NeuralBodyEntity.class,
             TrackedDataHandlerRegistry.OPTIONAL_UUID
     );
+    private static final TrackedData<Integer> INTERFACE_TIER = DataTracker.registerData(
+            NeuralBodyEntity.class,
+            TrackedDataHandlerRegistry.INTEGER
+    );
+    private static final TrackedData<Boolean> INTERFACE_POWERED = DataTracker.registerData(
+            NeuralBodyEntity.class,
+            TrackedDataHandlerRegistry.BOOLEAN
+    );
 
     public NeuralBodyEntity(EntityType<? extends PathAwareEntity> entityType, World world) {
         super(entityType, world);
@@ -56,6 +64,16 @@ public class NeuralBodyEntity extends PathAwareEntity {
     protected void initDataTracker() {
         super.initDataTracker();
         this.dataTracker.startTracking(OWNER_UUID, Optional.empty());
+        this.dataTracker.startTracking(INTERFACE_TIER, 0);
+        this.dataTracker.startTracking(INTERFACE_POWERED, false);
+    }
+
+    public int getInterfaceTier() {
+        return this.dataTracker.get(INTERFACE_TIER);
+    }
+
+    public boolean isInterfacePowered() {
+        return this.dataTracker.get(INTERFACE_POWERED);
     }
 
     @Override
@@ -76,7 +94,24 @@ public class NeuralBodyEntity extends PathAwareEntity {
         this.setCustomName(player.getDisplayName());
         this.setCustomNameVisible(true);
         syncArmorFromPlayer(player);
+        syncInterfaceAppearance(ModComponents.PLAYER_NEURAL.get(player));
         this.setHealth(Math.max(1.0f, Math.min(this.getMaxHealth(), player.getHealth())));
+    }
+
+    private void syncInterfaceAppearance(PlayerNeuralComponent comp) {
+        ItemStack equipped = comp.getEquippedInterface();
+        int tier = 0;
+        boolean powered = false;
+        if (!equipped.isEmpty() && equipped.getItem() instanceof com.neurolink.item.NeuralInterfaceItem item) {
+            tier = item.getTier();
+            powered = com.neurolink.item.NeuralInterfaceItem.getEnergy(equipped) > 0;
+        }
+        if (this.dataTracker.get(INTERFACE_TIER) != tier) {
+            this.dataTracker.set(INTERFACE_TIER, tier);
+        }
+        if (this.dataTracker.get(INTERFACE_POWERED) != powered) {
+            this.dataTracker.set(INTERFACE_POWERED, powered);
+        }
     }
 
     private void syncArmorFromPlayer(ServerPlayerEntity player) {
@@ -133,6 +168,7 @@ public class NeuralBodyEntity extends PathAwareEntity {
         }
 
         syncArmorFromPlayer(owner);
+        syncInterfaceAppearance(comp);
         this.setHealth(Math.max(1.0f, Math.min(this.getMaxHealth(), owner.getHealth())));
     }
 
