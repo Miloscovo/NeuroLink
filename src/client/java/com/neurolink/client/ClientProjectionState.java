@@ -139,7 +139,7 @@ public final class ClientProjectionState {
         }
     }
 
-    public static void onClientTick(MinecraftClient client, KeyBinding abilityKey) {
+    public static void onClientTick(MinecraftClient client) {
         if (bodyAttackAlertTicks > 0) {
             bodyAttackAlertTicks--;
         }
@@ -150,17 +150,9 @@ public final class ClientProjectionState {
         Entity target = bindCameraIfReady(client);
         if (target instanceof MobEntity mob) {
             if (!syncedInitialLook) {
-                client.player.setYaw(mob.getYaw());
-                client.player.setPitch(mob.getPitch());
-                syncedInitialLook = true;
+                initializeLookFromMob(client, mob);
             } else {
-                // Mirror local mouse rotation onto possessed mob immediately for zero-latency camera feel
-                float yaw = client.player.getYaw();
-                float pitch = client.player.getPitch();
-                mob.setYaw(yaw);
-                mob.setHeadYaw(yaw);
-                mob.setBodyYaw(yaw);
-                mob.setPitch(pitch);
+                syncLookFromPlayer(client);
             }
             client.player.setNoGravity(true);
             client.player.setVelocity(Vec3d.ZERO);
@@ -171,8 +163,8 @@ public final class ClientProjectionState {
             tickOverloadHallucinations(client);
         }
 
-        // Send movement & ability state every tick
-        boolean abilityHeld = client.currentScreen == null && (abilityKey.isPressed() || client.options.useKey.isPressed());
+        // Send movement & right-click ability state every tick (RMB only; [R] is reserved for disconnect)
+        boolean abilityHeld = client.currentScreen == null && client.options.useKey.isPressed();
         boolean attackNow = pendingAttackClick;
         pendingAttackClick = false;
 
@@ -186,6 +178,76 @@ public final class ClientProjectionState {
                 abilityHeld,
                 attackNow
         );
+    }
+
+    public static boolean isPossessedEntity(Entity entity) {
+        return projecting
+                && entity != null
+                && entity.getWorld() != null
+                && entity.getWorld().isClient
+                && entity.getId() == possessedEntityId;
+    }
+
+    public static void syncLookFromPlayer(MinecraftClient client) {
+        if (!projecting || client == null || client.player == null || client.world == null) {
+            return;
+        }
+        Entity target = client.world.getEntityById(possessedEntityId);
+        if (target instanceof MobEntity mob) {
+            if (!syncedInitialLook) {
+                initializeLookFromMob(client, mob);
+            } else {
+                applyLookToMob(
+                        mob,
+                        client.player.getYaw(),
+                        client.player.prevYaw,
+                        com.neurolink.logic.ProjectionRotationMath.clampPitch(client.player.getPitch()),
+                        com.neurolink.logic.ProjectionRotationMath.clampPitch(client.player.prevPitch)
+                );
+            }
+        }
+    }
+
+    public static void enforceMobLookFromClient(MobEntity mob) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.player == null || !syncedInitialLook || !isPossessedEntity(mob)) {
+            return;
+        }
+        applyLookToMob(
+                mob,
+                client.player.getYaw(),
+                client.player.prevYaw,
+                com.neurolink.logic.ProjectionRotationMath.clampPitch(client.player.getPitch()),
+                com.neurolink.logic.ProjectionRotationMath.clampPitch(client.player.prevPitch)
+        );
+    }
+
+    private static void initializeLookFromMob(MinecraftClient client, MobEntity mob) {
+        if (client.player == null) {
+            return;
+        }
+        float startYaw = mob.getHeadYaw();
+        float startPitch = com.neurolink.logic.ProjectionRotationMath.clampPitch(mob.getPitch());
+        client.player.setYaw(startYaw);
+        client.player.prevYaw = startYaw;
+        client.player.setHeadYaw(startYaw);
+        client.player.prevHeadYaw = startYaw;
+        client.player.setPitch(startPitch);
+        client.player.prevPitch = startPitch;
+        applyLookToMob(mob, startYaw, startYaw, startPitch, startPitch);
+        syncedInitialLook = true;
+    }
+
+    private static void applyLookToMob(MobEntity mob, float yaw, float prevYaw, float pitch, float prevPitch) {
+        float safePrevYaw = com.neurolink.logic.ProjectionRotationMath.normalizePrevAngleNearTarget(prevYaw, yaw);
+        mob.setYaw(yaw);
+        mob.prevYaw = safePrevYaw;
+        mob.setHeadYaw(yaw);
+        mob.prevHeadYaw = safePrevYaw;
+        mob.setBodyYaw(yaw);
+        mob.prevBodyYaw = safePrevYaw;
+        mob.setPitch(pitch);
+        mob.prevPitch = prevPitch;
     }
 
     private static float capturedForward = 0.0f;
@@ -207,6 +269,9 @@ public final class ClientProjectionState {
         Entity entity = client.world.getEntityById(possessedEntityId);
         if (entity instanceof LivingEntity && client.getCameraEntity() != entity) {
             client.setCameraEntity(entity);
+        }
+        if (entity instanceof MobEntity mob && !syncedInitialLook && client.player != null) {
+            initializeLookFromMob(client, mob);
         }
         return entity;
     }

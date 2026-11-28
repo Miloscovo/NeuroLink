@@ -3,7 +3,6 @@ package com.neurolink.registry;
 import com.neurolink.NeuroLinkMod;
 import com.neurolink.item.NeuralChipItem;
 import com.neurolink.item.NeuralInterfaceItem;
-import com.neurolink.item.NeuralProbeItem;
 import com.neurolink.logic.NeuralChipType;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.minecraft.item.Item;
@@ -31,11 +30,6 @@ public final class ModItems {
     public static final NeuralInterfaceItem ADVANCED_NEURAL_INTERFACE = register(
             "advanced_neural_interface",
             new NeuralInterfaceItem(3, 8, 80, new Item.Settings())
-    );
-
-    public static final NeuralProbeItem NEURAL_PROBE = register(
-            "neural_probe",
-            new NeuralProbeItem(new Item.Settings())
     );
 
     public static final NeuralChipItem CHIP_GAZE_REDSTONE = register(
@@ -73,7 +67,6 @@ public final class ModItems {
                         entries.add(BASIC_NEURAL_INTERFACE);
                         entries.add(INTERMEDIATE_NEURAL_INTERFACE);
                         entries.add(ADVANCED_NEURAL_INTERFACE);
-                        entries.add(NEURAL_PROBE);
                         entries.add(ModBlocks.COPPER_AMETHYST_RELAY);
                         entries.add(ModBlocks.NEURAL_CHARGER);
                         entries.add(CHIP_GAZE_REDSTONE);

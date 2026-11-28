@@ -23,7 +23,7 @@ import net.minecraft.util.math.Vec3d;
 /**
  * Renders the dual-zone Tactical Projection Cockpit while possessing a mob:
  * - Top center bar: Possessed mob HP, neural overload gauge, relative bearing compass to body, and signal link meter
- * - Bottom center dock: Mob active ability status/gauge, dynamic [V] disconnect badge, and interface battery
+ * - Bottom center dock: Mob active ability status/gauge, dynamic [R] disconnect badge, and interface battery
  */
 public final class ProjectionCockpitRenderer {
     private static final float SCALE = 0.78f;
@@ -48,12 +48,11 @@ public final class ProjectionCockpitRenderer {
         float signalRatio = ClientProjectionState.getSignalRatio();
         Entity possessed = client.world.getEntityById(ClientProjectionState.getPossessedEntityId());
 
-        String projKey = NeuroLinkClient.getKeyLabel(NeuroLinkClient.getToggleProjectionKey(), "V");
-        String abilityKey = NeuroLinkClient.getKeyLabel(NeuroLinkClient.getActiveAbilityKey(), "R");
+        String actionKey = NeuroLinkClient.getKeyLabel(NeuroLinkClient.getActiveAbilityKey(), "R");
 
         renderTopTelemetryBar(context, client, tr, possessed, overload, signalRatio, width, animProgress);
-        renderBottomCommandDock(context, client, tr, possessed, equipped, projKey, abilityKey, width, height, animProgress);
-        renderCockpitAlerts(context, tr, signalRatio, ClientProjectionState.getBodyAttackAlertTicks(), projKey, width);
+        renderBottomCommandDock(context, client, tr, possessed, equipped, actionKey, width, height, animProgress);
+        renderCockpitAlerts(context, tr, signalRatio, ClientProjectionState.getBodyAttackAlertTicks(), actionKey, width);
     }
 
     private static void renderTopTelemetryBar(
@@ -176,8 +175,7 @@ public final class ProjectionCockpitRenderer {
             TextRenderer tr,
             Entity possessed,
             ItemStack equipped,
-            String projKey,
-            String abilityKey,
+            String actionKey,
             int width,
             int height,
             float animProgress
@@ -204,14 +202,14 @@ public final class ProjectionCockpitRenderer {
 
             // Left zone (~46%): Possessed mob active ability telemetry
             int leftW = Math.round(dockW * 0.44f);
-            renderMobAbilityZone(context, client, tr, possessed, abilityKey, dx + 8, dy + 4, leftW - 12);
+            renderMobAbilityZone(context, client, tr, possessed, dx + 8, dy + 4, leftW - 12);
 
             // Divider 1
             int div1X = dx + leftW;
             context.fill(div1X, dy + 5, div1X + 1, dy + dockH - 5, 0x559C5CD1);
 
             // Center zone (~24%): Disconnect key badge
-            Text discText = Text.translatable("hud.neurolink.cockpit.disconnect", projKey);
+            Text discText = Text.translatable("hud.neurolink.cockpit.disconnect", actionKey);
             int discW = Math.round(tr.getWidth(discText) * SCALE);
             int centerW = Math.round(dockW * 0.24f);
             int discX = div1X + Math.max(4, (centerW - discW) / 2);
@@ -248,7 +246,6 @@ public final class ProjectionCockpitRenderer {
             MinecraftClient client,
             TextRenderer tr,
             Entity possessed,
-            String abilityKey,
             int x,
             int y,
             int w
@@ -280,10 +277,8 @@ public final class ProjectionCockpitRenderer {
                     col, ArDrawHelper.COLOR_SEG_EMPTY
             );
         } else if (possessed instanceof AllayEntity) {
-            boolean active = client.currentScreen == null
-                    && ((NeuroLinkClient.getActiveAbilityKey() != null && NeuroLinkClient.getActiveAbilityKey().isPressed())
-                    || client.options.useKey.isPressed());
-            Text text = Text.translatable("hud.neurolink.cockpit.allay_active", abilityKey);
+            boolean active = client.currentScreen == null && client.options.useKey.isPressed();
+            Text text = Text.translatable("hud.neurolink.cockpit.allay_active");
             int col = active ? ArDrawHelper.COLOR_CYAN : ArDrawHelper.COLOR_CYAN_SOFT;
             ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, col);
             ArDrawHelper.drawContinuousBar(
@@ -298,7 +293,7 @@ public final class ProjectionCockpitRenderer {
             TextRenderer tr,
             float signalRatio,
             int bodyAttackAlertTicks,
-            String projKey,
+            String actionKey,
             int width
     ) {
         int nextY = 50;
@@ -306,7 +301,7 @@ public final class ProjectionCockpitRenderer {
 
         if (bodyAttackAlertTicks > 0) {
             boolean flash = (bodyAttackAlertTicks % 10) < 5;
-            Text alert = Text.translatable("hud.neurolink.cockpit.body_attack", projKey);
+            Text alert = Text.translatable("hud.neurolink.cockpit.body_attack", actionKey);
             int aw = Math.round(tr.getWidth(alert) * SCALE) + 16;
             int ax = (width - aw) / 2;
             int fill = flash ? 0xCC4B0A0A : 0xAA2B0606;

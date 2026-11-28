@@ -2,31 +2,28 @@ package com.neurolink.client.hud;
 
 import com.neurolink.client.ClientOperationHandler;
 import com.neurolink.client.ClientProjectionState;
+import com.neurolink.client.ClientProjectionTargetHandler;
 import com.neurolink.client.ClientTelekinesisHandler;
 import com.neurolink.client.NeuroLinkClient;
 import com.neurolink.component.PlayerNeuralComponent;
-import com.neurolink.entity.NeuralBodyEntity;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.GazeRedstoneHelper;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.NeuralHudMath;
 import com.neurolink.logic.NeuralHudMath.CrosshairActionKind;
+import com.neurolink.logic.NeuralProjectionRules;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ButtonBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
@@ -37,14 +34,14 @@ import net.minecraft.world.RaycastContext;
  * - Lower-right mutually-exclusive action card (Telekinetic Pull > Telekinetic Retarget / Deploy > Gaze Redstone)
  */
 public final class CrosshairArRenderer {
-    private static final double VITAL_SCAN_RANGE = 24.0;
+    private static final double VITAL_SCAN_RANGE = NeuralProjectionRules.LOCK_ON_RANGE;
     private static final float CARD_TEXT_SCALE = 0.78f;
     private static final float LEADER_ELBOW_DX = 25.0f;
     private static final float LEADER_END_DX = 38.0f;
     private static final float LEADER_DY = 24.0f;
     private static final int COLOR_HP_GHOST = 0xCCFFA4A4;
 
-    private record VitalSnapshot(int entityId, Text displayName, float hp, float maxHp, int armor) {
+    private record VitalSnapshot(int entityId, Text displayName, float hp, float maxHp, int armor, boolean hijackable) {
     }
 
     private record ActionSnapshot(
@@ -121,10 +118,16 @@ public final class CrosshairArRenderer {
 
         boolean projecting = ClientProjectionState.isProjecting();
         boolean hasPower = NeuralInterfaceItem.getEnergy(equipped) > 0;
-        LivingEntity vitalTarget = hasPower ? scanVitalTarget(client, tickDelta) : null;
-        updateVitalState(vitalTarget, now, dtMs, dtSec);
+        LivingEntity vitalTarget = hasPower ? ClientProjectionTargetHandler.scanLivingTarget(client, VITAL_SCAN_RANGE, tickDelta) : null;
+        boolean targetHijackable = !projecting && vitalTarget != null && ClientProjectionTargetHandler.isTargetHijackable(client, vitalTarget);
+        updateVitalState(vitalTarget, targetHijackable, now, dtMs, dtSec);
 
-        ActionSnapshot nextAction = projecting ? null : resolveActionSnapshot(client, comp, equipped, tickDelta);
+        boolean hasOperationChip = NeuralInterfaceItem.hasChip(equipped, NeuralChipType.TELEKINETIC_OPERATION);
+        boolean isSneaking = client.options.sneakKey.isPressed() || client.player.isSneaking();
+        boolean hasAimedProjMob = ClientProjectionTargetHandler.getAimedControllableMob() != null;
+        boolean suppressActionCard = projecting
+                || com.neurolink.logic.NeuralActionPriority.shouldSuppressSecondaryActionCard(isSneaking, hasOperationChip, hasAimedProjMob);
+        ActionSnapshot nextAction = suppressActionCard ? null : resolveActionSnapshot(client, comp, equipped, tickDelta);
         updateActionState(nextAction, now, dtMs);
 
         float overallOpen = Math.max(vitalChannelProgress, actionChannelProgress);
@@ -160,7 +163,7 @@ public final class CrosshairArRenderer {
         }
     }
 
-    private static void updateVitalState(LivingEntity vitalTarget, long now, float dtMs, float dtSec) {
+    private static void updateVitalState(LivingEntity vitalTarget, boolean hijackable, long now, float dtMs, float dtSec) {
         if (vitalTarget != null) {
             float hp = vitalTarget.getHealth();
             float maxHp = Math.max(1.0f, vitalTarget.getMaxHealth());
@@ -176,6 +179,9 @@ public final class CrosshairArRenderer {
                     vitalSwitchPulseStartMs = now;
                 }
             } else {
+                if (vitalSnapshot.hijackable() != hijackable && hijackable && vitalChannelProgress > 0.35f) {
+                    vitalSwitchPulseStartMs = now;
+                }
                 if (hpRatio < displayedHpRatio - 0.004f) {
                     damageFlashEndMs = now + NeuralHudMath.VITAL_DAMAGE_FLASH_MS;
                 }
@@ -186,7 +192,7 @@ public final class CrosshairArRenderer {
                     ghostHpRatio = Math.max(displayedHpRatio, ghostHpRatio - dtSec * 0.55f);
                 }
             }
-            vitalSnapshot = new VitalSnapshot(vitalTarget.getId(), vitalTarget.getDisplayName(), hp, maxHp, vitalTarget.getArmor());
+            vitalSnapshot = new VitalSnapshot(vitalTarget.getId(), vitalTarget.getDisplayName(), hp, maxHp, vitalTarget.getArmor(), hijackable);
         }
 
         vitalChannelProgress = NeuralHudMath.stepChannelProgress(
@@ -300,6 +306,9 @@ public final class CrosshairArRenderer {
         if (vital != null && vital.maxHp() > 0.0f && (vital.hp() / vital.maxHp()) <= 0.25f) {
             return ArDrawHelper.COLOR_RED_ALERT;
         }
+        if (vital != null && vital.hijackable()) {
+            return ArDrawHelper.COLOR_AMETHYST_BRIGHT;
+        }
         return ArDrawHelper.COLOR_CYAN;
     }
 
@@ -323,9 +332,10 @@ public final class CrosshairArRenderer {
         float endX = cx + LEADER_END_DX;
         float endY = elbowY;
 
+        int normalLeader = vitalSnapshot.hijackable() ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN;
         int leaderBase = dmgFlash > 0.01f
-                ? ArDrawHelper.lerpColor(ArDrawHelper.COLOR_CYAN, ArDrawHelper.COLOR_RED_ALERT, dmgFlash)
-                : ArDrawHelper.COLOR_CYAN;
+                ? ArDrawHelper.lerpColor(normalLeader, ArDrawHelper.COLOR_RED_ALERT, dmgFlash)
+                : normalLeader;
         int leaderCol = ArDrawHelper.withAlpha(
                 ArDrawHelper.lerpColor(leaderBase, ArDrawHelper.COLOR_TEXT_MAIN, switchPulse * 0.55f),
                 MathHelper.clamp(leaderProg * 1.15f, 0.0f, 1.0f)
@@ -337,7 +347,7 @@ public final class CrosshairArRenderer {
         }
 
         int cardX = Math.round(endX + switchPulse * 2.5f);
-        int cardY = Math.round(endY - 18.0f);
+        int cardY = Math.round(endY - (vitalSnapshot.hijackable() ? 24.0f : 18.0f));
         renderVitalScanCard(context, tr, vitalSnapshot, cardX, cardY, cardProg, cardAlpha, switchPulse, dmgFlash);
     }
 
@@ -361,15 +371,21 @@ public final class CrosshairArRenderer {
         Text hpText = Text.translatable("hud.neurolink.vital_scan_hp",
                 String.format("%.1f", target.hp()), String.format("%.1f", target.maxHp()));
         Text armorText = Text.translatable("hud.neurolink.vital_scan_armor", target.armor());
+        Text hijackText = target.hijackable()
+                ? Text.translatable("hud.neurolink.vital_scan_hijackable",
+                        NeuroLinkClient.getKeyLabel(NeuroLinkClient.getActiveAbilityKey(), "R"))
+                : null;
 
         int nameW = Math.round(tr.getWidth(name) * CARD_TEXT_SCALE);
         int hpW = Math.round(tr.getWidth(hpText) * CARD_TEXT_SCALE);
         int armorW = Math.round(tr.getWidth(armorText) * CARD_TEXT_SCALE);
-        int bw = Math.max(76, Math.max(nameW, Math.max(hpW, armorW)) + 14);
-        int bh = 36;
+        int hijackW = hijackText != null ? Math.round(tr.getWidth(hijackText) * CARD_TEXT_SCALE) : 0;
+        int bw = Math.max(76, Math.max(nameW, Math.max(hpW, Math.max(armorW, hijackW))) + 14);
+        int bh = hijackText != null ? 45 : 36;
 
         int revealW = Math.max(4, Math.round(bw * cardProg));
-        int borderBase = ArDrawHelper.lerpColor(ArDrawHelper.COLOR_CYAN_DIM, ArDrawHelper.COLOR_TEXT_MAIN, switchPulse * 0.65f);
+        int baseOutline = target.hijackable() ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN_DIM;
+        int borderBase = ArDrawHelper.lerpColor(baseOutline, ArDrawHelper.COLOR_TEXT_MAIN, switchPulse * 0.65f);
         if (dmgFlash > 0.01f) {
             borderBase = ArDrawHelper.lerpColor(borderBase, ArDrawHelper.COLOR_RED_ALERT, dmgFlash);
         }
@@ -402,6 +418,10 @@ public final class CrosshairArRenderer {
                         ArDrawHelper.withAlpha(hpColor, cardAlpha));
                 ArDrawHelper.drawScaledText(context, tr, armorText, rx + 6, ry + 25.5f, CARD_TEXT_SCALE,
                         ArDrawHelper.withAlpha(0xFF9AC2E8, cardAlpha));
+                if (hijackText != null) {
+                    ArDrawHelper.drawScaledText(context, tr, hijackText, rx + 6, ry + 34.0f, CARD_TEXT_SCALE,
+                            ArDrawHelper.withAlpha(ArDrawHelper.COLOR_AMETHYST_BRIGHT, cardAlpha));
+                }
             }
 
             if (cardProg < 0.98f) {
@@ -484,36 +504,6 @@ public final class CrosshairArRenderer {
         } finally {
             context.disableScissor();
         }
-    }
-
-    private static LivingEntity scanVitalTarget(MinecraftClient client, float tickDelta) {
-        Entity cam = client.getCameraEntity() != null ? client.getCameraEntity() : client.player;
-        if (cam == null || client.world == null) {
-            return null;
-        }
-        Vec3d start = cam.getCameraPosVec(tickDelta);
-        Vec3d look = cam.getRotationVec(tickDelta);
-        Vec3d end = start.add(look.multiply(VITAL_SCAN_RANGE));
-
-        BlockHitResult blockHit = client.world.raycast(new RaycastContext(
-                start, end, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, cam
-        ));
-        double maxDistSq = VITAL_SCAN_RANGE * VITAL_SCAN_RANGE;
-        if (blockHit.getType() != HitResult.Type.MISS) {
-            maxDistSq = blockHit.getPos().squaredDistanceTo(start);
-        }
-
-        Vec3d clampedEnd = start.add(look.multiply(Math.sqrt(maxDistSq)));
-        Box box = cam.getBoundingBox().stretch(look.multiply(VITAL_SCAN_RANGE)).expand(1.0);
-        EntityHitResult entityHit = ProjectileUtil.raycast(
-                cam,
-                start,
-                clampedEnd,
-                box,
-                e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator() && e != cam && e != client.player && !(e instanceof NeuralBodyEntity),
-                maxDistSq
-        );
-        return (entityHit != null && entityHit.getEntity() instanceof LivingEntity living) ? living : null;
     }
 
     private static RedstoneTarget scanRedstoneTarget(MinecraftClient client, float tickDelta) {

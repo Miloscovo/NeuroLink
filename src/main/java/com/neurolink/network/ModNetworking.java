@@ -46,16 +46,17 @@ public final class ModNetworking {
                 )))
         );
 
-        ServerPlayNetworking.registerGlobalReceiver(TOGGLE_PROJECTION_C2S, (server, player, handler, buf, responseSender) ->
-                server.execute(() -> {
-                    PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-                    if (comp.isProjecting()) {
-                        NeuralProjectionManager.disconnectProjection(player, false);
-                    } else {
-                        NeuralProjectionManager.startProjection(player);
-                    }
-                })
-        );
+        ServerPlayNetworking.registerGlobalReceiver(TOGGLE_PROJECTION_C2S, (server, player, handler, buf, responseSender) -> {
+            int targetEntityId = buf.readableBytes() >= 4 ? buf.readInt() : -1;
+            server.execute(() -> {
+                PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
+                if (comp.isProjecting()) {
+                    NeuralProjectionManager.disconnectProjection(player, false);
+                } else {
+                    NeuralProjectionManager.startRemoteProjection(player, targetEntityId);
+                }
+            });
+        });
 
         ServerPlayNetworking.registerGlobalReceiver(GAZE_REDSTONE_C2S, (server, player, handler, buf, responseSender) ->
                 server.execute(() -> GazeRedstoneHelper.tryToggleGazedRedstone(player))

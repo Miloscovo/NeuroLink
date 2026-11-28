@@ -1,32 +1,23 @@
 package com.neurolink.component;
 
-import com.neurolink.logic.BoundMobEntry;
-import com.neurolink.logic.NeuralInterfaceSpec;
 import com.neurolink.logic.OverloadCalculator;
 import dev.onyxstudios.cca.api.v3.component.sync.AutoSyncedComponent;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.server.network.ServerPlayerEntity;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 import java.util.UUID;
 
 /**
- * Stores the player's independent neural interface slot, bound mobs (max 3),
- * active projection state, overload level, and cooldowns.
+ * Stores the player's independent neural interface slot, active projection state, overload level, and cooldowns.
  */
 public class PlayerNeuralComponent implements AutoSyncedComponent {
     private final PlayerEntity player;
 
     private ItemStack equippedInterface = ItemStack.EMPTY;
-    private final List<BoundMobEntry> boundMobs = new ArrayList<>();
-    private int selectedMobIndex = 0;
 
     private boolean projecting = false;
     private UUID possessedEntityUuid = null;
@@ -88,74 +79,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
         return !equippedInterface.isEmpty()
                 && equippedInterface.getItem() instanceof com.neurolink.item.NeuralInterfaceItem
                 && com.neurolink.item.NeuralInterfaceItem.getEnergy(equippedInterface) > 0;
-    }
-
-    public List<BoundMobEntry> getBoundMobs() {
-        return Collections.unmodifiableList(boundMobs);
-    }
-
-    public int getSelectedMobIndex() {
-        if (boundMobs.isEmpty()) {
-            return 0;
-        }
-        if (selectedMobIndex < 0 || selectedMobIndex >= boundMobs.size()) {
-            selectedMobIndex = 0;
-        }
-        return selectedMobIndex;
-    }
-
-    public BoundMobEntry getSelectedBoundMob() {
-        if (boundMobs.isEmpty()) {
-            return null;
-        }
-        return boundMobs.get(getSelectedMobIndex());
-    }
-
-    /**
-     * Adds or selects a bound mob, enforcing FIFO eviction beyond MAX_BOUND_MOBS (3).
-     *
-     * @return evicted UUID if capacity was exceeded, otherwise null
-     */
-    public UUID bindOrSelectMob(BoundMobEntry entry) {
-        for (int i = 0; i < boundMobs.size(); i++) {
-            if (boundMobs.get(i).getMobUuid().equals(entry.getMobUuid())) {
-                boundMobs.set(i, entry);
-                selectedMobIndex = i;
-                sync();
-                return null;
-            }
-        }
-        UUID evicted = null;
-        if (boundMobs.size() >= NeuralInterfaceSpec.MAX_BOUND_MOBS) {
-            evicted = boundMobs.remove(0).getMobUuid();
-        }
-        boundMobs.add(entry);
-        selectedMobIndex = boundMobs.size() - 1;
-        sync();
-        return evicted;
-    }
-
-    public BoundMobEntry cycleSelectedMob() {
-        if (boundMobs.isEmpty()) {
-            return null;
-        }
-        selectedMobIndex = (getSelectedMobIndex() + 1) % boundMobs.size();
-        sync();
-        return boundMobs.get(selectedMobIndex);
-    }
-
-    public boolean removeBoundMob(UUID mobUuid) {
-        for (int i = 0; i < boundMobs.size(); i++) {
-            if (boundMobs.get(i).getMobUuid().equals(mobUuid)) {
-                boundMobs.remove(i);
-                if (selectedMobIndex >= boundMobs.size()) {
-                    selectedMobIndex = Math.max(0, boundMobs.size() - 1);
-                }
-                sync();
-                return true;
-            }
-        }
-        return false;
     }
 
     public boolean isProjecting() {
@@ -297,9 +220,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
     }
 
     public void copyFromRespawn(PlayerNeuralComponent original, boolean lossless, boolean keepInventory) {
-        this.boundMobs.clear();
-        this.boundMobs.addAll(original.boundMobs);
-        this.selectedMobIndex = original.selectedMobIndex;
         if (lossless || keepInventory) {
             this.equippedInterface = original.equippedInterface.copy();
             this.activeToolStack = original.activeToolStack.copy();
@@ -364,13 +284,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
             this.equippedInterface = ItemStack.EMPTY;
         }
 
-        this.boundMobs.clear();
-        NbtList list = tag.getList("BoundMobs", NbtElement.COMPOUND_TYPE);
-        for (int i = 0; i < list.size(); i++) {
-            this.boundMobs.add(BoundMobEntry.fromNbt(list.getCompound(i)));
-        }
-        this.selectedMobIndex = tag.getInt("SelectedMobIndex");
-
         this.projecting = tag.getBoolean("Projecting");
         this.possessedEntityUuid = tag.containsUuid("PossessedUuid") ? tag.getUuid("PossessedUuid") : null;
         this.bodyEntityUuid = tag.containsUuid("BodyUuid") ? tag.getUuid("BodyUuid") : null;
@@ -395,13 +308,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
         if (!this.equippedInterface.isEmpty()) {
             tag.put("EquippedInterface", this.equippedInterface.writeNbt(new NbtCompound()));
         }
-
-        NbtList list = new NbtList();
-        for (BoundMobEntry entry : this.boundMobs) {
-            list.add(entry.toNbt());
-        }
-        tag.put("BoundMobs", list);
-        tag.putInt("SelectedMobIndex", this.selectedMobIndex);
 
         tag.putBoolean("Projecting", this.projecting);
         if (this.possessedEntityUuid != null) {

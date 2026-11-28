@@ -3,6 +3,8 @@
   "package": "com.neurolink.client.mixin",
   "compatibilityLevel": "JAVA_17",
   "client": [
+    "ClientEntityLookMixin",
+    "ClientLivingEntityLookMixin",
     "ClientPlayerInputMixin",
     "EntityOutlineColorMixin",
     "GameRendererMixin",

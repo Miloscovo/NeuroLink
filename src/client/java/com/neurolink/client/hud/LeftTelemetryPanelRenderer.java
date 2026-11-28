@@ -5,7 +5,6 @@ import com.neurolink.client.NeuroLinkClient;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.entity.TelekineticToolEntity;
 import com.neurolink.item.NeuralInterfaceItem;
-import com.neurolink.logic.BoundMobEntry;
 import com.neurolink.logic.NeuralEnergyRules;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -51,10 +50,6 @@ public final class LeftTelemetryPanelRenderer {
         Text connectedText = Text.translatable("hud.neurolink.connected");
         Text energyText = Text.translatable("hud.neurolink.energy", energy, maxEnergy);
 
-        BoundMobEntry selectedMob = iface.supportsProjection() ? comp.getSelectedBoundMob() : null;
-        Text vesselText = selectedMob != null
-                ? Text.translatable("hud.neurolink.active_target", selectedMob.getDisplayName())
-                : null;
         int cooldown = comp.getProjectionCooldownTicks();
         Text cooldownText = cooldown > 0
                 ? Text.translatable("message.neurolink.proj_on_cooldown", Math.max(1, (cooldown + 19) / 20))
@@ -67,9 +62,6 @@ public final class LeftTelemetryPanelRenderer {
                 + 8 + Math.round(tr.getWidth(pctStr) * SUB_TEXT_SCALE) + 6;
 
         int maxRowW = Math.max(headerW, energyW);
-        if (vesselText != null) {
-            maxRowW = Math.max(maxRowW, 14 + Math.round(tr.getWidth(vesselText) * SUB_TEXT_SCALE));
-        }
         if (cooldownText != null) {
             maxRowW = Math.max(maxRowW, 14 + Math.round(tr.getWidth(cooldownText) * SUB_TEXT_SCALE));
         }
@@ -100,7 +92,7 @@ public final class LeftTelemetryPanelRenderer {
         }
 
         int panelW = MathHelper.clamp(maxRowW, 126, hasActiveTool ? 212 : 184);
-        int footerLines = (vesselText != null ? 1 : 0) + (cooldownText != null ? 1 : 0);
+        int footerLines = cooldownText != null ? 1 : 0;
         int footerH = footerLines > 0 ? (2 + footerLines * 10) : 0;
         int panelH = 34 + footerH;
         int toolPanelH = hasActiveTool ? 32 : 0;
@@ -157,15 +149,11 @@ public final class LeftTelemetryPanelRenderer {
                     10, activeEnergySegs, energyColor, ArDrawHelper.COLOR_SEG_EMPTY
             );
 
-            // Optional T2 Vessel & Cooldown footer
+            // Optional Cooldown footer
             if (footerLines > 0) {
                 int divY = PANEL_Y + 32;
                 context.fill(PANEL_X + 6, divY, PANEL_X + panelW - 6, divY + 1, 0x449C5CD1);
                 int fy = divY + 3;
-                if (vesselText != null) {
-                    ArDrawHelper.drawScaledText(context, tr, vesselText, PANEL_X + 6, fy, SUB_TEXT_SCALE, ArDrawHelper.COLOR_CYAN_SOFT);
-                    fy += 10;
-                }
                 if (cooldownText != null) {
                     ArDrawHelper.drawScaledText(context, tr, cooldownText, PANEL_X + 6, fy, SUB_TEXT_SCALE, ArDrawHelper.COLOR_RED_ALERT);
                 }

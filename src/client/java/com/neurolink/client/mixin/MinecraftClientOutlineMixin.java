@@ -1,6 +1,7 @@
 package com.neurolink.client.mixin;
 
 import com.neurolink.client.ClientOperationHandler;
+import com.neurolink.client.ClientProjectionTargetHandler;
 import com.neurolink.client.ClientTelekinesisHandler;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
@@ -10,13 +11,15 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Enables local-only entity outline rendering for targeted Pull items and floating Operation tools.
+ * Enables local-only entity outline rendering for Pull targets, floating Operation tools, and hijackable mobs.
  */
 @Mixin(MinecraftClient.class)
 public abstract class MinecraftClientOutlineMixin {
     @Inject(method = "hasOutline", at = @At("HEAD"), cancellable = true)
     private void neurolink$outlineAimedItem(Entity entity, CallbackInfoReturnable<Boolean> cir) {
-        if (ClientTelekinesisHandler.isAimedEntity(entity) || ClientOperationHandler.isHighlightedTool(entity)) {
+        if (ClientTelekinesisHandler.isAimedEntity(entity)
+                || ClientOperationHandler.isHighlightedTool(entity)
+                || ClientProjectionTargetHandler.isHighlightedTarget(entity)) {
             cir.setReturnValue(true);
         }
     }

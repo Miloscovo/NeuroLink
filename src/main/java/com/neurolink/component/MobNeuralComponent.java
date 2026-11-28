@@ -7,13 +7,13 @@ import net.minecraft.nbt.NbtCompound;
 import java.util.UUID;
 
 /**
- * Tracks whether a mob has been implanted by a Neural Probe and whether it is currently puppeteered.
+ * Tracks active remote player possession and whether a Creeper carries weakening effects for client targeting.
  */
 public class MobNeuralComponent implements AutoSyncedComponent {
     private final MobEntity mob;
     private UUID ownerUuid;
-    private boolean implanted;
     private boolean controlledByPlayer;
+    private boolean creeperWeakened;
 
     public MobNeuralComponent(MobEntity mob) {
         this.mob = mob;
@@ -27,14 +27,6 @@ public class MobNeuralComponent implements AutoSyncedComponent {
         this.ownerUuid = ownerUuid;
     }
 
-    public boolean isImplanted() {
-        return implanted;
-    }
-
-    public void setImplanted(boolean implanted) {
-        this.implanted = implanted;
-    }
-
     public boolean isControlledByPlayer() {
         return controlledByPlayer;
     }
@@ -43,16 +35,26 @@ public class MobNeuralComponent implements AutoSyncedComponent {
         this.controlledByPlayer = controlledByPlayer;
     }
 
-    public void implant(UUID ownerUuid) {
+    public boolean isCreeperWeakened() {
+        return creeperWeakened;
+    }
+
+    public void updateCreeperWeakened(boolean weakened) {
+        if (this.creeperWeakened != weakened) {
+            this.creeperWeakened = weakened;
+            sync();
+        }
+    }
+
+    public void beginControl(UUID ownerUuid) {
         this.ownerUuid = ownerUuid;
-        this.implanted = true;
+        this.controlledByPlayer = true;
         this.mob.setPersistent();
         sync();
     }
 
-    public void clearImplant() {
+    public void endControl() {
         this.ownerUuid = null;
-        this.implanted = false;
         this.controlledByPlayer = false;
         sync();
     }
@@ -65,15 +67,15 @@ public class MobNeuralComponent implements AutoSyncedComponent {
 
     @Override
     public void readFromNbt(NbtCompound tag) {
-        implanted = tag.getBoolean("Implanted");
         controlledByPlayer = tag.getBoolean("ControlledByPlayer");
+        creeperWeakened = tag.getBoolean("CreeperWeakened");
         ownerUuid = tag.containsUuid("OwnerUuid") ? tag.getUuid("OwnerUuid") : null;
     }
 
     @Override
     public void writeToNbt(NbtCompound tag) {
-        tag.putBoolean("Implanted", implanted);
         tag.putBoolean("ControlledByPlayer", controlledByPlayer);
+        tag.putBoolean("CreeperWeakened", creeperWeakened);
         if (ownerUuid != null) {
             tag.putUuid("OwnerUuid", ownerUuid);
         }

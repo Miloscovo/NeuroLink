@@ -6,9 +6,14 @@ import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.entity.NeuralBodyEntity;
 import com.neurolink.item.NeuralInterfaceItem;
-import com.neurolink.item.NeuralProbeItem;
 import com.neurolink.network.ModNetworking;
 import com.neurolink.registry.ModEntities;
+import net.minecraft.entity.projectile.ProjectileUtil;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.Box;
+import net.minecraft.world.RaycastContext;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
@@ -93,11 +98,10 @@ public final class NeuralProjectionManager {
                 });
             } else if (entity instanceof MobEntity mob && mob.getWorld() instanceof ServerWorld sw) {
                 MobNeuralComponent mobComp = ModComponents.MOB_NEURAL.get(mob);
-                if (mobComp.isImplanted() && mobComp.getOwnerUuid() != null) {
+                if (mobComp.isControlledByPlayer() && mobComp.getOwnerUuid() != null) {
                     ServerPlayerEntity owner = sw.getServer().getPlayerManager().getPlayer(mobComp.getOwnerUuid());
                     if (owner != null) {
                         PlayerNeuralComponent pComp = ModComponents.PLAYER_NEURAL.get(owner);
-                        pComp.removeBoundMob(mob.getUuid());
                         if (pComp.isProjecting() && mob.getUuid().equals(pComp.getPossessedEntityUuid())) {
                             disconnectProjection(owner, true);
                         }
@@ -156,11 +160,11 @@ public final class NeuralProjectionManager {
         if (!(target instanceof MobEntity mob) || !mob.isAlive()) {
             return false;
         }
-        NeuralChipType needed = NeuralProbeItem.requiredChipForMob(mob);
+        NeuralChipType needed = NeuralProjectionRules.requiredChipForMob(mob);
         return needed != null && NeuralInterfaceItem.hasChip(equipped, needed);
     }
 
-    public static void startProjection(ServerPlayerEntity player) {
+    public static void startRemoteProjection(ServerPlayerEntity player, int targetEntityId) {
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
         if (comp.isProjecting()) {
             disconnectProjection(player, false);
@@ -179,55 +183,57 @@ public final class NeuralProjectionManager {
             return;
         }
 
-        BoundMobEntry selected = comp.getSelectedBoundMob();
-        if (selected == null) {
-            player.sendMessage(Text.translatable("message.neurolink.probe_no_bound"), true);
-            return;
-        }
-
         if (!player.isCreative() && NeuralInterfaceItem.getEnergy(equipped) <= 0) {
             player.sendMessage(Text.translatable("message.neurolink.proj_no_energy"), true);
             return;
         }
 
         ServerWorld world = player.getServerWorld();
-        if (!world.getRegistryKey().getValue().equals(selected.getDimensionId())) {
-            player.sendMessage(Text.translatable("message.neurolink.proj_cross_dim"), true);
-            return;
-        }
-
-        Entity target = world.getEntity(selected.getMobUuid());
-        if (target == null) {
-            BlockPos last = selected.getLastKnownPos();
-            player.sendMessage(Text.translatable("message.neurolink.proj_target_unloaded",
-                    last.getX(), last.getY(), last.getZ()), true);
-            return;
-        }
-        if (!(target instanceof MobEntity mob) || !mob.isAlive()) {
-            comp.removeBoundMob(selected.getMobUuid());
-            player.sendMessage(Text.translatable("message.neurolink.proj_target_dead"), true);
+        MobEntity mob = resolveRemoteTargetMob(player, world, targetEntityId);
+        if (mob == null) {
+            player.sendMessage(Text.translatable("message.neurolink.proj_no_target"), true);
             return;
         }
 
         MobNeuralComponent mobComp = ModComponents.MOB_NEURAL.get(mob);
-        if (!mobComp.isImplanted() || !player.getUuid().equals(mobComp.getOwnerUuid())) {
-            comp.removeBoundMob(mob.getUuid());
-            player.sendMessage(Text.translatable("message.neurolink.proj_target_dead"), true);
-            return;
-        }
-
-        NeuralChipType neededChip = NeuralProbeItem.requiredChipForMob(mob);
-        if (neededChip == null) {
-            player.sendMessage(Text.translatable("message.neurolink.proj_missing_chip"), true);
-            return;
-        }
-        if (neededChip.tier() > iface.getTier()) {
-            player.sendMessage(Text.translatable("message.neurolink.need_chip_tier", neededChip.tier()), true);
-            return;
-        }
-        if (!NeuralInterfaceItem.hasChip(equipped, neededChip)) {
-            player.sendMessage(Text.translatable("message.neurolink.proj_missing_chip"), true);
-            return;
+        NeuralProjectionRules.TargetCheckResult check = NeuralProjectionRules.evaluateMobTarget(
+                equipped,
+                mob,
+                player.getUuid(),
+                mobComp.isControlledByPlayer(),
+                mobComp.getOwnerUuid(),
+                mobComp.isCreeperWeakened()
+        );
+        switch (check) {
+            case NOT_SUPPORTED -> {
+                player.sendMessage(Text.translatable("message.neurolink.proj_unsupported_mob"), true);
+                return;
+            }
+            case NO_INTERFACE_OR_POWER -> {
+                player.sendMessage(Text.translatable("message.neurolink.proj_no_energy"), true);
+                return;
+            }
+            case NEED_HIGHER_TIER -> {
+                NeuralChipType needed = NeuralProjectionRules.requiredChipForMob(mob);
+                player.sendMessage(Text.translatable("message.neurolink.need_chip_tier", needed != null ? needed.tier() : 3), true);
+                return;
+            }
+            case MISSING_CHIP -> {
+                NeuralChipType needed = NeuralProjectionRules.requiredChipForMob(mob);
+                player.sendMessage(Text.translatable("message.neurolink.proj_missing_chip",
+                        Text.translatable("item.neurolink." + (needed != null ? needed.id() : NeuralChipType.LIGHT_LINK.id()))), true);
+                return;
+            }
+            case ALREADY_CONTROLLED -> {
+                player.sendMessage(Text.translatable("message.neurolink.proj_owned_by_other"), true);
+                return;
+            }
+            case CREEPER_NOT_WEAKENED -> {
+                player.sendMessage(Text.translatable("message.neurolink.proj_creeper_condition"), true);
+                return;
+            }
+            case VALID -> {
+            }
         }
 
         RelayNetworkService.SignalResult signal = RelayNetworkService.evaluateSignal(
@@ -258,8 +264,7 @@ public final class NeuralProjectionManager {
         ACTIVE_TICKETS.put(player.getUuid(), new BodyTicketRecord(world.getRegistryKey(), bodyChunk, bodyPos, bodyYaw));
 
         // 2. Take over mob AI
-        mobComp.setControlledByPlayer(true);
-        mobComp.sync();
+        mobComp.beginControl(player.getUuid());
 
         // 3. Configure player Soul-Companion state
         comp.setProjecting(true);
@@ -277,12 +282,63 @@ public final class NeuralProjectionManager {
         player.setSilent(true);
         player.setVelocity(Vec3d.ZERO);
         player.fallDistance = 0.0f;
-        player.teleport(world, mob.getX(), mob.getY(), mob.getZ(), mob.getYaw(), mob.getPitch());
+        player.teleport(world, mob.getX(), mob.getY(), mob.getZ(), mob.getHeadYaw(), mob.getPitch());
 
         world.playSound(null, BlockPos.ofFloored(bodyPos), SoundEvents.BLOCK_SCULK_SHRIEKER_SHRIEK,
                 SoundCategory.PLAYERS, 0.45f, 1.4f);
         ModNetworking.sendProjectionState(player, true, mob.getId(), bodyPos);
         player.sendMessage(Text.translatable("message.neurolink.proj_started", mob.getDisplayName()), true);
+    }
+
+    private static MobEntity resolveRemoteTargetMob(ServerPlayerEntity player, ServerWorld world, int targetEntityId) {
+        Vec3d start = player.getEyePos();
+        double maxDist = NeuralProjectionRules.LOCK_ON_RANGE + NeuralProjectionRules.SERVER_RANGE_TOLERANCE;
+        if (targetEntityId >= 0) {
+            Entity candidate = world.getEntityById(targetEntityId);
+            if (candidate instanceof MobEntity mob
+                    && mob.isAlive()
+                    && !mob.isSpectator()
+                    && start.squaredDistanceTo(mob.getBoundingBox().getCenter()) <= maxDist * maxDist
+                    && hasLineOfSight(player, world, start, mob)) {
+                return mob;
+            }
+            return null;
+        }
+
+        Vec3d look = player.getRotationVec(1.0f).normalize();
+        Vec3d end = start.add(look.multiply(NeuralProjectionRules.LOCK_ON_RANGE));
+        BlockHitResult blockHit = world.raycast(new RaycastContext(
+                start, end, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, player
+        ));
+        double maxDistSq = blockHit.getType() != HitResult.Type.MISS
+                ? start.squaredDistanceTo(blockHit.getPos())
+                : NeuralProjectionRules.LOCK_ON_RANGE * NeuralProjectionRules.LOCK_ON_RANGE;
+        Vec3d clampedEnd = start.add(look.multiply(Math.sqrt(maxDistSq)));
+        Box box = player.getBoundingBox().stretch(look.multiply(NeuralProjectionRules.LOCK_ON_RANGE)).expand(1.0);
+        EntityHitResult hit = ProjectileUtil.raycast(
+                player,
+                start,
+                clampedEnd,
+                box,
+                e -> e instanceof MobEntity && e.isAlive() && !e.isSpectator(),
+                maxDistSq
+        );
+        return hit != null && hit.getEntity() instanceof MobEntity mob ? mob : null;
+    }
+
+    private static boolean hasLineOfSight(ServerPlayerEntity player, ServerWorld world, Vec3d start, MobEntity mob) {
+        Vec3d center = mob.getBoundingBox().getCenter();
+        BlockHitResult centerHit = world.raycast(new RaycastContext(
+                start, center, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, player
+        ));
+        if (centerHit.getType() == HitResult.Type.MISS) {
+            return true;
+        }
+        Vec3d eyeTarget = mob.getEyePos();
+        BlockHitResult eyeHit = world.raycast(new RaycastContext(
+                start, eyeTarget, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, player
+        ));
+        return eyeHit.getType() == HitResult.Type.MISS;
     }
 
     /**
@@ -312,18 +368,11 @@ public final class NeuralProjectionManager {
                 Entity entity = sw.getEntity(mobUuid);
                 if (entity instanceof MobEntity mob) {
                     MobNeuralComponent mobComp = ModComponents.MOB_NEURAL.get(mob);
-                    mobComp.setControlledByPlayer(false);
-                    mobComp.sync();
+                    mobComp.endControl();
                     if (mob instanceof AllayEntity) {
                         mob.setNoGravity(false);
                     } else if (mob instanceof CreeperEntity creeper) {
                         creeper.setFuseSpeed(-1);
-                    }
-                    for (BoundMobEntry entry : comp.getBoundMobs()) {
-                        if (entry.getMobUuid().equals(mobUuid)) {
-                            entry.setLastKnownPos(mob.getBlockPos());
-                            break;
-                        }
                     }
                     break;
                 }

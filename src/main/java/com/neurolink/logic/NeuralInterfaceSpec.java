@@ -7,7 +7,6 @@ import java.util.List;
  */
 public final class NeuralInterfaceSpec {
     public static final int CHIP_RACK_SIZE = 6;
-    public static final int MAX_BOUND_MOBS = 3;
 
     private NeuralInterfaceSpec() {
     }
