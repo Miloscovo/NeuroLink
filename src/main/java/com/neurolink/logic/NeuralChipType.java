@@ -1,11 +1,10 @@
 package com.neurolink.logic;
 
 /**
- * Defines the four neural chips supported in v0.1 MVP.
+ * Defines the neural chips supported in NeuroLink.
  */
 public enum NeuralChipType {
     GAZE_REDSTONE("chip_gaze_redstone", 1, 1),
-    VITAL_SCAN("chip_vital_scan", 1, 1),
     TELEKINETIC_PULL("chip_telekinetic_pull", 1, 1),
     TELEKINETIC_OPERATION("chip_telekinetic_operation", 1, 2),
     LIGHT_LINK("chip_light_link", 2, 2),

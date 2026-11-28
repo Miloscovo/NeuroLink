@@ -127,6 +127,8 @@ public class NeuralInterfaceItem extends Item {
                 .formatted(energyColor));
         tooltip.add(Text.translatable("tooltip.neurolink.interface_range", baseRange)
                 .formatted(Formatting.GRAY));
+        tooltip.add(Text.translatable("tooltip.neurolink.builtin_vital_scan")
+                .formatted(Formatting.DARK_AQUA));
 
         List<ItemStack> installed = getInstalledChipStacks(stack);
         if (installed.isEmpty()) {

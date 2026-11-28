@@ -15,17 +15,15 @@ class TelekinesisSelectionTest {
         assertEquals(1, NeuralChipType.TELEKINETIC_PULL.bandwidthCost());
 
         List<NeuralChipType> rack = Arrays.asList(
-                NeuralChipType.GAZE_REDSTONE,
-                NeuralChipType.VITAL_SCAN,
-                null, null, null, null
+                NeuralChipType.TELEKINETIC_OPERATION,
+                null, null, null, null, null
         );
-        assertTrue(NeuralInterfaceSpec.canInstallChip(1, 3, rack, 2, NeuralChipType.TELEKINETIC_PULL));
+        assertTrue(NeuralInterfaceSpec.canInstallChip(1, 3, rack, 1, NeuralChipType.TELEKINETIC_PULL));
         assertFalse(NeuralInterfaceSpec.canInstallChip(1, 3, Arrays.asList(
                 NeuralChipType.GAZE_REDSTONE,
-                NeuralChipType.VITAL_SCAN,
-                NeuralChipType.TELEKINETIC_PULL,
-                null, null, null
-        ), 3, NeuralChipType.TELEKINETIC_PULL));
+                NeuralChipType.TELEKINETIC_OPERATION,
+                null, null, null, null
+        ), 2, NeuralChipType.TELEKINETIC_PULL));
     }
 
     @Test

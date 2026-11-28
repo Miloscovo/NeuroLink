@@ -38,11 +38,6 @@ public final class ModItems {
             new NeuralChipItem(NeuralChipType.GAZE_REDSTONE, new Item.Settings())
     );
 
-    public static final NeuralChipItem CHIP_VITAL_SCAN = register(
-            NeuralChipType.VITAL_SCAN.id(),
-            new NeuralChipItem(NeuralChipType.VITAL_SCAN, new Item.Settings())
-    );
-
     public static final NeuralChipItem CHIP_TELEKINETIC_PULL = register(
             NeuralChipType.TELEKINETIC_PULL.id(),
             new NeuralChipItem(NeuralChipType.TELEKINETIC_PULL, new Item.Settings())
@@ -76,7 +71,6 @@ public final class ModItems {
                         entries.add(ModBlocks.COPPER_AMETHYST_RELAY);
                         entries.add(ModBlocks.NEURAL_CHARGER);
                         entries.add(CHIP_GAZE_REDSTONE);
-                        entries.add(CHIP_VITAL_SCAN);
                         entries.add(CHIP_TELEKINETIC_PULL);
                         entries.add(CHIP_TELEKINETIC_OPERATION);
                         entries.add(CHIP_LIGHT_LINK);

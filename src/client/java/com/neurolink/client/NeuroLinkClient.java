@@ -1,6 +1,8 @@
 package com.neurolink.client;
 
+import com.neurolink.client.hud.CrosshairArRenderer;
 import com.neurolink.client.hud.NeuralHudOverlay;
+import com.neurolink.component.ModComponents;
 import com.neurolink.client.render.NeuralBodyEntityRenderer;
 import com.neurolink.client.render.TelekineticBlockHighlightRenderer;
 import com.neurolink.client.render.TelekineticToolEntityRenderer;
@@ -27,6 +29,8 @@ import net.minecraft.network.PacketByteBuf;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.Locale;
+
 /**
  * Client initialization: keybinds (N/V/R), screen & renderer registration, HUD, and S2C handlers.
  */
@@ -34,6 +38,29 @@ public class NeuroLinkClient implements ClientModInitializer {
     private static KeyBinding openGuiKey;
     private static KeyBinding toggleProjectionKey;
     private static KeyBinding activeAbilityKey;
+
+    public static KeyBinding getOpenGuiKey() {
+        return openGuiKey;
+    }
+
+    public static KeyBinding getToggleProjectionKey() {
+        return toggleProjectionKey;
+    }
+
+    public static KeyBinding getActiveAbilityKey() {
+        return activeAbilityKey;
+    }
+
+    public static String getKeyLabel(KeyBinding key, String fallback) {
+        if (key == null) {
+            return fallback;
+        }
+        String raw = key.getBoundKeyLocalizedText().getString();
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        return raw.length() == 1 ? raw.toUpperCase(Locale.ROOT) : raw;
+    }
 
     @Override
     public void onInitializeClient() {
@@ -69,6 +96,7 @@ public class NeuroLinkClient implements ClientModInitializer {
             ClientProjectionState.reset();
             ClientTelekinesisHandler.reset();
             ClientOperationHandler.reset();
+            NeuralHudOverlay.reset();
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -88,16 +116,24 @@ public class NeuroLinkClient implements ClientModInitializer {
                     boolean sneaking = client.options.sneakKey.isPressed() || client.player.isSneaking() || Screen.hasShiftDown();
                     if (sneaking) {
                         ClientPlayNetworking.send(ModNetworking.TELEKINETIC_TOOL_TOGGLE_C2S, PacketByteBufs.empty());
+                        if (CrosshairArRenderer.hasActiveActionCard() || ModComponents.PLAYER_NEURAL.get(client.player).hasActiveTool()) {
+                            CrosshairArRenderer.triggerActionPulse();
+                        }
                     } else {
                         ItemEntity aimed = ClientTelekinesisHandler.getAimedItemEntity();
                         if (aimed != null) {
                             PacketByteBuf buf = PacketByteBufs.create();
                             buf.writeInt(aimed.getId());
                             ClientPlayNetworking.send(ModNetworking.TELEKINETIC_PULL_C2S, buf);
+                            CrosshairArRenderer.triggerActionPulse();
                         } else if (ClientOperationHandler.hasValidRetargetTarget(client)) {
                             ClientPlayNetworking.send(ModNetworking.TELEKINETIC_TOOL_RETARGET_C2S, PacketByteBufs.empty());
+                            CrosshairArRenderer.triggerActionPulse();
                         } else {
                             ClientPlayNetworking.send(ModNetworking.GAZE_REDSTONE_C2S, PacketByteBufs.empty());
+                            if (CrosshairArRenderer.hasActiveActionCard()) {
+                                CrosshairArRenderer.triggerActionPulse();
+                            }
                         }
                     }
                 }

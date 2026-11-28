@@ -14,7 +14,7 @@ class NeuralInterfaceSpecTest {
         assertTrue(NeuralInterfaceSpec.canInstallChip(1, 3, rack, 0, NeuralChipType.GAZE_REDSTONE));
         assertFalse(NeuralInterfaceSpec.canInstallChip(1, 3, rack, 0, NeuralChipType.LIGHT_LINK));
 
-        rack = Arrays.asList(NeuralChipType.GAZE_REDSTONE, NeuralChipType.VITAL_SCAN, null, null, null, null);
+        rack = Arrays.asList(NeuralChipType.GAZE_REDSTONE, NeuralChipType.TELEKINETIC_PULL, null, null, null, null);
         assertEquals(2, NeuralInterfaceSpec.calculateUsedBandwidth(rack));
         // Duplicate chip type rejected
         assertFalse(NeuralInterfaceSpec.canInstallChip(1, 3, rack, 2, NeuralChipType.GAZE_REDSTONE));
@@ -24,7 +24,7 @@ class NeuralInterfaceSpecTest {
     void tier2AllowsAllFourChipsExactlyAtBandwidthLimitAndRejectsOverBudget() {
         List<NeuralChipType> rack = Arrays.asList(
                 NeuralChipType.GAZE_REDSTONE,   // 1
-                NeuralChipType.VITAL_SCAN,      // 1
+                NeuralChipType.TELEKINETIC_PULL,// 1
                 NeuralChipType.LIGHT_LINK,      // 2
                 null,
                 null,
@@ -39,7 +39,7 @@ class NeuralInterfaceSpecTest {
 
         // Replacing Gaze Redstone (slot 0) removed -> 1 + 2 + 3 = 6 <= 6 -> allowed
         List<NeuralChipType> combo = Arrays.asList(
-                NeuralChipType.VITAL_SCAN,
+                NeuralChipType.TELEKINETIC_PULL,
                 NeuralChipType.LIGHT_LINK,
                 null,
                 null,

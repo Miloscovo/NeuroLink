@@ -22,7 +22,7 @@ class TelekineticOperationRulesTest {
 
         List<NeuralChipType> rackWithTwoChips = Arrays.asList(
                 NeuralChipType.TELEKINETIC_PULL,
-                NeuralChipType.VITAL_SCAN,
+                NeuralChipType.GAZE_REDSTONE,
                 null, null, null, null
         );
         assertFalse(NeuralInterfaceSpec.canInstallChip(1, 3, rackWithTwoChips, 2, NeuralChipType.TELEKINETIC_OPERATION));

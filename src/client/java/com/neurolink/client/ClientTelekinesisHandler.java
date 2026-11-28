@@ -1,6 +1,7 @@
 package com.neurolink.client;
 
 import com.neurolink.component.ModComponents;
+import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.TelekinesisConstants;
@@ -46,8 +47,9 @@ public final class ClientTelekinesisHandler {
             return;
         }
 
-        ItemStack equipped = ModComponents.PLAYER_NEURAL.get(client.player).getEquippedInterface();
-        if (!NeuralInterfaceItem.hasChip(equipped, NeuralChipType.TELEKINETIC_PULL)) {
+        PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(client.player);
+        ItemStack equipped = comp.getEquippedInterface();
+        if (comp.hasActiveTool() || !NeuralInterfaceItem.hasChip(equipped, NeuralChipType.TELEKINETIC_PULL)) {
             aimedItemEntity = null;
             return;
         }

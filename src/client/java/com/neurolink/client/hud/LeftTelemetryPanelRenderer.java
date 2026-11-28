@@ -1,0 +1,233 @@
+package com.neurolink.client.hud;
+
+import com.neurolink.client.ClientOperationHandler;
+import com.neurolink.client.NeuroLinkClient;
+import com.neurolink.component.PlayerNeuralComponent;
+import com.neurolink.entity.TelekineticToolEntity;
+import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.logic.BoundMobEntry;
+import com.neurolink.logic.NeuralEnergyRules;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.item.ItemStack;
+import net.minecraft.text.Text;
+import net.minecraft.util.math.MathHelper;
+
+/**
+ * Renders the top-left Tactical AR telemetry module and active Telekinetic Tool sub-panel.
+ * Displays the equipped interface name with a green connection status indicator, energy telemetry,
+ * optional T2 vessel/cooldown status, and folds automatically when the vanilla F3 debug screen is open.
+ */
+public final class LeftTelemetryPanelRenderer {
+    private static final float TEXT_SCALE = 0.78f;
+    private static final float SUB_TEXT_SCALE = 0.72f;
+    private static final int PANEL_X = 8;
+    private static final int PANEL_Y = 8;
+    private static final float DOT_RADIUS = 1.9f;
+
+    private LeftTelemetryPanelRenderer() {
+    }
+
+    public static void render(
+            DrawContext context,
+            MinecraftClient client,
+            TextRenderer tr,
+            PlayerNeuralComponent comp,
+            ItemStack equipped,
+            NeuralInterfaceItem iface,
+            float bootProgress
+    ) {
+        if (client.options.debugEnabled || client.player == null) {
+            return;
+        }
+
+        int energy = NeuralInterfaceItem.getEnergy(equipped);
+        int maxEnergy = iface.getMaxEnergy();
+        int energyColor = resolveEnergyColor(energy, maxEnergy);
+        int pct = maxEnergy > 0 ? Math.round(100.0f * energy / (float) maxEnergy) : 0;
+        String pctStr = pct + "%";
+
+        Text connectedText = Text.translatable("hud.neurolink.connected");
+        Text energyText = Text.translatable("hud.neurolink.energy", energy, maxEnergy);
+
+        BoundMobEntry selectedMob = iface.supportsProjection() ? comp.getSelectedBoundMob() : null;
+        Text vesselText = selectedMob != null
+                ? Text.translatable("hud.neurolink.active_target", selectedMob.getDisplayName())
+                : null;
+        int cooldown = comp.getProjectionCooldownTicks();
+        Text cooldownText = cooldown > 0
+                ? Text.translatable("message.neurolink.proj_on_cooldown", Math.max(1, (cooldown + 19) / 20))
+                : null;
+
+        int nameW = Math.round(tr.getWidth(equipped.getName()) * TEXT_SCALE);
+        int connW = Math.round(tr.getWidth(connectedText) * SUB_TEXT_SCALE);
+        int headerW = 7 + nameW + 6 + 4 + 3 + connW + 6;
+        int energyW = 6 + Math.round(tr.getWidth(energyText) * SUB_TEXT_SCALE)
+                + 8 + Math.round(tr.getWidth(pctStr) * SUB_TEXT_SCALE) + 6;
+
+        int maxRowW = Math.max(headerW, energyW);
+        if (vesselText != null) {
+            maxRowW = Math.max(maxRowW, 14 + Math.round(tr.getWidth(vesselText) * SUB_TEXT_SCALE));
+        }
+        if (cooldownText != null) {
+            maxRowW = Math.max(maxRowW, 14 + Math.round(tr.getWidth(cooldownText) * SUB_TEXT_SCALE));
+        }
+
+        boolean hasActiveTool = comp.hasActiveTool() && !comp.getActiveToolStack().isEmpty();
+        String abilityKey = hasActiveTool
+                ? NeuroLinkClient.getKeyLabel(NeuroLinkClient.getActiveAbilityKey(), "R")
+                : null;
+        ItemStack toolStack = hasActiveTool ? comp.getActiveToolStack() : ItemStack.EMPTY;
+        float toolOverload = hasActiveTool ? ClientOperationHandler.getOperationOverload() : 0.0f;
+        Text toolRecallText = null;
+        Text toolMetaText = null;
+        int toolDist = 0;
+
+        if (hasActiveTool) {
+            String durStr = toolStack.isDamageable()
+                    ? String.valueOf(Math.max(0, toolStack.getMaxDamage() - toolStack.getDamage()))
+                    : "∞";
+            TelekineticToolEntity liveTool = ClientOperationHandler.findClientToolEntity(client, comp);
+            toolDist = liveTool != null ? (int) Math.round(client.player.getEyePos().distanceTo(liveTool.getPos())) : 0;
+            toolRecallText = Text.translatable("hud.neurolink.operation_recall_hint", abilityKey);
+            toolMetaText = Text.translatable("hud.neurolink.operation_meta", durStr, toolDist, Math.round(toolOverload));
+
+            int toolRow1W = 17 + Math.round(tr.getWidth(toolStack.getName()) * SUB_TEXT_SCALE)
+                    + 8 + Math.round(tr.getWidth(toolRecallText) * SUB_TEXT_SCALE) + 6;
+            int toolRow2W = 6 + Math.round(tr.getWidth(toolMetaText) * SUB_TEXT_SCALE) + 6;
+            maxRowW = Math.max(maxRowW, Math.max(toolRow1W, toolRow2W));
+        }
+
+        int panelW = MathHelper.clamp(maxRowW, 126, hasActiveTool ? 212 : 184);
+        int footerLines = (vesselText != null ? 1 : 0) + (cooldownText != null ? 1 : 0);
+        int footerH = footerLines > 0 ? (2 + footerLines * 10) : 0;
+        int panelH = 34 + footerH;
+        int toolPanelH = hasActiveTool ? 32 : 0;
+        int totalStackH = panelH + (hasActiveTool ? (4 + toolPanelH) : 0);
+
+        boolean animating = bootProgress < 0.999f;
+        int scissorBottom = PANEL_Y + Math.max(6, Math.round(totalStackH * bootProgress));
+        if (animating) {
+            context.enableScissor(PANEL_X - 2, PANEL_Y - 2, PANEL_X + panelW + 4, scissorBottom + 2);
+        }
+
+        try {
+            int frameBorder = iface.supportsProjection() ? ArDrawHelper.COLOR_AMETHYST : ArDrawHelper.COLOR_CYAN_DIM;
+            int headerAccent = iface.supportsProjection() ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN;
+
+            // Main chamfered frame
+            ArDrawHelper.drawChamferedPanel(
+                    context, PANEL_X, PANEL_Y, panelW, panelH,
+                    5, 0, 5, 0,
+                    ArDrawHelper.COLOR_BG_DEEP,
+                    frameBorder
+            );
+            // Header strip & left tier indicator rail
+            context.fill(PANEL_X + 5, PANEL_Y + 1, PANEL_X + panelW - 1, PANEL_Y + 14, ArDrawHelper.COLOR_BG_HEADER);
+            context.fill(PANEL_X + 1, PANEL_Y + 5, PANEL_X + 3, PANEL_Y + panelH - 1, headerAccent);
+            context.fill(PANEL_X + 3, PANEL_Y + 14, PANEL_X + panelW - 1, PANEL_Y + 15, ArDrawHelper.withAlpha(headerAccent, 0.45f));
+
+            // Row 1: Interface name + green status dot + "Connected"
+            int nameX = PANEL_X + 7;
+            ArDrawHelper.drawScaledText(context, tr, equipped.getName(), nameX, PANEL_Y + 4.5f, TEXT_SCALE, ArDrawHelper.COLOR_TEXT_MAIN);
+            float dotCenterX = nameX + nameW + 6.0f + 2.0f;
+            float dotCenterY = PANEL_Y + 7.5f;
+            ArDrawHelper.drawStatusDot(context, dotCenterX, dotCenterY, DOT_RADIUS, ArDrawHelper.COLOR_GREEN_OK);
+            ArDrawHelper.drawScaledText(context, tr, connectedText, dotCenterX + 5.0f, PANEL_Y + 5.0f, SUB_TEXT_SCALE, ArDrawHelper.COLOR_GREEN_OK);
+
+            // Row 2: Energy bar + readout
+            int row2Y = PANEL_Y + 18;
+            ArDrawHelper.drawScaledText(context, tr, energyText, PANEL_X + 6, row2Y, SUB_TEXT_SCALE, energyColor);
+            int pctW = Math.round(tr.getWidth(pctStr) * SUB_TEXT_SCALE);
+            ArDrawHelper.drawScaledText(context, tr, pctStr, PANEL_X + panelW - pctW - 6, row2Y, SUB_TEXT_SCALE, energyColor);
+
+            int energyBarY = row2Y + 8;
+            int barW = panelW - 12;
+            int activeEnergySegs = Math.round(10 * NeuralEnergyRules.computeEnergyRatio(energy, maxEnergy));
+            if (energy > 0 && activeEnergySegs == 0) {
+                activeEnergySegs = 1;
+            }
+            ArDrawHelper.drawSegmentedBar(
+                    context, PANEL_X + 6, energyBarY, barW, 3,
+                    10, activeEnergySegs, energyColor, ArDrawHelper.COLOR_SEG_EMPTY
+            );
+
+            // Optional T2 Vessel & Cooldown footer
+            if (footerLines > 0) {
+                int divY = PANEL_Y + 32;
+                context.fill(PANEL_X + 6, divY, PANEL_X + panelW - 6, divY + 1, 0x449C5CD1);
+                int fy = divY + 3;
+                if (vesselText != null) {
+                    ArDrawHelper.drawScaledText(context, tr, vesselText, PANEL_X + 6, fy, SUB_TEXT_SCALE, ArDrawHelper.COLOR_CYAN_SOFT);
+                    fy += 10;
+                }
+                if (cooldownText != null) {
+                    ArDrawHelper.drawScaledText(context, tr, cooldownText, PANEL_X + 6, fy, SUB_TEXT_SCALE, ArDrawHelper.COLOR_RED_ALERT);
+                }
+            }
+
+            // Active Telekinetic Operation sub-module directly below main panel
+            if (hasActiveTool) {
+                renderActiveToolModule(
+                        context, tr, toolStack, toolOverload, toolRecallText, toolMetaText,
+                        PANEL_X, PANEL_Y + panelH + 4, panelW, toolPanelH
+                );
+            }
+
+            if (animating) {
+                context.fill(PANEL_X, scissorBottom - 1, PANEL_X + panelW, scissorBottom, ArDrawHelper.COLOR_CYAN);
+            }
+        } finally {
+            if (animating) {
+                context.disableScissor();
+            }
+        }
+    }
+
+    private static void renderActiveToolModule(
+            DrawContext context,
+            TextRenderer tr,
+            ItemStack toolStack,
+            float overload,
+            Text recallText,
+            Text meta,
+            int x,
+            int y,
+            int w,
+            int h
+    ) {
+        boolean danger = overload >= 75.0f;
+        int accent = danger ? ArDrawHelper.COLOR_RED_ALERT : ArDrawHelper.COLOR_AMBER;
+
+        ArDrawHelper.drawChamferedPanel(
+                context, x, y, w, h,
+                4, 0, 4, 0,
+                ArDrawHelper.COLOR_BG_SUB,
+                accent
+        );
+        context.fill(x + 1, y + 4, x + 3, y + h - 1, accent);
+
+        ArDrawHelper.drawItemIconScaled(context, toolStack, x + 6, y + 3, 0.56f);
+        ArDrawHelper.drawScaledText(context, tr, toolStack.getName(), x + 17, y + 4.0f, SUB_TEXT_SCALE, ArDrawHelper.COLOR_TEXT_MAIN);
+
+        int rw = Math.round(tr.getWidth(recallText) * SUB_TEXT_SCALE);
+        ArDrawHelper.drawScaledText(context, tr, recallText, x + w - rw - 5, y + 4.0f, SUB_TEXT_SCALE, accent);
+
+        ArDrawHelper.drawScaledText(context, tr, meta, x + 6, y + 15.0f, SUB_TEXT_SCALE, danger ? ArDrawHelper.COLOR_RED_ALERT : ArDrawHelper.COLOR_CYAN_SOFT);
+
+        int olSegs = Math.round(10 * MathHelper.clamp(overload / 100.0f, 0.0f, 1.0f));
+        ArDrawHelper.drawSegmentedBar(
+                context, x + 6, y + 24, w - 12, 3,
+                10, olSegs, accent, ArDrawHelper.COLOR_SEG_EMPTY
+        );
+    }
+
+    private static int resolveEnergyColor(int energy, int maxEnergy) {
+        float ratio = NeuralEnergyRules.computeEnergyRatio(energy, maxEnergy);
+        if (ratio < NeuralEnergyRules.CRITICAL_ENERGY_RATIO && (System.currentTimeMillis() / 250L) % 2L == 0L) {
+            return 0xFFFF8C8C;
+        }
+        return NeuralEnergyRules.computeEnergyColorArgb(energy, maxEnergy);
+    }
+}
