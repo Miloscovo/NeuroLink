@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ASA",
+    "CTC",
+    " E "
+  ],
+  "key": {
+    "A": { "item": "minecraft:amethyst_shard" },
+    "S": { "item": "minecraft:spyglass" },
+    "C": { "item": "minecraft:copper_ingot" },
+    "T": { "item": "minecraft:target" },
+    "E": { "item": "minecraft:echo_shard" }
+  },
+  "result": {
+    "item": "neurolink:chip_projectile_tracking",
+    "count": 1
+  }
+}

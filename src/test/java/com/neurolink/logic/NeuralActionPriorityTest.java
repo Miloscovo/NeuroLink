@@ -12,23 +12,27 @@ class NeuralActionPriorityTest {
     void sneakWithOperationChipAlwaysClaimsToolDeployOrRecall() {
         assertEquals(
                 ActionTarget.DEPLOY_OR_RECALL_TOOL,
-                NeuralActionPriority.resolveKeyAction(true, true, false, true, true, true)
+                NeuralActionPriority.resolveKeyAction(true, true, true, false, true, true, true)
         );
         assertEquals(
                 ActionTarget.DEPLOY_OR_RECALL_TOOL,
-                NeuralActionPriority.resolveKeyAction(true, true, true, true, true, true)
+                NeuralActionPriority.resolveKeyAction(true, true, true, true, true, true, true)
         );
     }
 
     @Test
-    void standingPressPrioritizesProjectionOverToolPullAndRedstone() {
+    void standingPressPrioritizesTrackingSwitchOverProjectionAndOtherActions() {
         assertEquals(
-                ActionTarget.PROJECT_MOB,
-                NeuralActionPriority.resolveKeyAction(false, true, true, true, true, true)
+                ActionTarget.SWITCH_TRACKING_TARGET,
+                NeuralActionPriority.resolveKeyAction(false, true, true, true, true, true, true)
         );
         assertEquals(
                 ActionTarget.PROJECT_MOB,
-                NeuralActionPriority.resolveKeyAction(true, false, false, true, true, true)
+                NeuralActionPriority.resolveKeyAction(false, true, false, true, true, true, true)
+        );
+        assertEquals(
+                ActionTarget.PROJECT_MOB,
+                NeuralActionPriority.resolveKeyAction(true, false, false, false, true, true, true)
         );
     }
 
@@ -36,27 +40,28 @@ class NeuralActionPriorityTest {
     void fallsThroughFromToolRetargetToPullToRedstone() {
         assertEquals(
                 ActionTarget.RETARGET_TOOL,
-                NeuralActionPriority.resolveKeyAction(false, true, true, false, true, true)
+                NeuralActionPriority.resolveKeyAction(false, true, false, true, false, true, true)
         );
         assertEquals(
                 ActionTarget.PULL_ENTITY,
-                NeuralActionPriority.resolveKeyAction(false, true, false, false, true, true)
+                NeuralActionPriority.resolveKeyAction(false, true, false, false, false, true, true)
         );
         assertEquals(
                 ActionTarget.TRIGGER_REDSTONE,
-                NeuralActionPriority.resolveKeyAction(false, false, false, false, false, true)
+                NeuralActionPriority.resolveKeyAction(false, false, false, false, false, false, true)
         );
         assertEquals(
                 ActionTarget.NONE,
-                NeuralActionPriority.resolveKeyAction(false, false, false, false, false, false)
+                NeuralActionPriority.resolveKeyAction(false, false, false, false, false, false, false)
         );
     }
 
     @Test
-    void secondaryActionCardSuppressedOnlyWhenProjectionWillTrigger() {
-        assertTrue(NeuralActionPriority.shouldSuppressSecondaryActionCard(false, true, true));
-        assertTrue(NeuralActionPriority.shouldSuppressSecondaryActionCard(true, false, true));
-        assertFalse(NeuralActionPriority.shouldSuppressSecondaryActionCard(true, true, true));
-        assertFalse(NeuralActionPriority.shouldSuppressSecondaryActionCard(false, true, false));
+    void secondaryActionCardSuppressedWhenTrackingOrProjectionWillTrigger() {
+        assertTrue(NeuralActionPriority.shouldSuppressSecondaryActionCard(false, true, true, false));
+        assertTrue(NeuralActionPriority.shouldSuppressSecondaryActionCard(false, true, false, true));
+        assertTrue(NeuralActionPriority.shouldSuppressSecondaryActionCard(true, false, false, true));
+        assertFalse(NeuralActionPriority.shouldSuppressSecondaryActionCard(true, true, true, true));
+        assertFalse(NeuralActionPriority.shouldSuppressSecondaryActionCard(false, true, false, false));
     }
 }

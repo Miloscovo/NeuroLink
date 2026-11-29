@@ -9,9 +9,11 @@
     "IronGolemEntityAccessor",
     "LivingEntityMixin",
     "MobEntityMixin",
+    "PersistentProjectileEntityAccessor",
     "PlayerEntityMixin",
     "ServerPlayNetworkHandlerMixin",
-    "TrapdoorBlockAccessor"
+    "TrapdoorBlockAccessor",
+    "TridentEntityAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -10,20 +10,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TelekinesisSelectionTest {
     @Test
-    void telekineticPullChipFitsTier1WithinBandwidth3() {
-        assertEquals(1, NeuralChipType.TELEKINETIC_PULL.tier());
-        assertEquals(1, NeuralChipType.TELEKINETIC_PULL.bandwidthCost());
+    void remotePullChipFitsTier1WithinBandwidth3() {
+        assertEquals(1, NeuralChipType.REMOTE_PULL.tier());
+        assertEquals(1, NeuralChipType.REMOTE_PULL.bandwidthCost());
 
         List<NeuralChipType> rack = Arrays.asList(
-                NeuralChipType.TELEKINETIC_OPERATION,
+                NeuralChipType.REMOTE_WORK,
                 null, null, null, null, null
         );
-        assertTrue(NeuralInterfaceSpec.canInstallChip(1, 3, rack, 1, NeuralChipType.TELEKINETIC_PULL));
+        assertTrue(NeuralInterfaceSpec.canInstallChip(1, 3, rack, 1, NeuralChipType.REMOTE_PULL));
         assertFalse(NeuralInterfaceSpec.canInstallChip(1, 3, Arrays.asList(
                 NeuralChipType.GAZE_REDSTONE,
-                NeuralChipType.TELEKINETIC_OPERATION,
+                NeuralChipType.REMOTE_WORK,
                 null, null, null, null
-        ), 2, NeuralChipType.TELEKINETIC_PULL));
+        ), 2, NeuralChipType.REMOTE_PULL));
     }
 
     @Test

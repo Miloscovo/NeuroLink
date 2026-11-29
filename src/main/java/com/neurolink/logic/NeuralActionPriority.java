@@ -8,6 +8,7 @@ public final class NeuralActionPriority {
     public enum ActionTarget {
         NONE,
         DEPLOY_OR_RECALL_TOOL,
+        SWITCH_TRACKING_TARGET,
         PROJECT_MOB,
         RETARGET_TOOL,
         PULL_ENTITY,
@@ -20,11 +21,13 @@ public final class NeuralActionPriority {
     /**
      * Determines which single action triggers on a unified [R] key press outside projection.
      * Sneak + [R] claims floating tool deploy/recall when the operation chip is installed;
-     * otherwise hijacking an aimed controllable mob takes highest priority.
+     * otherwise switching an active projectile tracking target takes priority over hijacking,
+     * tool retargeting, telekinetic pull, and gaze redstone.
      */
     public static ActionTarget resolveKeyAction(
             boolean isSneaking,
             boolean hasOperationChip,
+            boolean hasTrackingSwitchCandidate,
             boolean hasActiveTool,
             boolean hasAimedHijackableMob,
             boolean hasAimedPullTarget,
@@ -32,6 +35,9 @@ public final class NeuralActionPriority {
     ) {
         if (isSneaking && hasOperationChip) {
             return ActionTarget.DEPLOY_OR_RECALL_TOOL;
+        }
+        if (hasTrackingSwitchCandidate) {
+            return ActionTarget.SWITCH_TRACKING_TARGET;
         }
         if (hasAimedHijackableMob) {
             return ActionTarget.PROJECT_MOB;
@@ -50,13 +56,14 @@ public final class NeuralActionPriority {
 
     /**
      * Suppresses lower-right secondary [R] action cards whenever pressing [R] will immediately
-     * enter consciousness projection on the aimed mob.
+     * switch projectile tracking targets or enter consciousness projection on an aimed mob.
      */
     public static boolean shouldSuppressSecondaryActionCard(
             boolean isSneaking,
             boolean hasOperationChip,
+            boolean hasTrackingSwitchCandidate,
             boolean hasAimedHijackableMob
     ) {
-        return hasAimedHijackableMob && !(isSneaking && hasOperationChip);
+        return !(isSneaking && hasOperationChip) && (hasTrackingSwitchCandidate || hasAimedHijackableMob);
     }
 }

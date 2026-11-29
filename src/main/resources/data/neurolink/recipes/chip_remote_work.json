@@ -3,17 +3,16 @@
   "pattern": [
     " A ",
     "CRC",
-    "IHI"
+    " P "
   ],
   "key": {
     "A": { "item": "minecraft:amethyst_shard" },
     "C": { "item": "minecraft:copper_ingot" },
     "R": { "item": "minecraft:redstone" },
-    "I": { "item": "minecraft:iron_ingot" },
-    "H": { "item": "minecraft:hopper" }
+    "P": { "item": "minecraft:piston" }
   },
   "result": {
-    "item": "neurolink:chip_telekinetic_pull",
+    "item": "neurolink:chip_remote_work",
     "count": 1
   }
 }

@@ -37,14 +37,14 @@ public final class ModItems {
             new NeuralChipItem(NeuralChipType.GAZE_REDSTONE, new Item.Settings())
     );
 
-    public static final NeuralChipItem CHIP_TELEKINETIC_PULL = register(
-            NeuralChipType.TELEKINETIC_PULL.id(),
-            new NeuralChipItem(NeuralChipType.TELEKINETIC_PULL, new Item.Settings())
+    public static final NeuralChipItem CHIP_REMOTE_PULL = register(
+            NeuralChipType.REMOTE_PULL.id(),
+            new NeuralChipItem(NeuralChipType.REMOTE_PULL, new Item.Settings())
     );
 
-    public static final NeuralChipItem CHIP_TELEKINETIC_OPERATION = register(
-            NeuralChipType.TELEKINETIC_OPERATION.id(),
-            new NeuralChipItem(NeuralChipType.TELEKINETIC_OPERATION, new Item.Settings())
+    public static final NeuralChipItem CHIP_REMOTE_WORK = register(
+            NeuralChipType.REMOTE_WORK.id(),
+            new NeuralChipItem(NeuralChipType.REMOTE_WORK, new Item.Settings())
     );
 
     public static final NeuralChipItem CHIP_LIGHT_LINK = register(
@@ -55,6 +55,11 @@ public final class ModItems {
     public static final NeuralChipItem CHIP_ASSAULT_HIJACK = register(
             NeuralChipType.ASSAULT_HIJACK.id(),
             new NeuralChipItem(NeuralChipType.ASSAULT_HIJACK, new Item.Settings())
+    );
+
+    public static final NeuralChipItem CHIP_PROJECTILE_TRACKING = register(
+            NeuralChipType.PROJECTILE_TRACKING.id(),
+            new NeuralChipItem(NeuralChipType.PROJECTILE_TRACKING, new Item.Settings())
     );
 
     public static final ItemGroup NEUROLINK_GROUP = Registry.register(
@@ -70,10 +75,11 @@ public final class ModItems {
                         entries.add(ModBlocks.COPPER_AMETHYST_RELAY);
                         entries.add(ModBlocks.NEURAL_CHARGER);
                         entries.add(CHIP_GAZE_REDSTONE);
-                        entries.add(CHIP_TELEKINETIC_PULL);
-                        entries.add(CHIP_TELEKINETIC_OPERATION);
+                        entries.add(CHIP_REMOTE_PULL);
+                        entries.add(CHIP_REMOTE_WORK);
                         entries.add(CHIP_LIGHT_LINK);
                         entries.add(CHIP_ASSAULT_HIJACK);
+                        entries.add(CHIP_PROJECTILE_TRACKING);
                     })
                     .build()
     );

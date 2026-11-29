@@ -6,6 +6,7 @@ import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.logic.GazeRedstoneHelper;
 import com.neurolink.logic.MobControlExecutor;
 import com.neurolink.logic.NeuralProjectionManager;
+import com.neurolink.logic.ProjectileTrackingManager;
 import com.neurolink.logic.TelekinesisPullManager;
 import com.neurolink.logic.TelekineticOperationManager;
 import com.neurolink.screen.NeuralInterfaceScreenHandler;
@@ -28,6 +29,7 @@ public final class ModNetworking {
     public static final Identifier TELEKINETIC_PULL_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_pull");
     public static final Identifier TELEKINETIC_TOOL_TOGGLE_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_tool_toggle");
     public static final Identifier TELEKINETIC_TOOL_RETARGET_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_tool_retarget");
+    public static final Identifier SET_TRACKING_TARGET_C2S = new Identifier(NeuroLinkMod.MOD_ID, "set_tracking_target");
     public static final Identifier CONTROL_INPUT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "control_input");
 
     public static final Identifier PROJECTION_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_state");
@@ -74,6 +76,11 @@ public final class ModNetworking {
         ServerPlayNetworking.registerGlobalReceiver(TELEKINETIC_TOOL_RETARGET_C2S, (server, player, handler, buf, responseSender) ->
                 server.execute(() -> TelekineticOperationManager.retargetTool(player))
         );
+
+        ServerPlayNetworking.registerGlobalReceiver(SET_TRACKING_TARGET_C2S, (server, player, handler, buf, responseSender) -> {
+            int entityId = buf.readableBytes() >= 4 ? buf.readInt() : -1;
+            server.execute(() -> ProjectileTrackingManager.setPlayerSelectedTarget(player, entityId));
+        });
 
         ServerPlayNetworking.registerGlobalReceiver(CONTROL_INPUT_C2S, (server, player, handler, buf, responseSender) -> {
             float forward = buf.readFloat();

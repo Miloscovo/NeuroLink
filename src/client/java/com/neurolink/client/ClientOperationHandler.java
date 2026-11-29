@@ -118,7 +118,7 @@ public final class ClientOperationHandler {
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(client.player);
         ItemStack equipped = comp.getEquippedInterface();
         if (!(equipped.getItem() instanceof NeuralInterfaceItem iface)
-                || !NeuralInterfaceItem.hasChip(equipped, NeuralChipType.TELEKINETIC_OPERATION)) {
+                || !NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_WORK)) {
             clearAimedAndPreviews();
             return;
         }
@@ -238,7 +238,7 @@ public final class ClientOperationHandler {
         }
         ItemStack equipped = comp.getEquippedInterface();
         if (!(equipped.getItem() instanceof NeuralInterfaceItem iface)
-                || !NeuralInterfaceItem.hasChip(equipped, NeuralChipType.TELEKINETIC_OPERATION)) {
+                || !NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_WORK)) {
             return false;
         }
 

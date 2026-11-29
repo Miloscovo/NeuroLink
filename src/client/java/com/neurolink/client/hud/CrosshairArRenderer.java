@@ -1,6 +1,7 @@
 package com.neurolink.client.hud;
 
 import com.neurolink.client.ClientOperationHandler;
+import com.neurolink.client.ClientProjectileTrackingHandler;
 import com.neurolink.client.ClientProjectionState;
 import com.neurolink.client.ClientProjectionTargetHandler;
 import com.neurolink.client.ClientTelekinesisHandler;
@@ -122,11 +123,14 @@ public final class CrosshairArRenderer {
         boolean targetHijackable = !projecting && vitalTarget != null && ClientProjectionTargetHandler.isTargetHijackable(client, vitalTarget);
         updateVitalState(vitalTarget, targetHijackable, now, dtMs, dtSec);
 
-        boolean hasOperationChip = NeuralInterfaceItem.hasChip(equipped, NeuralChipType.TELEKINETIC_OPERATION);
+        boolean hasOperationChip = NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_WORK);
         boolean isSneaking = client.options.sneakKey.isPressed() || client.player.isSneaking();
+        boolean hasTrackingSwitch = ClientProjectileTrackingHandler.canSwitchTargetOnKeyPress();
         boolean hasAimedProjMob = ClientProjectionTargetHandler.getAimedControllableMob() != null;
         boolean suppressActionCard = projecting
-                || com.neurolink.logic.NeuralActionPriority.shouldSuppressSecondaryActionCard(isSneaking, hasOperationChip, hasAimedProjMob);
+                || com.neurolink.logic.NeuralActionPriority.shouldSuppressSecondaryActionCard(
+                        isSneaking, hasOperationChip, hasTrackingSwitch, hasAimedProjMob
+                );
         ActionSnapshot nextAction = suppressActionCard ? null : resolveActionSnapshot(client, comp, equipped, tickDelta);
         updateActionState(nextAction, now, dtMs);
 

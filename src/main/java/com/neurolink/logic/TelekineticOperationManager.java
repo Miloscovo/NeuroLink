@@ -138,7 +138,7 @@ public final class TelekineticOperationManager {
             return;
         }
         ItemStack equipped = comp.getEquippedInterface();
-        if (!NeuralInterfaceItem.hasChip(equipped, NeuralChipType.TELEKINETIC_OPERATION)) {
+        if (!NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_WORK)) {
             recallTool(player, true, null);
         }
     }
@@ -159,7 +159,7 @@ public final class TelekineticOperationManager {
 
         ItemStack equipped = comp.getEquippedInterface();
         if (!(equipped.getItem() instanceof NeuralInterfaceItem iface)
-                || !NeuralInterfaceItem.hasChip(equipped, NeuralChipType.TELEKINETIC_OPERATION)) {
+                || !NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_WORK)) {
             return;
         }
 
@@ -222,7 +222,7 @@ public final class TelekineticOperationManager {
         }
         ItemStack equipped = comp.getEquippedInterface();
         if (!(equipped.getItem() instanceof NeuralInterfaceItem iface)
-                || !NeuralInterfaceItem.hasChip(equipped, NeuralChipType.TELEKINETIC_OPERATION)) {
+                || !NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_WORK)) {
             return;
         }
 
@@ -382,7 +382,7 @@ public final class TelekineticOperationManager {
 
         ItemStack equipped = comp.getEquippedInterface();
         if (!(equipped.getItem() instanceof NeuralInterfaceItem iface)
-                || !NeuralInterfaceItem.hasChip(equipped, NeuralChipType.TELEKINETIC_OPERATION)) {
+                || !NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_WORK)) {
             recallTool(player, true, null);
             return;
         }

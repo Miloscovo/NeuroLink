@@ -5,10 +5,11 @@ package com.neurolink.logic;
  */
 public enum NeuralChipType {
     GAZE_REDSTONE("chip_gaze_redstone", 1, 1),
-    TELEKINETIC_PULL("chip_telekinetic_pull", 1, 1),
-    TELEKINETIC_OPERATION("chip_telekinetic_operation", 1, 2),
+    REMOTE_PULL("chip_remote_pull", 1, 1),
+    REMOTE_WORK("chip_remote_work", 1, 2),
     LIGHT_LINK("chip_light_link", 2, 2),
-    ASSAULT_HIJACK("chip_assault_hijack", 3, 3);
+    ASSAULT_HIJACK("chip_assault_hijack", 3, 3),
+    PROJECTILE_TRACKING("chip_projectile_tracking", 3, 3);
 
     private final String id;
     private final int tier;

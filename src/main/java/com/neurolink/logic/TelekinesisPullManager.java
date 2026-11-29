@@ -92,7 +92,7 @@ public final class TelekinesisPullManager {
         }
 
         ItemStack equipped = comp.getEquippedInterface();
-        if (!NeuralInterfaceItem.hasChip(equipped, NeuralChipType.TELEKINETIC_PULL)) {
+        if (!NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_PULL)) {
             return;
         }
 

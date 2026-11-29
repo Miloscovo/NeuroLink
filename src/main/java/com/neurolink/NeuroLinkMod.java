@@ -1,6 +1,7 @@
 package com.neurolink;
 
 import com.neurolink.logic.NeuralProjectionManager;
+import com.neurolink.logic.ProjectileTrackingManager;
 import com.neurolink.logic.TelekinesisPullManager;
 import com.neurolink.logic.TelekineticOperationManager;
 import com.neurolink.network.ModNetworking;
@@ -30,6 +31,7 @@ public class NeuroLinkMod implements ModInitializer {
         NeuralProjectionManager.registerEvents();
         TelekinesisPullManager.registerEvents();
         TelekineticOperationManager.registerEvents();
+        ProjectileTrackingManager.registerEvents();
         NeuralInterfaceScreenHandler.setEquipmentChangeListener(NeuralProjectionManager::onEquipmentChanged);
         LOGGER.info("NeuroLink initialized.");
     }

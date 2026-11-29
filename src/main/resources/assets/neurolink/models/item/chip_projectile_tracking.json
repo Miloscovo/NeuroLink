@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "neurolink:item/chip_telekinetic_operation"
+    "layer0": "neurolink:item/chip_projectile_tracking"
   }
 }

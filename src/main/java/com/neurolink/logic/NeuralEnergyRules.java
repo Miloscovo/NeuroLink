@@ -14,6 +14,7 @@ public final class NeuralEnergyRules {
 
     public static final int GAZE_REDSTONE_COST = 5;
     public static final int TELEKINESIS_PULL_COST = 10;
+    public static final int PROJECTILE_TRACKING_COST = 20;
 
     public static final int TELEKINETIC_HOVER_INTERVAL_TICKS = 40;
     public static final int TELEKINETIC_HOVER_COST = 4;

@@ -67,6 +67,7 @@ public class NeuroLinkClient implements ClientModInitializer {
         com.neurolink.client.render.NeuralInterfaceRenderers.register();
         HudRenderCallback.EVENT.register(NeuralHudOverlay::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(TelekineticBlockHighlightRenderer::render);
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(com.neurolink.client.render.ProjectileTrackingReticleRenderer::render);
 
         openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.neurolink.open_gui",
@@ -86,6 +87,7 @@ public class NeuroLinkClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             ClientProjectionState.reset();
             ClientProjectionTargetHandler.reset();
+            ClientProjectileTrackingHandler.reset();
             ClientTelekinesisHandler.reset();
             ClientOperationHandler.reset();
             NeuralHudOverlay.reset();
@@ -96,6 +98,7 @@ public class NeuroLinkClient implements ClientModInitializer {
                 return;
             }
             ClientProjectionTargetHandler.tick(client);
+            ClientProjectileTrackingHandler.tick(client);
             ClientTelekinesisHandler.tick(client);
             ClientOperationHandler.tick(client);
             while (openGuiKey.wasPressed()) {
@@ -115,15 +118,17 @@ public class NeuroLinkClient implements ClientModInitializer {
                 boolean hasOpChip = !equipped.isEmpty()
                         && com.neurolink.item.NeuralInterfaceItem.hasChip(
                         equipped,
-                        com.neurolink.logic.NeuralChipType.TELEKINETIC_OPERATION
+                        com.neurolink.logic.NeuralChipType.REMOTE_WORK
                 );
                 MobEntity aimedMob = ClientProjectionTargetHandler.getAimedControllableMob();
                 ItemEntity aimedItem = ClientTelekinesisHandler.getAimedItemEntity();
                 boolean hasRetarget = ClientOperationHandler.hasValidRetargetTarget(client);
+                boolean hasTrackingSwitch = ClientProjectileTrackingHandler.canSwitchTargetOnKeyPress();
 
                 var action = com.neurolink.logic.NeuralActionPriority.resolveKeyAction(
                         sneaking,
                         hasOpChip,
+                        hasTrackingSwitch,
                         hasRetarget,
                         aimedMob != null,
                         aimedItem != null,
@@ -136,6 +141,7 @@ public class NeuroLinkClient implements ClientModInitializer {
                             CrosshairArRenderer.triggerActionPulse();
                         }
                     }
+                    case SWITCH_TRACKING_TARGET -> ClientProjectileTrackingHandler.cycleLockedTarget(client);
                     case PROJECT_MOB -> {
                         PacketByteBuf buf = PacketByteBufs.create();
                         buf.writeInt(aimedMob != null ? aimedMob.getId() : -1);

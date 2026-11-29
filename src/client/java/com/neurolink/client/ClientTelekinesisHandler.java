@@ -49,7 +49,7 @@ public final class ClientTelekinesisHandler {
 
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(client.player);
         ItemStack equipped = comp.getEquippedInterface();
-        if (comp.hasActiveTool() || !NeuralInterfaceItem.hasChip(equipped, NeuralChipType.TELEKINETIC_PULL)) {
+        if (comp.hasActiveTool() || !NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_PULL)) {
             aimedItemEntity = null;
             return;
         }

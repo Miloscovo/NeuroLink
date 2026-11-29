@@ -10,24 +10,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TelekineticOperationRulesTest {
     @Test
-    void chipFitsTier1WithTelekineticPullIn3Bandwidth() {
-        assertEquals(1, NeuralChipType.TELEKINETIC_OPERATION.tier());
-        assertEquals(2, NeuralChipType.TELEKINETIC_OPERATION.bandwidthCost());
+    void chipFitsTier1WithRemotePullIn3Bandwidth() {
+        assertEquals(1, NeuralChipType.REMOTE_WORK.tier());
+        assertEquals(2, NeuralChipType.REMOTE_WORK.bandwidthCost());
 
         List<NeuralChipType> rackWithPull = Arrays.asList(
-                NeuralChipType.TELEKINETIC_PULL,
+                NeuralChipType.REMOTE_PULL,
                 null, null, null, null, null
         );
-        assertTrue(NeuralInterfaceSpec.canInstallChip(1, 3, rackWithPull, 1, NeuralChipType.TELEKINETIC_OPERATION));
+        assertTrue(NeuralInterfaceSpec.canInstallChip(1, 3, rackWithPull, 1, NeuralChipType.REMOTE_WORK));
 
         List<NeuralChipType> rackWithTwoChips = Arrays.asList(
-                NeuralChipType.TELEKINETIC_PULL,
+                NeuralChipType.REMOTE_PULL,
                 NeuralChipType.GAZE_REDSTONE,
                 null, null, null, null
         );
-        assertFalse(NeuralInterfaceSpec.canInstallChip(1, 3, rackWithTwoChips, 2, NeuralChipType.TELEKINETIC_OPERATION));
-        assertTrue(NeuralInterfaceSpec.canInstallChip(2, 5, rackWithTwoChips, 2, NeuralChipType.TELEKINETIC_OPERATION));
-        assertTrue(NeuralInterfaceSpec.canInstallChip(3, 8, rackWithTwoChips, 2, NeuralChipType.TELEKINETIC_OPERATION));
+        assertFalse(NeuralInterfaceSpec.canInstallChip(1, 3, rackWithTwoChips, 2, NeuralChipType.REMOTE_WORK));
+        assertTrue(NeuralInterfaceSpec.canInstallChip(2, 5, rackWithTwoChips, 2, NeuralChipType.REMOTE_WORK));
+        assertTrue(NeuralInterfaceSpec.canInstallChip(3, 8, rackWithTwoChips, 2, NeuralChipType.REMOTE_WORK));
     }
 
     @Test
