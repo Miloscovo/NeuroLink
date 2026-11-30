@@ -32,11 +32,6 @@ public final class ModItems {
             new NeuralInterfaceItem(3, 8, 80, new Item.Settings())
     );
 
-    public static final NeuralChipItem CHIP_GAZE_REDSTONE = register(
-            NeuralChipType.GAZE_REDSTONE.id(),
-            new NeuralChipItem(NeuralChipType.GAZE_REDSTONE, new Item.Settings())
-    );
-
     public static final NeuralChipItem CHIP_REMOTE_PULL = register(
             NeuralChipType.REMOTE_PULL.id(),
             new NeuralChipItem(NeuralChipType.REMOTE_PULL, new Item.Settings())
@@ -50,6 +45,11 @@ public final class ModItems {
     public static final NeuralChipItem CHIP_LIGHT_LINK = register(
             NeuralChipType.LIGHT_LINK.id(),
             new NeuralChipItem(NeuralChipType.LIGHT_LINK, new Item.Settings())
+    );
+
+    public static final NeuralChipItem CHIP_REMOTE_INTERACT = register(
+            NeuralChipType.REMOTE_INTERACT.id(),
+            new NeuralChipItem(NeuralChipType.REMOTE_INTERACT, new Item.Settings())
     );
 
     public static final NeuralChipItem CHIP_ASSAULT_HIJACK = register(
@@ -74,10 +74,10 @@ public final class ModItems {
                         entries.add(ADVANCED_NEURAL_INTERFACE);
                         entries.add(ModBlocks.COPPER_AMETHYST_RELAY);
                         entries.add(ModBlocks.NEURAL_CHARGER);
-                        entries.add(CHIP_GAZE_REDSTONE);
                         entries.add(CHIP_REMOTE_PULL);
                         entries.add(CHIP_REMOTE_WORK);
                         entries.add(CHIP_LIGHT_LINK);
+                        entries.add(CHIP_REMOTE_INTERACT);
                         entries.add(CHIP_ASSAULT_HIJACK);
                         entries.add(CHIP_PROJECTILE_TRACKING);
                     })

@@ -3,15 +3,17 @@
   "pattern": [
     " A ",
     "CRC",
-    "   "
+    "PBP"
   ],
   "key": {
     "A": { "item": "minecraft:amethyst_shard" },
     "C": { "item": "minecraft:copper_ingot" },
-    "R": { "item": "minecraft:redstone" }
+    "R": { "item": "minecraft:redstone" },
+    "P": { "item": "minecraft:ender_pearl" },
+    "B": { "item": "minecraft:chest" }
   },
   "result": {
-    "item": "neurolink:chip_gaze_redstone",
+    "item": "neurolink:chip_remote_interact",
     "count": 1
   }
 }

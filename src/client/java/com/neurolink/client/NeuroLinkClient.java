@@ -93,6 +93,7 @@ public class NeuroLinkClient implements ClientModInitializer {
             ClientProjectionTargetHandler.reset();
             ClientProjectileTrackingHandler.reset();
             ClientTelekinesisHandler.reset();
+            ClientRemoteInteractHandler.reset();
             ClientOperationHandler.reset();
             NeuralHudOverlay.reset();
         });
@@ -104,6 +105,7 @@ public class NeuroLinkClient implements ClientModInitializer {
             ClientProjectionTargetHandler.tick(client);
             ClientProjectileTrackingHandler.tick(client);
             ClientTelekinesisHandler.tick(client);
+            ClientRemoteInteractHandler.tick(client);
             ClientOperationHandler.tick(client);
             while (openGuiKey.wasPressed()) {
                 if (!ClientProjectionState.isProjecting() && !client.player.isSpectator()) {
@@ -130,6 +132,7 @@ public class NeuroLinkClient implements ClientModInitializer {
                 ItemEntity aimedItem = ClientTelekinesisHandler.getAimedItemEntity();
                 boolean hasRetarget = ClientOperationHandler.hasValidRetargetTarget(client);
                 boolean hasTrackingSwitch = ClientProjectileTrackingHandler.canSwitchTargetOnKeyPress();
+                boolean hasInteract = ClientRemoteInteractHandler.hasValidTarget();
 
                 var action = com.neurolink.logic.NeuralActionPriority.resolveKeyAction(
                         sneaking,
@@ -138,7 +141,7 @@ public class NeuroLinkClient implements ClientModInitializer {
                         hasRetarget,
                         aimedMob != null,
                         aimedItem != null,
-                        true
+                        hasInteract
                 );
                 switch (action) {
                     case DEPLOY_OR_RECALL_TOOL -> {
@@ -165,8 +168,8 @@ public class NeuroLinkClient implements ClientModInitializer {
                             CrosshairArRenderer.triggerActionPulse();
                         }
                     }
-                    case TRIGGER_REDSTONE -> {
-                        ClientPlayNetworking.send(ModNetworking.GAZE_REDSTONE_C2S, PacketByteBufs.empty());
+                    case REMOTE_INTERACT -> {
+                        ClientPlayNetworking.send(ModNetworking.REMOTE_INTERACT_C2S, PacketByteBufs.empty());
                         if (CrosshairArRenderer.hasActiveActionCard()) {
                             CrosshairArRenderer.triggerActionPulse();
                         }

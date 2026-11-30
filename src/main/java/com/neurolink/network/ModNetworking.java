@@ -3,10 +3,10 @@ package com.neurolink.network;
 import com.neurolink.NeuroLinkMod;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
-import com.neurolink.logic.GazeRedstoneHelper;
 import com.neurolink.logic.MobControlExecutor;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.logic.ProjectileTrackingManager;
+import com.neurolink.logic.RemoteInteractManager;
 import com.neurolink.logic.TelekinesisPullManager;
 import com.neurolink.logic.TelekineticOperationManager;
 import com.neurolink.screen.NeuralInterfaceScreenHandler;
@@ -25,7 +25,7 @@ import net.minecraft.util.math.Vec3d;
 public final class ModNetworking {
     public static final Identifier OPEN_GUI_C2S = new Identifier(NeuroLinkMod.MOD_ID, "open_gui");
     public static final Identifier TOGGLE_PROJECTION_C2S = new Identifier(NeuroLinkMod.MOD_ID, "toggle_projection");
-    public static final Identifier GAZE_REDSTONE_C2S = new Identifier(NeuroLinkMod.MOD_ID, "gaze_redstone");
+    public static final Identifier REMOTE_INTERACT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "remote_interact");
     public static final Identifier TELEKINETIC_PULL_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_pull");
     public static final Identifier TELEKINETIC_TOOL_TOGGLE_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_tool_toggle");
     public static final Identifier TELEKINETIC_TOOL_RETARGET_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_tool_retarget");
@@ -69,8 +69,8 @@ public final class ModNetworking {
             });
         });
 
-        ServerPlayNetworking.registerGlobalReceiver(GAZE_REDSTONE_C2S, (server, player, handler, buf, responseSender) ->
-                server.execute(() -> GazeRedstoneHelper.tryToggleGazedRedstone(player))
+        ServerPlayNetworking.registerGlobalReceiver(REMOTE_INTERACT_C2S, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> RemoteInteractManager.tryInteract(player))
         );
 
         ServerPlayNetworking.registerGlobalReceiver(TELEKINETIC_PULL_C2S, (server, player, handler, buf, responseSender) -> {

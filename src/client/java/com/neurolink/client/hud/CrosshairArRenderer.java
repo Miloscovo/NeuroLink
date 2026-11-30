@@ -4,17 +4,15 @@ import com.neurolink.client.ClientOperationHandler;
 import com.neurolink.client.ClientProjectileTrackingHandler;
 import com.neurolink.client.ClientProjectionState;
 import com.neurolink.client.ClientProjectionTargetHandler;
+import com.neurolink.client.ClientRemoteInteractHandler;
 import com.neurolink.client.ClientTelekinesisHandler;
 import com.neurolink.client.NeuroLinkClient;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.item.NeuralInterfaceItem;
-import com.neurolink.logic.GazeRedstoneHelper;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.NeuralHudMath;
 import com.neurolink.logic.NeuralHudMath.CrosshairActionKind;
 import com.neurolink.logic.NeuralProjectionRules;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ButtonBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -22,17 +20,13 @@ import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
 
 /**
  * Renders the Tactical AR crosshair lock-on brackets, dual callout leader lines, and animated context cards:
  * - Upper-right built-in Vital Scan card (active whenever the equipped interface has > 0 NL energy)
- * - Lower-right mutually-exclusive action card (Telekinetic Pull > Telekinetic Retarget / Deploy > Gaze Redstone)
+ * - Lower-right mutually-exclusive action card (Telekinetic Pull > Telekinetic Retarget / Deploy > Remote Interact)
  */
 public final class CrosshairArRenderer {
     private static final double VITAL_SCAN_RANGE = NeuralProjectionRules.LOCK_ON_RANGE;
@@ -52,9 +46,6 @@ public final class CrosshairArRenderer {
             ItemStack icon,
             int accentColor
     ) {
-    }
-
-    private record RedstoneTarget(BlockPos pos, Text blockName) {
     }
 
     private static long lastFrameMs = 0L;
@@ -244,16 +235,15 @@ public final class CrosshairArRenderer {
         boolean hasPull = pulledItem != null;
         boolean hasRetarget = comp.hasActiveTool() && ClientOperationHandler.getRetargetLabel() != null;
         boolean hasDeploy = !comp.hasActiveTool() && ClientOperationHandler.getDeployPreviewLabel() != null;
-        RedstoneTarget redstone = NeuralInterfaceItem.hasChip(equipped, NeuralChipType.GAZE_REDSTONE)
-                ? scanRedstoneTarget(client, tickDelta)
-                : null;
+        BlockPos interactPos = ClientRemoteInteractHandler.getAimedBlockPos();
+        Text interactName = ClientRemoteInteractHandler.getAimedBlockName();
 
         CrosshairActionKind kind = NeuralHudMath.selectCrosshairAction(
                 comp.hasActiveTool(),
                 hasPull,
                 hasRetarget,
                 hasDeploy,
-                redstone != null
+                interactPos != null && interactName != null
         );
         if (kind == CrosshairActionKind.NONE) {
             return null;
@@ -287,12 +277,12 @@ public final class CrosshairArRenderer {
                 Text label = Text.translatable("hud.neurolink.operation_deploy_hint", keyLabel, targetName);
                 yield new ActionSnapshot(kind, "DEPLOY:" + targetName.getString(), label, ItemStack.EMPTY, accent);
             }
-            case GAZE_REDSTONE -> {
-                if (redstone == null) {
+            case REMOTE_INTERACT -> {
+                if (interactPos == null || interactName == null) {
                     yield null;
                 }
-                Text label = Text.translatable("hud.neurolink.gaze_redstone_hint", keyLabel, redstone.blockName());
-                yield new ActionSnapshot(kind, "REDSTONE:" + redstone.pos().asLong(), label, ItemStack.EMPTY, ArDrawHelper.COLOR_CYAN);
+                Text label = Text.translatable("hud.neurolink.remote_interact_hint", keyLabel, interactName);
+                yield new ActionSnapshot(kind, "INTERACT:" + interactPos.asLong(), label, ItemStack.EMPTY, ArDrawHelper.COLOR_CYAN);
             }
             default -> null;
         };
@@ -508,33 +498,5 @@ public final class CrosshairArRenderer {
         } finally {
             context.disableScissor();
         }
-    }
-
-    private static RedstoneTarget scanRedstoneTarget(MinecraftClient client, float tickDelta) {
-        if (client.player == null || client.world == null || client.player.isSpectator()) {
-            return null;
-        }
-        Vec3d start = client.player.getCameraPosVec(tickDelta);
-        Vec3d look = client.player.getRotationVec(tickDelta);
-        Vec3d end = start.add(look.multiply(GazeRedstoneHelper.MAX_GAZE_RANGE));
-
-        BlockHitResult hit = client.world.raycast(new RaycastContext(
-                start, end, RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, client.player
-        ));
-        if (hit.getType() != HitResult.Type.BLOCK) {
-            return null;
-        }
-        BlockPos pos = hit.getBlockPos();
-        if (!client.world.canPlayerModifyAt(client.player, pos)) {
-            return null;
-        }
-        BlockState state = client.world.getBlockState(pos);
-        if (!GazeRedstoneHelper.isInteractableRedstoneBlock(state)) {
-            return null;
-        }
-        if (state.getBlock() instanceof ButtonBlock && state.get(ButtonBlock.POWERED)) {
-            return null;
-        }
-        return new RedstoneTarget(pos.toImmutable(), state.getBlock().getName());
     }
 }

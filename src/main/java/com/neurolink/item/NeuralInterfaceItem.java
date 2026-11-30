@@ -6,6 +6,7 @@ import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.NeuralEnergyRules;
 import com.neurolink.logic.NeuralInterfaceSpec;
 import com.neurolink.logic.NeuralProjectionManager;
+import com.neurolink.logic.RemoteInteractManager;
 import net.minecraft.client.item.TooltipContext;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -88,6 +89,7 @@ public class NeuralInterfaceItem extends Item {
         user.setStackInHand(hand, previous);
         if (user instanceof ServerPlayerEntity serverPlayer) {
             NeuralProjectionManager.onEquipmentChanged(serverPlayer);
+            RemoteInteractManager.onEquipmentChanged(serverPlayer);
         }
 
         world.playSound(

@@ -31,7 +31,7 @@ public final class NeuralHudMath {
         TELEKINETIC_PULL,
         TELEKINETIC_RETARGET,
         TELEKINETIC_DEPLOY,
-        GAZE_REDSTONE
+        REMOTE_INTERACT
     }
 
     private NeuralHudMath() {
@@ -227,27 +227,27 @@ public final class NeuralHudMath {
 
     /**
      * Selects the single highest-priority crosshair action card under the mutually-exclusive HUD rule:
-     * - While a telekinetic tool is deployed, telekinetic item pull is suppressed; retargeting takes precedence over gaze redstone.
-     * - While no tool is deployed, item pull > gaze redstone > tool deploy hint (matching R vs Shift+R key routing).
+     * - While a telekinetic tool is deployed, telekinetic item pull is suppressed; retargeting takes precedence over remote interaction.
+     * - While no tool is deployed, item pull > remote interact > tool deploy hint (matching R vs Shift+R key routing).
      */
     public static CrosshairActionKind selectCrosshairAction(
             boolean hasActiveTool,
             boolean hasPullTarget,
             boolean hasRetargetTarget,
             boolean hasDeployTarget,
-            boolean hasRedstoneTarget
+            boolean hasInteractTarget
     ) {
         if (hasActiveTool) {
             if (hasRetargetTarget) {
                 return CrosshairActionKind.TELEKINETIC_RETARGET;
             }
-            return hasRedstoneTarget ? CrosshairActionKind.GAZE_REDSTONE : CrosshairActionKind.NONE;
+            return hasInteractTarget ? CrosshairActionKind.REMOTE_INTERACT : CrosshairActionKind.NONE;
         }
         if (hasPullTarget) {
             return CrosshairActionKind.TELEKINETIC_PULL;
         }
-        if (hasRedstoneTarget) {
-            return CrosshairActionKind.GAZE_REDSTONE;
+        if (hasInteractTarget) {
+            return CrosshairActionKind.REMOTE_INTERACT;
         }
         if (hasDeployTarget) {
             return CrosshairActionKind.TELEKINETIC_DEPLOY;

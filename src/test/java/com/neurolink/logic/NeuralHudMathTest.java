@@ -44,23 +44,23 @@ class NeuralHudMathTest {
         assertEquals(0, NeuralHudMath.computeSignalBarCount(1.05));
         assertTrue(NeuralHudMath.computeSignalBarCount(0.2) >= 4);
 
-        // Active tool suppresses telekinetic pull and favors retarget > redstone
+        // Active tool suppresses telekinetic pull and favors retarget > remote interact
         assertEquals(
                 NeuralHudMath.CrosshairActionKind.TELEKINETIC_RETARGET,
                 NeuralHudMath.selectCrosshairAction(true, true, true, true, true)
         );
         assertEquals(
-                NeuralHudMath.CrosshairActionKind.GAZE_REDSTONE,
+                NeuralHudMath.CrosshairActionKind.REMOTE_INTERACT,
                 NeuralHudMath.selectCrosshairAction(true, true, false, false, true)
         );
 
-        // Without active tool: pull > gaze redstone > deploy preview
+        // Without active tool: pull > remote interact > deploy preview
         assertEquals(
                 NeuralHudMath.CrosshairActionKind.TELEKINETIC_PULL,
                 NeuralHudMath.selectCrosshairAction(false, true, false, true, true)
         );
         assertEquals(
-                NeuralHudMath.CrosshairActionKind.GAZE_REDSTONE,
+                NeuralHudMath.CrosshairActionKind.REMOTE_INTERACT,
                 NeuralHudMath.selectCrosshairAction(false, false, false, true, true)
         );
         assertEquals(

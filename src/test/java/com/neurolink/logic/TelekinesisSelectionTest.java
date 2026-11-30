@@ -20,7 +20,7 @@ class TelekinesisSelectionTest {
         );
         assertTrue(NeuralInterfaceSpec.canInstallChip(1, 3, rack, 1, NeuralChipType.REMOTE_PULL));
         assertFalse(NeuralInterfaceSpec.canInstallChip(1, 3, Arrays.asList(
-                NeuralChipType.GAZE_REDSTONE,
+                NeuralChipType.REMOTE_PULL,
                 NeuralChipType.REMOTE_WORK,
                 null, null, null, null
         ), 2, NeuralChipType.REMOTE_PULL));

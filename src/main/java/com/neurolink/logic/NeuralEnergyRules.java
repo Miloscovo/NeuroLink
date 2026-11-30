@@ -12,7 +12,7 @@ public final class NeuralEnergyRules {
     public static final int T2_MAX_ENERGY = 2_500;
     public static final int T3_MAX_ENERGY = 6_000;
 
-    public static final int GAZE_REDSTONE_COST = 5;
+    public static final int REMOTE_INTERACT_COST = 10;
     public static final int TELEKINESIS_PULL_COST = 10;
     public static final int PROJECTILE_TRACKING_COST = 20;
 

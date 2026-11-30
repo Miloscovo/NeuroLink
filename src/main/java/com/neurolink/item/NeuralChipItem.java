@@ -49,7 +49,7 @@ public class NeuralChipItem extends Item {
                 .formatted(tierColor));
         String keyLabel = abilityKeyLabelSupplier.get();
         Text desc = switch (chipType) {
-            case GAZE_REDSTONE, REMOTE_PULL, PROJECTILE_TRACKING ->
+            case REMOTE_INTERACT, REMOTE_PULL, PROJECTILE_TRACKING ->
                     Text.translatable("tooltip.neurolink." + chipType.id(), keyLabel);
             case REMOTE_WORK ->
                     Text.translatable("tooltip.neurolink." + chipType.id(), keyLabel, keyLabel);

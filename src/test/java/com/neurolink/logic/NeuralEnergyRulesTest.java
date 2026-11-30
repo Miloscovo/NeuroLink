@@ -10,6 +10,7 @@ class NeuralEnergyRulesTest {
         assertEquals(1_000, NeuralEnergyRules.getMaxEnergyForTier(1));
         assertEquals(2_500, NeuralEnergyRules.getMaxEnergyForTier(2));
         assertEquals(6_000, NeuralEnergyRules.getMaxEnergyForTier(3));
+        assertEquals(10, NeuralEnergyRules.REMOTE_INTERACT_COST);
 
         assertEquals(0, NeuralEnergyRules.computeItemBarStep(0, 1_000));
         assertEquals(1, NeuralEnergyRules.computeItemBarStep(1, 2_500));

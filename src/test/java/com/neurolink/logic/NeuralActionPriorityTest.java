@@ -37,7 +37,7 @@ class NeuralActionPriorityTest {
     }
 
     @Test
-    void fallsThroughFromToolRetargetToPullToRedstone() {
+    void fallsThroughFromToolRetargetToPullToRemoteInteract() {
         assertEquals(
                 ActionTarget.RETARGET_TOOL,
                 NeuralActionPriority.resolveKeyAction(false, true, false, true, false, true, true)
@@ -47,7 +47,7 @@ class NeuralActionPriorityTest {
                 NeuralActionPriority.resolveKeyAction(false, true, false, false, false, true, true)
         );
         assertEquals(
-                ActionTarget.TRIGGER_REDSTONE,
+                ActionTarget.REMOTE_INTERACT,
                 NeuralActionPriority.resolveKeyAction(false, false, false, false, false, false, true)
         );
         assertEquals(

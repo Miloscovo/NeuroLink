@@ -2,6 +2,7 @@ package com.neurolink.block;
 
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.NeuralEnergyRules;
+import com.neurolink.logic.RemoteInteractManager;
 import com.neurolink.registry.ModBlocks;
 import com.neurolink.screen.NeuralChargerScreenHandler;
 import net.minecraft.block.Block;
@@ -272,7 +273,8 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
         if (world == null || world.getBlockEntity(pos) != this) {
             return false;
         }
-        return player.squaredDistanceTo(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64.0;
+        return player.squaredDistanceTo(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64.0
+                || RemoteInteractManager.isAuthorizedRemoteSession(player, world, pos);
     }
 
     @Override
