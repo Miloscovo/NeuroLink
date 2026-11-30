@@ -41,8 +41,13 @@ public final class ClientProjectileTrackingHandler {
     private static boolean holdingTrackableWeapon = false;
     private static int lastSyncedTargetId = -1;
     private static long lockPulseStartMs = 0L;
+    private static boolean serverPvpEnabled = true;
 
     private ClientProjectileTrackingHandler() {
+    }
+
+    public static void setServerPvpEnabled(boolean pvpEnabled) {
+        serverPvpEnabled = pvpEnabled;
     }
 
     public static void reset() {
@@ -53,6 +58,7 @@ public final class ClientProjectileTrackingHandler {
         holdingTrackableWeapon = false;
         lastSyncedTargetId = -1;
         lockPulseStartMs = 0L;
+        serverPvpEnabled = true;
     }
 
     public static LivingEntity getLockedTarget() {
@@ -98,7 +104,7 @@ public final class ClientProjectileTrackingHandler {
         if (client == null || client.player == null || client.world == null || !holdingTrackableWeapon) {
             return;
         }
-        List<LivingEntity> candidates = ProjectileTrackingRules.findConeTargets(client.world, client.player, 1.0f);
+        List<LivingEntity> candidates = ProjectileTrackingRules.findConeTargets(client.world, client.player, 1.0f, serverPvpEnabled);
         coneCandidates = candidates;
 
         List<Integer> orderedIds = new ArrayList<>(candidates.size());
@@ -117,7 +123,7 @@ public final class ClientProjectileTrackingHandler {
 
         Entity nextEntity = client.world.getEntityById(nextId);
         if (nextEntity instanceof LivingEntity nextLiving
-                && ProjectileTrackingRules.isPinnedTargetStillValid(client.world, client.player, nextLiving, 1.0f)) {
+                && ProjectileTrackingRules.isPinnedTargetStillValid(client.world, client.player, nextLiving, 1.0f, serverPvpEnabled)) {
             lockedTarget = nextLiving;
             pinned = true;
             lockPulseStartMs = System.currentTimeMillis();
@@ -127,7 +133,7 @@ public final class ClientProjectileTrackingHandler {
     }
 
     public static void tick(MinecraftClient client) {
-        if (client.player == null || client.world == null || ClientProjectionState.isProjecting()) {
+        if (client.player == null || client.world == null || client.player.isSpectator() || ClientProjectionState.isProjecting()) {
             clearAndSyncIfNeeded();
             return;
         }
@@ -147,12 +153,12 @@ public final class ClientProjectileTrackingHandler {
 
         hasEnoughPower = client.player.isCreative()
                 || NeuralInterfaceItem.getEnergy(equipped) >= NeuralEnergyRules.PROJECTILE_TRACKING_COST;
-        coneCandidates = ProjectileTrackingRules.findConeTargets(client.world, client.player, 1.0f);
+        coneCandidates = ProjectileTrackingRules.findConeTargets(client.world, client.player, 1.0f, serverPvpEnabled);
 
         LivingEntity previous = getLockedTarget();
         if (pinned) {
             if (previous != null
-                    && ProjectileTrackingRules.isPinnedTargetStillValid(client.world, client.player, previous, 1.0f)) {
+                    && ProjectileTrackingRules.isPinnedTargetStillValid(client.world, client.player, previous, 1.0f, serverPvpEnabled)) {
                 syncTargetToServer(previous.getId());
                 return;
             }

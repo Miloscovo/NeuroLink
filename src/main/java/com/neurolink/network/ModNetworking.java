@@ -36,16 +36,25 @@ public final class ModNetworking {
     public static final Identifier PROJECTION_TELEMETRY_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_telemetry");
     public static final Identifier OPERATION_TELEMETRY_S2C = new Identifier(NeuroLinkMod.MOD_ID, "operation_telemetry");
     public static final Identifier BODY_ATTACK_ALERT_S2C = new Identifier(NeuroLinkMod.MOD_ID, "body_attack_alert");
+    public static final Identifier SERVER_RULES_S2C = new Identifier(NeuroLinkMod.MOD_ID, "server_rules");
 
     private ModNetworking() {
     }
 
     public static void registerServerReceivers() {
         ServerPlayNetworking.registerGlobalReceiver(OPEN_GUI_C2S, (server, player, handler, buf, responseSender) ->
-                server.execute(() -> player.openHandledScreen(new SimpleNamedScreenHandlerFactory(
-                        (syncId, inv, p) -> new NeuralInterfaceScreenHandler(syncId, inv, p),
-                        Text.translatable("gui.neurolink.title")
-                )))
+                server.execute(() -> {
+                    if (!player.isAlive() || player.isDisconnected() || player.isSpectator()) {
+                        return;
+                    }
+                    if (ModComponents.PLAYER_NEURAL.get(player).isProjecting()) {
+                        return;
+                    }
+                    player.openHandledScreen(new SimpleNamedScreenHandlerFactory(
+                            (syncId, inv, p) -> new NeuralInterfaceScreenHandler(syncId, inv, p),
+                            Text.translatable("gui.neurolink.title")
+                    ));
+                })
         );
 
         ServerPlayNetworking.registerGlobalReceiver(TOGGLE_PROJECTION_C2S, (server, player, handler, buf, responseSender) -> {
@@ -132,5 +141,11 @@ public final class ModNetworking {
         PacketByteBuf buf = PacketByteBufs.create();
         buf.writeFloat(overload);
         ServerPlayNetworking.send(player, OPERATION_TELEMETRY_S2C, buf);
+    }
+
+    public static void sendServerRules(ServerPlayerEntity player, boolean pvpEnabled) {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeBoolean(pvpEnabled);
+        ServerPlayNetworking.send(player, SERVER_RULES_S2C, buf);
     }
 }

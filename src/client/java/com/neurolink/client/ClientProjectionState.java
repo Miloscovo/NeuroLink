@@ -12,6 +12,7 @@ import net.minecraft.network.PacketByteBuf;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.text.Text;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.Random;
@@ -120,6 +121,8 @@ public final class ClientProjectionState {
             Entity cam = client.getCameraEntity() != null ? client.getCameraEntity() : client.player;
             client.world.playSound(cam.getX(), cam.getY(), cam.getZ(),
                     SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), SoundCategory.PLAYERS, 1.0f, 0.55f, false);
+            String keyLabel = NeuroLinkClient.getKeyLabel(NeuroLinkClient.getActiveAbilityKey(), "R");
+            client.player.sendMessage(Text.translatable("message.neurolink.body_under_attack", keyLabel), true);
         }
     }
 

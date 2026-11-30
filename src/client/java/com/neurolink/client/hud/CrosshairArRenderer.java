@@ -511,7 +511,7 @@ public final class CrosshairArRenderer {
     }
 
     private static RedstoneTarget scanRedstoneTarget(MinecraftClient client, float tickDelta) {
-        if (client.player == null || client.world == null) {
+        if (client.player == null || client.world == null || client.player.isSpectator()) {
             return null;
         }
         Vec3d start = client.player.getCameraPosVec(tickDelta);
@@ -525,6 +525,9 @@ public final class CrosshairArRenderer {
             return null;
         }
         BlockPos pos = hit.getBlockPos();
+        if (!client.world.canPlayerModifyAt(client.player, pos)) {
+            return null;
+        }
         BlockState state = client.world.getBlockState(pos);
         if (!GazeRedstoneHelper.isInteractableRedstoneBlock(state)) {
             return null;

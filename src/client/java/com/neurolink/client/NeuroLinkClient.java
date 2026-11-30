@@ -8,6 +8,8 @@ import com.neurolink.client.render.TelekineticBlockHighlightRenderer;
 import com.neurolink.client.render.TelekineticToolEntityRenderer;
 import com.neurolink.client.screen.NeuralChargerScreen;
 import com.neurolink.client.screen.NeuralInterfaceScreen;
+import com.neurolink.entity.TelekineticToolEntity;
+import com.neurolink.item.NeuralChipItem;
 import net.minecraft.client.gui.screen.Screen;
 import com.neurolink.network.ModNetworking;
 import com.neurolink.registry.ModEntities;
@@ -81,6 +83,8 @@ public class NeuroLinkClient implements ClientModInitializer {
                 GLFW.GLFW_KEY_R,
                 "key.categories.neurolink"
         ));
+        NeuralChipItem.setAbilityKeyLabelSupplier(() -> getKeyLabel(activeAbilityKey, "R"));
+        TelekineticToolEntity.setClientTrailColorResolver(ClientOperationHandler::getToolOutlineColor);
 
         registerNetworkReceivers();
 
@@ -102,7 +106,9 @@ public class NeuroLinkClient implements ClientModInitializer {
             ClientTelekinesisHandler.tick(client);
             ClientOperationHandler.tick(client);
             while (openGuiKey.wasPressed()) {
-                ClientPlayNetworking.send(ModNetworking.OPEN_GUI_C2S, PacketByteBufs.empty());
+                if (!ClientProjectionState.isProjecting() && !client.player.isSpectator()) {
+                    ClientPlayNetworking.send(ModNetworking.OPEN_GUI_C2S, PacketByteBufs.empty());
+                }
             }
             while (activeAbilityKey.wasPressed()) {
                 if (ClientProjectionState.isProjecting()) {
@@ -197,6 +203,11 @@ public class NeuroLinkClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.OPERATION_TELEMETRY_S2C, (client, handler, buf, responseSender) -> {
             float overload = buf.readFloat();
             client.execute(() -> ClientOperationHandler.onTelemetryPacket(overload));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.SERVER_RULES_S2C, (client, handler, buf, responseSender) -> {
+            boolean pvpEnabled = buf.readBoolean();
+            client.execute(() -> ClientProjectileTrackingHandler.setServerPvpEnabled(pvpEnabled));
         });
     }
 }

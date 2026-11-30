@@ -17,8 +17,8 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 
 /**
- * Renders the floating TelekineticToolEntity using vanilla ItemRenderer with gentle hover bobbing
- * and a sinusoidal chopping/swinging animation while actively working.
+ * Renders the floating TelekineticToolEntity using smoothed 3D flight attitude (speed pitch, turn banking),
+ * dual-frequency figure-8 idle hovering, and a smooth transition into the classic symmetric working swing.
  */
 public class TelekineticToolEntityRenderer extends EntityRenderer<TelekineticToolEntity> {
     private final ItemRenderer itemRenderer;
@@ -45,16 +45,33 @@ public class TelekineticToolEntityRenderer extends EntityRenderer<TelekineticToo
 
         matrices.push();
         float time = entity.age + tickDelta;
-        float bob = MathHelper.sin(time * 0.14f) * 0.08f;
-        matrices.translate(0.0, 0.35 + bob, 0.0);
-        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-entity.getYaw(tickDelta) + 90.0f));
+        float workBlend = entity.getWorkBlend(tickDelta);
+        float speed = entity.getSmoothSpeed(tickDelta);
+        float yawDelta = entity.getSmoothYawDelta(tickDelta);
 
-        if (entity.isWorking()) {
-            float swing = MathHelper.sin(time * 0.85f) * 40.0f;
-            matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(swing));
-        } else {
-            matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-15.0f));
-        }
+        NeuralRenderMath.ToolIdleMotion idle = NeuralRenderMath.computeToolIdleMotion(time);
+        float transitSuppress = MathHelper.clamp(speed * 2.5f, 0.0f, 1.0f);
+        float idleWeight = MathHelper.clamp((1.0f - workBlend) * (1.0f - transitSuppress), 0.0f, 1.0f);
+
+        float workBobY = NeuralRenderMath.computeClassicWorkBobY(time);
+        float bobY = MathHelper.lerp(workBlend, idle.bobY() * (0.35f + 0.65f * idleWeight), workBobY);
+        float driftX = idle.driftX() * idleWeight;
+
+        matrices.translate(0.0, 0.35 + bobY, 0.0);
+        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-entity.getYaw(tickDelta) + 90.0f));
+        matrices.translate(0.0, 0.0, driftX);
+
+        float bankRoll = NeuralRenderMath.computeToolBankRollDeg(yawDelta, speed) * (1.0f - workBlend)
+                + idle.pitchDeg() * idleWeight;
+        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(bankRoll));
+
+        float flightPitch = NeuralRenderMath.computeToolFlightPitchDeg(speed);
+        float idleTilt = idle.rollDeg() * idleWeight;
+        float nonWorkPitchZ = idleTilt + flightPitch;
+
+        float workPitchZ = NeuralRenderMath.computeClassicWorkSwingDeg(time);
+        float finalPitchZ = MathHelper.lerp(workBlend, nonWorkPitchZ, workPitchZ);
+        matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(finalPitchZ));
 
         int blockLight = LightmapTextureManager.getBlockLightCoordinates(light);
         int skyLight = LightmapTextureManager.getSkyLightCoordinates(light);

@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.block.*;
 import net.minecraft.block.entity.BlockEntity;
@@ -56,6 +57,7 @@ public final class TelekineticOperationManager {
     private static final class ToolSession {
         final RegistryKey<World> dimensionKey;
         BlockPos targetBlockPos;
+        Vec3d lockedWorkPos;
         Direction targetSide = Direction.UP;
         UUID targetEntityUuid;
         boolean hoeCropMode;
@@ -156,6 +158,9 @@ public final class TelekineticOperationManager {
             recallTool(player, true, "message.neurolink.op_recalled");
             return;
         }
+        if (player.isSpectator()) {
+            return;
+        }
 
         ItemStack equipped = comp.getEquippedInterface();
         if (!(equipped.getItem() instanceof NeuralInterfaceItem iface)
@@ -197,11 +202,12 @@ public final class TelekineticOperationManager {
         assignTargetFromLook(player, world, hostedStack, maxRange, session);
 
         Vec3d spawnPos = computeInitialSpawnPos(player, world, session);
+        Vec3d initialDesired = session.lockedWorkPos != null ? session.lockedWorkPos : spawnPos;
         toolEntity.refreshPositionAndAngles(spawnPos.x, spawnPos.y, spawnPos.z, player.getYaw(), 0.0f);
         toolEntity.setOwnerUuid(player.getUuid());
         toolEntity.setToolStack(hostedStack);
         toolEntity.setTargetPos(session.targetBlockPos);
-        toolEntity.setDesiredPosition(spawnPos);
+        toolEntity.setDesiredPosition(initialDesired);
         world.spawnEntity(toolEntity);
 
         comp.setActiveTool(hostedStack, toolEntity.getUuid());
@@ -217,7 +223,7 @@ public final class TelekineticOperationManager {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting() || !comp.hasActiveTool()) {
+        if (comp.isProjecting() || !comp.hasActiveTool() || player.isSpectator()) {
             return;
         }
         ItemStack equipped = comp.getEquippedInterface();
@@ -243,7 +249,9 @@ public final class TelekineticOperationManager {
         double maxRange = TelekineticOperationConstants.getMaxRange(iface.getTier());
         assignTargetFromLook(player, world, comp.getActiveToolStack(), maxRange, session);
         toolEntity.setTargetPos(session.targetBlockPos);
-        toolEntity.setWorking(session.targetBlockPos != null || session.targetEntityUuid != null);
+        boolean immediateWork = session.targetBlockPos != null
+                && toolEntity.getPos().distanceTo(Vec3d.ofCenter(session.targetBlockPos)) <= 2.25;
+        toolEntity.setWorking(immediateWork);
 
         world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
                 SoundCategory.PLAYERS, 0.55f, 1.55f);
@@ -375,7 +383,7 @@ public final class TelekineticOperationManager {
             return;
         }
 
-        if (!player.isAlive() || player.isDisconnected() || comp.isProjecting()) {
+        if (!player.isAlive() || player.isDisconnected() || player.isSpectator() || comp.isProjecting()) {
             recallTool(player, true, null);
             return;
         }
@@ -516,9 +524,16 @@ public final class TelekineticOperationManager {
             clearTarget(world, toolEntity, session);
             return;
         }
+        if (!TelekineticOperationConstants.canToolModifyBlock(
+                world, player, player.interactionManager.getGameMode(), pos, state, toolStack)) {
+            clearTarget(world, toolEntity, session);
+            return;
+        }
 
-        Vec3d standoff = computeStandoffPos(player.getEyePos(), pos);
-        toolEntity.setDesiredPosition(standoff);
+        if (session.lockedWorkPos == null) {
+            session.lockedWorkPos = computeStandoffPos(player.getEyePos(), pos);
+        }
+        toolEntity.setDesiredPosition(session.lockedWorkPos);
         toolEntity.setTargetPos(pos);
 
         if (toolEntity.getPos().distanceTo(Vec3d.ofCenter(pos)) > 2.25) {
@@ -574,6 +589,12 @@ public final class TelekineticOperationManager {
             return;
         }
 
+        if (!canBreakBlockViaEvents(world, player, pos, state)) {
+            clearTarget(world, toolEntity, session);
+            player.sendMessage(Text.translatable("message.neurolink.action_protected"), true);
+            return;
+        }
+
         if (!consumeActionEnergy(player, comp)) {
             recallTool(player, true, "message.neurolink.op_no_energy");
             return;
@@ -621,31 +642,54 @@ public final class TelekineticOperationManager {
             BlockPos pos,
             BlockState state
     ) {
+        if (session.hoeCropMode) {
+            if (!(state.getBlock() instanceof CropBlock crop) || !crop.isMature(state)) {
+                clearTarget(world, toolEntity, session);
+                return;
+            }
+            if (!canBreakBlockViaEvents(world, player, pos, state)) {
+                clearTarget(world, toolEntity, session);
+                player.sendMessage(Text.translatable("message.neurolink.action_protected"), true);
+                return;
+            }
+            if (!consumeActionEnergy(player, comp)) {
+                recallTool(player, true, "message.neurolink.op_no_energy");
+                return;
+            }
+            Block.dropStacks(state, world, pos, world.getBlockEntity(pos), player, toolStack);
+            world.breakBlock(pos, false, player);
+            damageTool(player, comp, toolEntity, toolStack, 1);
+            if (!comp.hasActiveTool() || addActionOverload(player, comp)) {
+                return;
+            }
+            if (TelekineticOperationConstants.isDurabilityCritical(comp.getActiveToolStack())) {
+                recallTool(player, true, "message.neurolink.op_durability_fuse");
+                return;
+            }
+            clearTarget(world, toolEntity, session);
+            return;
+        }
+
+        if (!TelekineticOperationConstants.isTillableBlock(world, pos, state)) {
+            clearTarget(world, toolEntity, session);
+            return;
+        }
         if (!consumeActionEnergy(player, comp)) {
             recallTool(player, true, "message.neurolink.op_no_energy");
             return;
         }
 
         boolean succeeded = false;
-        if (session.hoeCropMode) {
-            if (state.getBlock() instanceof CropBlock crop && crop.isMature(state)) {
-                Block.dropStacks(state, world, pos, world.getBlockEntity(pos), player, toolStack);
-                world.breakBlock(pos, false, player);
-                damageTool(player, comp, toolEntity, toolStack, 1);
-                succeeded = true;
+        int prevDmg = toolStack.getDamage();
+        BlockHitResult hit = new BlockHitResult(Vec3d.ofCenter(pos), Direction.UP, pos, false);
+        ActionResult res = toolStack.useOnBlock(new ItemUsageContext(world, player, Hand.MAIN_HAND, toolStack, hit));
+        if (res.isAccepted()) {
+            if (player.isCreative()) {
+                toolStack.setDamage(prevDmg);
             }
-        } else {
-            int prevDmg = toolStack.getDamage();
-            BlockHitResult hit = new BlockHitResult(Vec3d.ofCenter(pos), Direction.UP, pos, false);
-            ActionResult res = toolStack.getItem().useOnBlock(new ItemUsageContext(world, player, Hand.MAIN_HAND, toolStack, hit));
-            if (res.isAccepted()) {
-                if (player.isCreative()) {
-                    toolStack.setDamage(prevDmg);
-                }
-                comp.updateActiveToolStack(toolStack);
-                toolEntity.setToolStack(toolStack);
-                succeeded = true;
-            }
+            comp.updateActiveToolStack(toolStack);
+            toolEntity.setToolStack(toolStack);
+            succeeded = true;
         }
 
         if (!succeeded) {
@@ -675,6 +719,11 @@ public final class TelekineticOperationManager {
     ) {
         if (!TelekineticOperationConstants.isShearableBlock(state, toolStack)) {
             clearTarget(world, toolEntity, session);
+            return;
+        }
+        if (!canBreakBlockViaEvents(world, player, pos, state)) {
+            clearTarget(world, toolEntity, session);
+            player.sendMessage(Text.translatable("message.neurolink.action_protected"), true);
             return;
         }
         if (!consumeActionEnergy(player, comp)) {
@@ -707,6 +756,10 @@ public final class TelekineticOperationManager {
             BlockPos pos,
             BlockState state
     ) {
+        if (state.getBlock() instanceof TntBlock && !canBreakBlockViaEvents(world, player, pos, state)) {
+            recallTool(player, true, "message.neurolink.action_protected");
+            return;
+        }
         if (!consumeActionEnergy(player, comp)) {
             recallTool(player, true, "message.neurolink.op_no_energy");
             return;
@@ -722,7 +775,7 @@ public final class TelekineticOperationManager {
             int prevDmg = toolStack.getDamage();
             Direction side = session.targetSide != null ? session.targetSide : Direction.UP;
             BlockHitResult hit = new BlockHitResult(Vec3d.ofCenter(pos).add(Vec3d.of(side.getVector()).multiply(0.5)), side, pos, false);
-            ActionResult res = toolStack.getItem().useOnBlock(new ItemUsageContext(world, player, Hand.MAIN_HAND, toolStack, hit));
+            ActionResult res = toolStack.useOnBlock(new ItemUsageContext(world, player, Hand.MAIN_HAND, toolStack, hit));
             if (res.isAccepted()) {
                 if (player.isCreative()) {
                     toolStack.setDamage(prevDmg);
@@ -809,6 +862,7 @@ public final class TelekineticOperationManager {
             ToolSession session
     ) {
         session.targetBlockPos = null;
+        session.lockedWorkPos = null;
         session.targetEntityUuid = null;
         session.hoeCropMode = false;
 
@@ -844,17 +898,31 @@ public final class TelekineticOperationManager {
             BlockPos pos = blockHit.getBlockPos();
             BlockState state = world.getBlockState(pos);
             if (!state.isAir()) {
+                if (!TelekineticOperationConstants.canToolModifyBlock(
+                        world, player, player.interactionManager.getGameMode(), pos, state, toolStack)) {
+                    player.sendMessage(Text.translatable("message.neurolink.action_protected"), true);
+                    return;
+                }
                 session.targetBlockPos = pos.toImmutable();
+                session.lockedWorkPos = computeStandoffPos(player.getEyePos(), session.targetBlockPos);
                 session.targetSide = blockHit.getSide();
                 session.hoeCropMode = state.getBlock() instanceof CropBlock;
             }
         }
     }
 
+    private static boolean canBreakBlockViaEvents(
+            ServerWorld world,
+            ServerPlayerEntity player,
+            BlockPos pos,
+            BlockState state
+    ) {
+        return PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(
+                world, player, pos, state, world.getBlockEntity(pos)
+        );
+    }
+
     private static Vec3d computeInitialSpawnPos(ServerPlayerEntity player, ServerWorld world, ToolSession session) {
-        if (session.targetBlockPos != null) {
-            return computeStandoffPos(player.getEyePos(), session.targetBlockPos);
-        }
         TelekineticStandbyPlacement.StandbyDecision decision = TelekineticStandbyPlacement.resolveStandbyPosition(
                 player.getEyePos(),
                 player.getRotationVec(1.0f),
@@ -880,6 +948,7 @@ public final class TelekineticOperationManager {
     private static void clearTarget(ServerWorld world, TelekineticToolEntity toolEntity, ToolSession session) {
         clearCrack(world, toolEntity.getId(), session);
         session.targetBlockPos = null;
+        session.lockedWorkPos = null;
         session.targetEntityUuid = null;
         session.breakProgress = 0.0f;
         toolEntity.setTargetPos(null);

@@ -1,7 +1,6 @@
 package com.neurolink.mixin;
 
 import com.neurolink.component.ModComponents;
-import com.neurolink.screen.NeuralInterfaceScreenHandler;
 import net.minecraft.network.packet.c2s.play.*;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -88,7 +87,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Inject(method = "onClickSlot", at = @At("HEAD"), cancellable = true)
     private void neurolink$restrictInventoryClicks(ClickSlotC2SPacket packet, CallbackInfo ci) {
-        if (neurolink$isProjecting() && !(player.currentScreenHandler instanceof NeuralInterfaceScreenHandler)) {
+        if (neurolink$isProjecting()) {
             ci.cancel();
         }
     }

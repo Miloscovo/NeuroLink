@@ -41,4 +41,13 @@ class NeuralEnergyRulesTest {
         assertEquals(0, NeuralEnergyRules.computeComparatorOutput(true, 0, 1_000, 2_000, 2_000));
         assertEquals(15, NeuralEnergyRules.computeComparatorOutput(true, 4_000, 4_000, 0, 2_000));
     }
+
+    @Test
+    void upgradeEnergyPreservesChargeWithoutFreeRefill() {
+        assertEquals(1_000, NeuralEnergyRules.computeUpgradedEnergy(1_000, 1_000, 2_500));
+        assertEquals(420, NeuralEnergyRules.computeUpgradedEnergy(420, 1_000, 2_500));
+        assertEquals(0, NeuralEnergyRules.computeUpgradedEnergy(0, 1_000, 2_500));
+        assertEquals(1_000, NeuralEnergyRules.computeUpgradedEnergy(3_000, 2_500, 1_000));
+        assertEquals(0, NeuralEnergyRules.computeUpgradedEnergy(-5, 1_000, 2_500));
+    }
 }

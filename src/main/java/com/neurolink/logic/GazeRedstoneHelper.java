@@ -30,7 +30,7 @@ public final class GazeRedstoneHelper {
 
     public static void tryToggleGazedRedstone(ServerPlayerEntity player) {
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting()) {
+        if (comp.isProjecting() || player.isSpectator()) {
             return;
         }
         ItemStack equipped = comp.getEquippedInterface();
@@ -62,6 +62,10 @@ public final class GazeRedstoneHelper {
             return;
         }
         if (state.getBlock() instanceof ButtonBlock && state.get(ButtonBlock.POWERED)) {
+            return;
+        }
+        if (!world.canPlayerModifyAt(player, pos)) {
+            player.sendMessage(Text.translatable("message.neurolink.action_protected"), true);
             return;
         }
 

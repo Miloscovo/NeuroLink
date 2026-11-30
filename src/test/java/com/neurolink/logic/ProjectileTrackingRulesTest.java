@@ -81,4 +81,19 @@ class ProjectileTrackingRulesTest {
 
         assertTrue(minDist < 1.15, "Guided projectile should intercept moving target, got minDist=" + minDist);
     }
+
+    @Test
+    void targetFilterExcludesTeammatesNoPvpPlayersAndInvulnerables() {
+        assertTrue(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(false, false, true, false, false, false, false, false, false));
+        assertTrue(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(false, false, true, false, false, false, true, true, false));
+
+        assertFalse(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(false, false, true, false, false, true, false, true, false));
+        assertFalse(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(false, false, true, false, false, false, true, false, false));
+        assertFalse(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(false, false, true, false, false, false, true, true, true));
+        assertFalse(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(false, false, true, false, true, false, false, true, false));
+        assertFalse(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(false, false, true, true, false, false, false, true, false));
+        assertFalse(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(true, false, true, false, false, false, true, true, false));
+        assertFalse(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(false, true, true, false, false, false, false, true, false));
+        assertFalse(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(false, false, false, false, false, false, false, true, false));
+    }
 }

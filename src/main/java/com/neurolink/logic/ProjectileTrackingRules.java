@@ -5,6 +5,8 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.Tameable;
 import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
@@ -43,7 +45,7 @@ public final class ProjectileTrackingRules {
      * Scores a candidate target within the player's forward lock-on cone.
      *
      * @return smaller score for candidates closer to the crosshair axis;
-     * {@link Double#POSITIVE_INFINITY} when out of range or outside the 20-degree cone.
+     * {@link Double#POSITIVE_INFINITY} when out of range or outside the 45-degree cone.
      */
     public static double scoreLockCandidate(Vec3d eyePos, Vec3d lookDir, Vec3d candidatePos) {
         if (eyePos == null || lookDir == null || candidatePos == null || lookDir.lengthSquared() < 1.0E-8) {
@@ -64,22 +66,65 @@ public final class ProjectileTrackingRules {
         return (1.0 - dot) + dist * 1.0E-4;
     }
 
-    public static boolean isValidTargetForShooter(Entity shooter, LivingEntity candidate) {
-        if (candidate == null
-                || !candidate.isAlive()
-                || candidate.isSpectator()
-                || candidate == shooter
-                || candidate instanceof ArmorStandEntity
-                || candidate instanceof NeuralBodyEntity) {
+    /**
+     * Pure friendly-fire, PvP, and entity eligibility filter shared by unit tests and world checks.
+     */
+    public static boolean isTargetAllowedByPvpAndTeam(
+            boolean sameEntity,
+            boolean isSpectator,
+            boolean isAlive,
+            boolean isUnsupportedSpecialEntity,
+            boolean isOwnedTameable,
+            boolean isTeammate,
+            boolean targetIsPlayer,
+            boolean pvpEnabled,
+            boolean targetInvulnerableOrCreative
+    ) {
+        if (!isAlive
+                || isSpectator
+                || sameEntity
+                || isUnsupportedSpecialEntity
+                || isOwnedTameable
+                || isTeammate
+                || targetInvulnerableOrCreative) {
             return false;
         }
+        return !targetIsPlayer || pvpEnabled;
+    }
+
+    public static boolean isValidTargetForShooter(Entity shooter, LivingEntity candidate) {
+        boolean pvpEnabled = true;
+        if (shooter != null && shooter.getWorld() instanceof ServerWorld sw) {
+            pvpEnabled = sw.getServer().isPvpEnabled();
+        }
+        return isValidTargetForShooter(shooter, candidate, pvpEnabled);
+    }
+
+    public static boolean isValidTargetForShooter(Entity shooter, LivingEntity candidate, boolean pvpEnabled) {
+        if (candidate == null) {
+            return false;
+        }
+        boolean ownedPet = false;
         if (shooter != null && candidate instanceof Tameable tameable) {
             UUID petOwner = tameable.getOwnerUuid();
-            if (petOwner != null && petOwner.equals(shooter.getUuid())) {
-                return false;
-            }
+            ownedPet = petOwner != null && petOwner.equals(shooter.getUuid());
         }
-        return true;
+        boolean isTeammate = shooter != null && shooter.isTeammate(candidate);
+        boolean targetIsPlayer = candidate instanceof PlayerEntity;
+        boolean invulnerableOrCreative = candidate.isInvulnerable()
+                || (candidate instanceof PlayerEntity targetPlayer && targetPlayer.isCreative());
+
+        return isTargetAllowedByPvpAndTeam(
+                candidate == shooter,
+                candidate.isSpectator(),
+                candidate.isAlive(),
+                candidate instanceof ArmorStandEntity || candidate instanceof NeuralBodyEntity,
+                ownedPet,
+                isTeammate,
+                targetIsPlayer,
+                pvpEnabled,
+                invulnerableOrCreative
+        );
     }
 
     /**
@@ -87,6 +132,11 @@ public final class ProjectileTrackingRules {
      * ordered deterministically by angular proximity to the crosshair then entity ID.
      */
     public static List<LivingEntity> findConeTargets(World world, Entity shooter, float tickDelta) {
+        boolean pvpEnabled = world instanceof ServerWorld sw ? sw.getServer().isPvpEnabled() : true;
+        return findConeTargets(world, shooter, tickDelta, pvpEnabled);
+    }
+
+    public static List<LivingEntity> findConeTargets(World world, Entity shooter, float tickDelta, boolean pvpEnabled) {
         if (world == null || shooter == null) {
             return List.of();
         }
@@ -97,7 +147,7 @@ public final class ProjectileTrackingRules {
         List<LivingEntity> candidates = world.getEntitiesByClass(
                 LivingEntity.class,
                 searchBox,
-                e -> isValidTargetForShooter(shooter, e)
+                e -> isValidTargetForShooter(shooter, e, pvpEnabled)
         );
 
         record ScoredCandidate(LivingEntity entity, double score) {
@@ -131,11 +181,27 @@ public final class ProjectileTrackingRules {
         return targets.isEmpty() ? null : targets.get(0);
     }
 
+    public static LivingEntity findConeTarget(World world, Entity shooter, float tickDelta, boolean pvpEnabled) {
+        List<LivingEntity> targets = findConeTargets(world, shooter, tickDelta, pvpEnabled);
+        return targets.isEmpty() ? null : targets.get(0);
+    }
+
     /**
      * Checks whether a manually pinned target remains valid, within 48 blocks, and unobstructed by solid terrain.
      */
     public static boolean isPinnedTargetStillValid(World world, Entity shooter, LivingEntity target, float tickDelta) {
-        if (world == null || shooter == null || !isValidTargetForShooter(shooter, target)) {
+        boolean pvpEnabled = world instanceof ServerWorld sw ? sw.getServer().isPvpEnabled() : true;
+        return isPinnedTargetStillValid(world, shooter, target, tickDelta, pvpEnabled);
+    }
+
+    public static boolean isPinnedTargetStillValid(
+            World world,
+            Entity shooter,
+            LivingEntity target,
+            float tickDelta,
+            boolean pvpEnabled
+    ) {
+        if (world == null || shooter == null || !isValidTargetForShooter(shooter, target, pvpEnabled)) {
             return false;
         }
         Vec3d eyePos = shooter.getCameraPosVec(tickDelta);

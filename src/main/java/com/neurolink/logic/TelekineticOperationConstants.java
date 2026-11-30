@@ -3,10 +3,18 @@ package com.neurolink.logic;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.CropBlock;
+import net.minecraft.block.TntBlock;
+import net.minecraft.block.pattern.CachedBlockPosition;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.*;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.BlockView;
+import net.minecraft.world.GameMode;
+import net.minecraft.world.World;
 
 /**
  * Centralized constants and pure validation helpers for the Telekinetic Operation Chip.
@@ -126,5 +134,97 @@ public final class TelekineticOperationConstants {
                 || state.isOf(Blocks.LARGE_FERN)
                 || state.isOf(Blocks.DEAD_BUSH)
                 || state.isOf(Blocks.SEAGRASS);
+    }
+
+    /**
+     * Checks whether a block is actionable for the given supported tool stack, shared by client HUD previews,
+     * client retarget routing, and server action guards.
+     */
+    public static boolean isSupportedTargetBlock(World world, BlockPos pos, BlockState state, ItemStack toolStack) {
+        if (world == null || pos == null || state == null || toolStack == null || toolStack.isEmpty()) {
+            return false;
+        }
+        if (state.isAir() || state.getHardness(world, pos) < 0.0f) {
+            return false;
+        }
+        Item item = toolStack.getItem();
+        if (item instanceof PickaxeItem || item instanceof AxeItem || item instanceof ShovelItem) {
+            return true;
+        }
+        if (item instanceof HoeItem) {
+            return (state.getBlock() instanceof CropBlock crop && crop.isMature(state))
+                    || isTillableBlock(world, pos, state);
+        }
+        if (item instanceof ShearsItem) {
+            return isShearableBlock(state, toolStack);
+        }
+        return item instanceof FlintAndSteelItem;
+    }
+
+    public static boolean isBlockBreakAction(BlockState state, Item item) {
+        if (item instanceof PickaxeItem || item instanceof AxeItem || item instanceof ShovelItem || item instanceof ShearsItem) {
+            return true;
+        }
+        if (item instanceof HoeItem) {
+            return state != null && state.getBlock() instanceof CropBlock;
+        }
+        if (item instanceof FlintAndSteelItem) {
+            return state != null && state.getBlock() instanceof TntBlock;
+        }
+        return false;
+    }
+
+    /**
+     * Pure game-mode permission rule used for both client preview filtering and server enforcement.
+     */
+    public static boolean isGameModeActionAllowed(
+            boolean isSpectator,
+            boolean restrictedMode,
+            boolean allowModifyWorld,
+            boolean isBreakAction,
+            boolean hasCanDestroy,
+            boolean hasCanPlaceOn
+    ) {
+        if (isSpectator) {
+            return false;
+        }
+        if (!restrictedMode || allowModifyWorld) {
+            return true;
+        }
+        return isBreakAction ? hasCanDestroy : hasCanPlaceOn;
+    }
+
+    /**
+     * Enforces Spectator, world modification / spawn protection, and Adventure CanDestroy / CanPlaceOn rules
+     * against the hosted tool stack rather than the player's current main hand.
+     */
+    public static boolean canToolModifyBlock(
+            World world,
+            PlayerEntity player,
+            GameMode gameMode,
+            BlockPos pos,
+            BlockState state,
+            ItemStack toolStack
+    ) {
+        if (world == null || player == null || gameMode == null || pos == null || state == null || toolStack == null || toolStack.isEmpty()) {
+            return false;
+        }
+        if (player.isSpectator() || gameMode == GameMode.SPECTATOR || !world.canPlayerModifyAt(player, pos)) {
+            return false;
+        }
+        if (!gameMode.isBlockBreakingRestricted() || player.canModifyBlocks()) {
+            return true;
+        }
+        Registry<Block> blockRegistry = world.getRegistryManager().get(RegistryKeys.BLOCK);
+        CachedBlockPosition cachedPos = new CachedBlockPosition(world, pos, false);
+        boolean breakAction = isBlockBreakAction(state, toolStack.getItem());
+        return isGameModeActionAllowed(
+                false,
+                true,
+                false,
+                breakAction,
+                toolStack.canDestroy(blockRegistry, cachedPos),
+                toolStack.canPlaceOn(blockRegistry, cachedPos)
+        );
     }
 }

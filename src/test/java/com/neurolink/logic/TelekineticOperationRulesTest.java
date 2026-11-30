@@ -89,4 +89,20 @@ class TelekineticOperationRulesTest {
                 TelekineticOperationConstants.resolveToolOutlineColor(true, 100.0f)
         );
     }
+
+    @Test
+    void gameModeActionPermissionsRespectSpectatorAndAdventureTags() {
+        assertFalse(TelekineticOperationConstants.isGameModeActionAllowed(true, true, true, true, true, true));
+        assertTrue(TelekineticOperationConstants.isGameModeActionAllowed(false, false, false, true, false, false));
+
+        assertFalse(TelekineticOperationConstants.isGameModeActionAllowed(false, true, false, true, false, false));
+        assertFalse(TelekineticOperationConstants.isGameModeActionAllowed(false, true, false, false, false, false));
+
+        assertTrue(TelekineticOperationConstants.isGameModeActionAllowed(false, true, false, true, true, false));
+        assertFalse(TelekineticOperationConstants.isGameModeActionAllowed(false, true, false, false, true, false));
+
+        assertTrue(TelekineticOperationConstants.isGameModeActionAllowed(false, true, false, false, false, true));
+        assertFalse(TelekineticOperationConstants.isGameModeActionAllowed(false, true, false, true, false, true));
+        assertTrue(TelekineticOperationConstants.isGameModeActionAllowed(false, true, true, true, false, false));
+    }
 }

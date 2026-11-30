@@ -149,7 +149,11 @@ public final class MobControlExecutor {
 
         double groundSpeed = 0.21;
         Vec3d vel = golem.getVelocity();
-        golem.setVelocity(moveDir.x * groundSpeed, vel.y, moveDir.z * groundSpeed);
+        double nextY = vel.y;
+        if (input.jump && (golem.isTouchingWater() || golem.isInLava())) {
+            nextY = Math.max(vel.y, 0.14);
+        }
+        golem.setVelocity(moveDir.x * groundSpeed, nextY, moveDir.z * groundSpeed);
         golem.velocityDirty = true;
 
         int cooldown = comp.getGolemAttackCooldownTicks();

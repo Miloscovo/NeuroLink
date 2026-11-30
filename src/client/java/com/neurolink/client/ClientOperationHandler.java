@@ -7,7 +7,6 @@ import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.TelekineticOperationConstants;
 import net.minecraft.block.BlockState;
-import net.minecraft.block.CropBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.passive.SheepEntity;
@@ -20,6 +19,7 @@ import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.GameMode;
 import net.minecraft.world.RaycastContext;
 
 import java.util.UUID;
@@ -111,7 +111,7 @@ public final class ClientOperationHandler {
     }
 
     public static void tick(MinecraftClient client) {
-        if (client.player == null || client.world == null || ClientProjectionState.isProjecting()) {
+        if (client.player == null || client.world == null || client.player.isSpectator() || ClientProjectionState.isProjecting()) {
             clearAimedAndPreviews();
             return;
         }
@@ -190,28 +190,18 @@ public final class ClientOperationHandler {
 
         BlockPos pos = blockHit.getBlockPos();
         BlockState state = client.world.getBlockState(pos);
-        if (state.isAir() || state.getHardness(client.world, pos) < 0.0f) {
+        if (!TelekineticOperationConstants.isSupportedTargetBlock(client.world, pos, state, toolStack)) {
+            return null;
+        }
+        GameMode gameMode = client.interactionManager != null ? client.interactionManager.getCurrentGameMode() : GameMode.SURVIVAL;
+        if (!TelekineticOperationConstants.canToolModifyBlock(client.world, client.player, gameMode, pos, state, toolStack)) {
             return null;
         }
 
-        if (item instanceof PickaxeItem || item instanceof AxeItem || item instanceof ShovelItem) {
-            boolean optimal = !state.isToolRequired() || toolStack.isSuitableFor(state);
-            return new ToolTargetPreview(pos.toImmutable(), state, state.getBlock().getName(), optimal);
-        }
-        if (item instanceof HoeItem) {
-            boolean valid = (state.getBlock() instanceof CropBlock crop && crop.isMature(state))
-                    || TelekineticOperationConstants.isTillableBlock(client.world, pos, state);
-            return valid ? new ToolTargetPreview(pos.toImmutable(), state, state.getBlock().getName(), true) : null;
-        }
-        if (item instanceof ShearsItem) {
-            return TelekineticOperationConstants.isShearableBlock(state, toolStack)
-                    ? new ToolTargetPreview(pos.toImmutable(), state, state.getBlock().getName(), true)
-                    : null;
-        }
-        if (item instanceof FlintAndSteelItem) {
-            return new ToolTargetPreview(pos.toImmutable(), state, state.getBlock().getName(), true);
-        }
-        return null;
+        boolean optimal = !(item instanceof PickaxeItem || item instanceof AxeItem || item instanceof ShovelItem)
+                || !state.isToolRequired()
+                || toolStack.isSuitableFor(state);
+        return new ToolTargetPreview(pos.toImmutable(), state, state.getBlock().getName(), optimal);
     }
 
     private static void clearActiveAimed() {
@@ -229,11 +219,11 @@ public final class ClientOperationHandler {
     }
 
     public static boolean hasValidRetargetTarget(MinecraftClient client) {
-        if (client.player == null || client.world == null || ClientProjectionState.isProjecting()) {
+        if (client.player == null || client.world == null || client.player.isSpectator() || ClientProjectionState.isProjecting()) {
             return false;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(client.player);
-        if (!comp.hasActiveTool()) {
+        if (!comp.hasActiveTool() || comp.getActiveToolStack().isEmpty()) {
             return false;
         }
         ItemStack equipped = comp.getEquippedInterface();
@@ -243,35 +233,7 @@ public final class ClientOperationHandler {
         }
 
         double maxRange = TelekineticOperationConstants.getMaxRange(iface.getTier());
-        Vec3d start = client.player.getCameraPosVec(1.0f);
-        Vec3d look = client.player.getRotationVec(1.0f).normalize();
-        Vec3d end = start.add(look.multiply(maxRange));
-
-        BlockHitResult blockHit = client.world.raycast(new RaycastContext(
-                start, end, RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, client.player
-        ));
-        double blockDistSq = blockHit.getType() != HitResult.Type.MISS
-                ? start.squaredDistanceTo(blockHit.getPos())
-                : maxRange * maxRange;
-
-        if (comp.getActiveToolStack().getItem() instanceof ShearsItem) {
-            Vec3d clampedEnd = start.add(look.multiply(Math.sqrt(blockDistSq)));
-            Box box = client.player.getBoundingBox().stretch(look.multiply(maxRange)).expand(1.0);
-            EntityHitResult entityHit = ProjectileUtil.raycast(
-                    client.player,
-                    start,
-                    clampedEnd,
-                    box,
-                    e -> e instanceof SheepEntity sheep && sheep.isAlive() && sheep.isShearable(),
-                    blockDistSq
-            );
-            if (entityHit != null) {
-                return true;
-            }
-        }
-
-        return blockHit.getType() == HitResult.Type.BLOCK
-                && !client.world.getBlockState(blockHit.getBlockPos()).isAir();
+        return evaluateLookTarget(client, comp.getActiveToolStack(), maxRange) != null;
     }
 
     public static TelekineticToolEntity findClientToolEntity(MinecraftClient client, PlayerNeuralComponent comp) {

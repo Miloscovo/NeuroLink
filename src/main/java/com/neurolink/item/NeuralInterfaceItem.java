@@ -5,8 +5,10 @@ import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.NeuralEnergyRules;
 import com.neurolink.logic.NeuralInterfaceSpec;
+import com.neurolink.logic.NeuralProjectionManager;
 import net.minecraft.client.item.TooltipContext;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.inventory.Inventories;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -84,6 +86,9 @@ public class NeuralInterfaceItem extends Item {
 
         comp.setEquippedInterface(toEquip);
         user.setStackInHand(hand, previous);
+        if (user instanceof ServerPlayerEntity serverPlayer) {
+            NeuralProjectionManager.onEquipmentChanged(serverPlayer);
+        }
 
         world.playSound(
                 null,
@@ -302,5 +307,37 @@ public class NeuralInterfaceItem extends Item {
         int transferred = Math.min(maxTransfer, missing);
         setEnergy(interfaceStack, current + transferred);
         return transferred;
+    }
+
+    /**
+     * Preserves installed chips, stored NL energy, and benign item metadata (e.g. custom name) when upgrading tiers.
+     */
+    public static void copyUpgradeData(ItemStack source, ItemStack target) {
+        if (source == null || source.isEmpty() || target == null || target.isEmpty()) {
+            return;
+        }
+        if (!(source.getItem() instanceof NeuralInterfaceItem srcIface)
+                || !(target.getItem() instanceof NeuralInterfaceItem dstIface)) {
+            return;
+        }
+
+        if (source.hasNbt()) {
+            NbtCompound copied = source.getNbt().copy();
+            copied.remove(CHIPS_NBT_KEY);
+            copied.remove(ENERGY_NBT_KEY);
+            if (!copied.isEmpty()) {
+                target.setNbt(copied);
+            }
+        }
+
+        DefaultedList<ItemStack> chips = readChips(source);
+        writeChips(target, chips);
+
+        int preservedEnergy = NeuralEnergyRules.computeUpgradedEnergy(
+                getEnergy(source),
+                srcIface.getMaxEnergy(),
+                dstIface.getMaxEnergy()
+        );
+        setEnergy(target, preservedEnergy);
     }
 }

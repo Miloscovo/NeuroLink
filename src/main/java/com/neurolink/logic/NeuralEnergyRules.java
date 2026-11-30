@@ -123,4 +123,12 @@ public final class NeuralEnergyRules {
         }
         return MathHelper.floor((current / (float) max) * 14.0f) + 1;
     }
+
+    /**
+     * Transfers stored charge from a lower-tier interface to an upgraded interface without inflating energy.
+     */
+    public static int computeUpgradedEnergy(int sourceEnergy, int sourceMaxEnergy, int targetMaxEnergy) {
+        int clampedSource = clampEnergy(sourceEnergy, sourceMaxEnergy);
+        return clampEnergy(clampedSource, targetMaxEnergy);
+    }
 }

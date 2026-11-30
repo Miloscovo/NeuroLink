@@ -15,7 +15,7 @@ import net.minecraft.util.Identifier;
 import java.util.List;
 
 /**
- * T2 Advanced Neural Interface wearable 3D model (sculk-infused chassis, echo conduits, dual antennae, swaying neural tendrils).
+ * T3 Advanced Neural Interface wearable 3D model (sculk-infused chassis, echo conduits, dual antennae, swaying neural tendrils).
  */
 public class AdvancedNeuralInterfaceModel extends NeuralHeadWearableModel {
     public static final EntityModelLayer LAYER = new EntityModelLayer(

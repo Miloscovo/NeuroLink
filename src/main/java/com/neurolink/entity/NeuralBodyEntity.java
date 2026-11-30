@@ -204,7 +204,6 @@ public class NeuralBodyEntity extends PathAwareEntity {
 
             comp.setBodyAttackAlertTicks(60);
             ModNetworking.sendBodyAttackAlert(owner, 60);
-            owner.sendMessage(Text.translatable("message.neurolink.body_under_attack"), true);
 
             if (!owner.isAlive()) {
                 NeuralProjectionManager.disconnectProjection(owner, false);

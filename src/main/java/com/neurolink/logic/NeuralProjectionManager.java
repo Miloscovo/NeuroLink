@@ -138,6 +138,7 @@ public final class NeuralProjectionManager {
 
     public static void onEquipmentChanged(ServerPlayerEntity player) {
         TelekineticOperationManager.onEquipmentChanged(player);
+        ProjectileTrackingManager.onEquipmentChanged(player);
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
         if (!comp.isProjecting()) {
             return;

@@ -25,7 +25,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import java.util.Map;
 
 /**
- * Renders T1/T2 neural interface headgear on players and consciousness-projection body proxies,
+ * Renders T1/T2/T3 neural interface headgear on players and consciousness-projection body proxies,
  * expanding cleanly outside equipped head armor and rendering powered emissive/visor details at fullbright.
  */
 public class NeuralInterfaceFeatureRenderer<T extends LivingEntity, M extends BipedEntityModel<T>>

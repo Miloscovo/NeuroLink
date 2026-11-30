@@ -5,6 +5,7 @@ import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.mixin.PersistentProjectileEntityAccessor;
 import com.neurolink.mixin.TridentEntityAccessor;
+import com.neurolink.network.ModNetworking;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -94,9 +95,24 @@ public final class ProjectileTrackingManager {
         }
     }
 
+    public static void onEquipmentChanged(ServerPlayerEntity player) {
+        if (player == null) {
+            return;
+        }
+        ItemStack equipped = ModComponents.PLAYER_NEURAL.get(player).getEquippedInterface();
+        if (!NeuralInterfaceItem.hasChip(equipped, NeuralChipType.PROJECTILE_TRACKING)) {
+            SELECTED_TARGETS.remove(player.getUuid());
+            VOLLEY_CACHE.remove(player.getUuid());
+        }
+    }
+
     public static void registerEvents() {
         ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> onEntityLoaded(entity, world));
         ServerTickEvents.END_SERVER_TICK.register(ProjectileTrackingManager::tickServer);
+
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                server.execute(() -> ModNetworking.sendServerRules(handler.player, server.isPvpEnabled()))
+        );
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             UUID playerId = handler.player.getUuid();
@@ -206,16 +222,17 @@ public final class ProjectileTrackingManager {
     }
 
     private static LivingEntity resolveLockedTargetForShot(ServerPlayerEntity player, ServerWorld world) {
+        boolean pvpEnabled = world.getServer().isPvpEnabled();
         Integer selectedId = SELECTED_TARGETS.get(player.getUuid());
         if (selectedId != null && selectedId >= 0) {
             Entity selected = world.getEntityById(selectedId);
             if (selected instanceof LivingEntity living
-                    && ProjectileTrackingRules.isPinnedTargetStillValid(world, player, living, 1.0f)) {
+                    && ProjectileTrackingRules.isPinnedTargetStillValid(world, player, living, 1.0f, pvpEnabled)) {
                 return living;
             }
             SELECTED_TARGETS.remove(player.getUuid());
         }
-        return ProjectileTrackingRules.findConeTarget(world, player, 1.0f);
+        return ProjectileTrackingRules.findConeTarget(world, player, 1.0f, pvpEnabled);
     }
 
     private static void tickServer(MinecraftServer server) {
