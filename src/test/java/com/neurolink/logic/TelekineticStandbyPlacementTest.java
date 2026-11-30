@@ -15,15 +15,37 @@ class TelekineticStandbyPlacementTest {
         assertEquals(0.0, rightAtZero.y, 1e-6);
         assertEquals(0.0, rightAtZero.z, 1e-6);
 
-        // Looking straight down still yields valid side offset instead of collapsing into player head
+        // Default primary slot stays in the outer top-right viewport corner when looking horizontally
+        Vec3d defaultTopRight = TelekineticStandbyPlacement.evaluateCandidate(
+                new Vec3d(0.5, 65.62, 0.5),
+                new Vec3d(0.0, 0.0, 1.0),
+                0.0f,
+                TelekineticStandbyPlacement.CANDIDATES.get(0)
+        );
+        assertTrue(defaultTopRight.x < 0.0);
+        assertTrue(defaultTopRight.z > 0.5);
+        assertTrue(defaultTopRight.y + TelekineticStandbyPlacement.RENDER_CENTER_Y_OFFSET > 65.62);
+
+        // Looking straight down keeps primary slot in top-right of downward view without clipping floor at y=64
+        Vec3d lookDownTopRight = TelekineticStandbyPlacement.evaluateCandidate(
+                new Vec3d(0.5, 65.62, 0.5),
+                new Vec3d(0.0, -1.0, 0.0),
+                0.0f,
+                TelekineticStandbyPlacement.CANDIDATES.get(0)
+        );
+        assertTrue(lookDownTopRight.x < 0.0);
+        assertTrue(lookDownTopRight.z > 0.5);
+        assertTrue(TelekineticStandbyPlacement.createCheckBox(lookDownTopRight).minY >= 64.0);
+
+        // Horizontal fallback slot 8 ignores vertical look pitch and keeps side offset above waist
         Vec3d steepDownPos = TelekineticStandbyPlacement.evaluateCandidate(
                 new Vec3d(0.5, 65.62, 0.5),
                 new Vec3d(0.0, -1.0, 0.0),
                 0.0f,
                 TelekineticStandbyPlacement.CANDIDATES.get(8)
         );
-        assertTrue(steepDownPos.z > 1.5);
-        assertTrue(steepDownPos.x < -0.1);
+        assertTrue(steepDownPos.z > 0.5);
+        assertTrue(steepDownPos.x < 0.0);
         assertTrue(steepDownPos.y > 65.0);
     }
 
@@ -32,12 +54,12 @@ class TelekineticStandbyPlacementTest {
         Vec3d eye = new Vec3d(0.5, 65.62, 0.5);
         Vec3d look = new Vec3d(0.0, 0.0, 1.0);
 
-        // 1. Right wall blocking x < 0.0 (only x in [0.0, 1.0+] allowed? Wait: right is -X; wall at x <= 0.0)
+        // 1. Right wall blocking x <= 0.45 mirrors cleanly to outer top-left slot 2
         TelekineticStandbyPlacement.ClearanceProbe rightWallProbe = (o, cand) -> cand.x > 0.45;
         TelekineticStandbyPlacement.StandbyDecision rightBlocked = TelekineticStandbyPlacement.resolveStandbyPosition(
                 eye, look, 0.0f, 0, 0, rightWallProbe
         );
-        assertEquals(2, rightBlocked.slotIndex(), "Should mirror to left-front slot 2 when right side is walled");
+        assertEquals(2, rightBlocked.slotIndex(), "Should mirror to top-left slot 2 when right side is walled");
 
         // 2. Hysteresis holds alternate slot for < 8 ticks even after primary reopens
         TelekineticStandbyPlacement.ClearanceProbe allClear = (o, cand) -> true;
@@ -53,7 +75,7 @@ class TelekineticStandbyPlacementTest {
         assertEquals(0, tick8.slotIndex());
         assertEquals(0, tick8.recoveryTicks());
 
-        // 3. 1x2 narrow tunnel (open only inside x in [0, 1] and y in [64, 66]): picks lower corridor slot 10 cleanly
+        // 3. 1x2 narrow tunnel (open only inside x in [0, 1] and y in [64, 66]): picks rear corridor slot 10 behind player
         TelekineticStandbyPlacement.ClearanceProbe tunnelProbe = (o, cand) -> {
             Box box = TelekineticStandbyPlacement.createCheckBox(cand);
             return box.minX >= 0.0 && box.maxX <= 1.0 && box.minY >= 64.0 && box.maxY <= 66.0;
@@ -62,6 +84,7 @@ class TelekineticStandbyPlacementTest {
                 eye, look, 0.0f, 0, 0, tunnelProbe
         );
         assertEquals(10, tunnelDecision.slotIndex());
+        assertTrue(tunnelDecision.position().z < eye.z, "1x2 tunnel standby should hover behind the player");
         Box chosenBox = TelekineticStandbyPlacement.createCheckBox(tunnelDecision.position());
         assertTrue(chosenBox.minX >= 0.0 && chosenBox.maxX <= 1.0);
         assertTrue(chosenBox.minY >= 64.0 && chosenBox.maxY <= 66.0);

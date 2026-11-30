@@ -22,6 +22,7 @@ import java.util.List;
 public final class TelekineticStandbyPlacement {
     public static final double TOOL_HALF_WIDTH = 0.275;
     public static final double TOOL_HEIGHT = 0.55;
+    public static final double RENDER_CENTER_Y_OFFSET = 0.35;
     public static final double CLEARANCE_MARGIN_XZ = 0.14;
     public static final double CLEARANCE_MARGIN_BOTTOM = 0.05;
     public static final double CLEARANCE_MARGIN_TOP = 0.10;
@@ -40,21 +41,21 @@ public final class TelekineticStandbyPlacement {
     }
 
     public static final List<CandidateOffset> CANDIDATES = List.of(
-            new CandidateOffset(2.20, 0.90, -0.35, false),  // 0: default right-front
-            new CandidateOffset(1.50, 0.72, -0.30, false),  // 1: closer right-front
-            new CandidateOffset(2.20, -0.90, -0.35, false), // 2: mirror left-front
-            new CandidateOffset(1.50, -0.72, -0.30, false), // 3: closer left-front
-            new CandidateOffset(1.05, 0.55, -0.32, false),  // 4: tight right-front
-            new CandidateOffset(1.05, -0.55, -0.32, false), // 5: tight left-front
-            new CandidateOffset(1.35, 0.65, 0.22, false),   // 6: raised right
-            new CandidateOffset(1.35, -0.65, 0.22, false),  // 7: raised left
-            new CandidateOffset(1.45, 0.78, -0.32, true),   // 8: horizontal right-front (steep look)
-            new CandidateOffset(1.45, -0.78, -0.32, true),  // 9: horizontal left-front
-            new CandidateOffset(1.25, 0.00, -0.55, true),   // 10: 1x2 corridor below crosshair
-            new CandidateOffset(0.45, 0.68, -0.18, true),   // 11: right shoulder
-            new CandidateOffset(0.45, -0.68, -0.18, true),  // 12: left shoulder
-            new CandidateOffset(0.45, 0.00, -0.55, true),   // 13: close chest front
-            new CandidateOffset(0.00, 0.00, 0.35, true),    // 14: overhead airspace
+            new CandidateOffset(1.18, 0.98, 0.56, false),   // 0: outer top-right viewport corner
+            new CandidateOffset(1.05, 0.88, 0.06, false),   // 1: low-ceiling right outer edge
+            new CandidateOffset(1.18, -0.98, 0.56, false),  // 2: mirror outer top-left corner
+            new CandidateOffset(1.05, -0.88, 0.06, false),  // 3: low-ceiling left outer edge
+            new CandidateOffset(0.92, 0.72, 0.32, false),   // 4: tighter top-right
+            new CandidateOffset(0.92, -0.72, 0.32, false),  // 5: tighter top-left
+            new CandidateOffset(0.88, 0.68, 0.04, false),   // 6: tighter low-ceiling right
+            new CandidateOffset(0.88, -0.68, 0.04, false),  // 7: tighter low-ceiling left
+            new CandidateOffset(0.78, 0.68, -0.25, true),   // 8: horizontal right-front fallback
+            new CandidateOffset(0.78, -0.68, -0.25, true),  // 9: horizontal left-front fallback
+            new CandidateOffset(-0.78, 0.00, -0.38, true),  // 10: 1x2 corridor behind-back
+            new CandidateOffset(-0.55, 0.00, 0.30, true),   // 11: rear-overhead
+            new CandidateOffset(0.00, 0.00, 0.42, true),    // 12: directly overhead airspace
+            new CandidateOffset(0.65, 0.00, -0.55, true),   // 13: chest-front last resort
+            new CandidateOffset(0.45, 0.00, -0.55, true),   // 14: tight chest-front fallback
             new CandidateOffset(0.00, 0.00, -0.45, true)    // 15: player torso column fallback
     );
 
@@ -104,11 +105,19 @@ public final class TelekineticStandbyPlacement {
         Vec3d normalizedLook = lookDir.lengthSquared() > 1.0E-4 ? lookDir.normalize() : computeHorizontalForward(yawDegrees);
         Vec3d horizForward = computeHorizontalForward(yawDegrees);
         Vec3d right = computeHorizontalRight(yawDegrees);
-        Vec3d forwardBasis = offset.horizontalForward() ? horizForward : normalizedLook;
-        return ownerEye
-                .add(forwardBasis.multiply(offset.forward()))
+        if (offset.horizontalForward()) {
+            return ownerEye
+                    .add(horizForward.multiply(offset.forward()))
+                    .add(right.multiply(offset.right()))
+                    .add(0.0, offset.up(), 0.0);
+        }
+        Vec3d rawUp = right.crossProduct(normalizedLook);
+        Vec3d cameraUp = rawUp.lengthSquared() > 1.0E-4 ? rawUp.normalize() : new Vec3d(0.0, 1.0, 0.0);
+        Vec3d visualCenter = ownerEye
+                .add(normalizedLook.multiply(offset.forward()))
                 .add(right.multiply(offset.right()))
-                .add(0.0, offset.up(), 0.0);
+                .add(cameraUp.multiply(offset.up()));
+        return visualCenter.add(0.0, -RENDER_CENTER_Y_OFFSET, 0.0);
     }
 
     /**

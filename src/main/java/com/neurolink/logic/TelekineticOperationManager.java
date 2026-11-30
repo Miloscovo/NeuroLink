@@ -249,9 +249,11 @@ public final class TelekineticOperationManager {
         double maxRange = TelekineticOperationConstants.getMaxRange(iface.getTier());
         assignTargetFromLook(player, world, comp.getActiveToolStack(), maxRange, session);
         toolEntity.setTargetPos(session.targetBlockPos);
+        boolean hasTarget = session.targetBlockPos != null || session.targetEntityUuid != null;
         boolean immediateWork = session.targetBlockPos != null
                 && toolEntity.getPos().distanceTo(Vec3d.ofCenter(session.targetBlockPos)) <= 2.25;
         toolEntity.setWorking(immediateWork);
+        toolEntity.setReturning(!hasTarget && !immediateWork);
 
         world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
                 SoundCategory.PLAYERS, 0.55f, 1.55f);
@@ -477,11 +479,13 @@ public final class TelekineticOperationManager {
             if (!(target instanceof SheepEntity sheep) || !sheep.isAlive() || !sheep.isShearable()) {
                 session.targetEntityUuid = null;
                 toolEntity.setWorking(false);
+                toolEntity.setReturning(true);
                 return;
             }
             Vec3d sheepPos = sheep.getPos().add(0.0, 0.8, 0.0);
             toolEntity.setDesiredPosition(sheepPos);
             toolEntity.setWorking(true);
+            toolEntity.setReturning(false);
             if (toolEntity.getPos().distanceTo(sheepPos) <= 1.6) {
                 if (!consumeActionEnergy(player, comp)) {
                     recallTool(player, true, "message.neurolink.op_no_energy");
@@ -491,6 +495,7 @@ public final class TelekineticOperationManager {
                 damageTool(player, comp, toolEntity, toolStack, 1);
                 session.targetEntityUuid = null;
                 toolEntity.setWorking(false);
+                toolEntity.setReturning(true);
                 addActionOverload(player, comp);
             }
             return;
@@ -510,6 +515,9 @@ public final class TelekineticOperationManager {
             toolEntity.setDesiredPosition(decision.position());
             toolEntity.setWorking(false);
             toolEntity.setTargetPos(null);
+            if (toolEntity.isReturning() && toolEntity.getPos().squaredDistanceTo(decision.position()) <= 1.5625) {
+                toolEntity.setReturning(false);
+            }
             return;
         }
 
@@ -535,6 +543,7 @@ public final class TelekineticOperationManager {
         }
         toolEntity.setDesiredPosition(session.lockedWorkPos);
         toolEntity.setTargetPos(pos);
+        toolEntity.setReturning(false);
 
         if (toolEntity.getPos().distanceTo(Vec3d.ofCenter(pos)) > 2.25) {
             toolEntity.setWorking(false);
@@ -947,12 +956,18 @@ public final class TelekineticOperationManager {
 
     private static void clearTarget(ServerWorld world, TelekineticToolEntity toolEntity, ToolSession session) {
         clearCrack(world, toolEntity.getId(), session);
+        boolean wasActiveOrTargeted = toolEntity.isWorking()
+                || toolEntity.getTargetPos().isPresent()
+                || session.targetEntityUuid != null;
         session.targetBlockPos = null;
         session.lockedWorkPos = null;
         session.targetEntityUuid = null;
         session.breakProgress = 0.0f;
         toolEntity.setTargetPos(null);
         toolEntity.setWorking(false);
+        if (wasActiveOrTargeted) {
+            toolEntity.setReturning(true);
+        }
     }
 
     private static void clearCrack(ServerWorld world, int entityId, ToolSession session) {

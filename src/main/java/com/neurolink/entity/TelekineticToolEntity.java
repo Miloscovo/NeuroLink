@@ -52,6 +52,10 @@ public class TelekineticToolEntity extends Entity {
             TelekineticToolEntity.class,
             TrackedDataHandlerRegistry.OPTIONAL_UUID
     );
+    private static final TrackedData<Boolean> RETURNING = DataTracker.registerData(
+            TelekineticToolEntity.class,
+            TrackedDataHandlerRegistry.BOOLEAN
+    );
 
     private static Function<TelekineticToolEntity, Integer> clientTrailColorResolver =
             tool -> TelekineticOperationConstants.HIGHLIGHT_OPTIMAL_COLOR;
@@ -118,6 +122,7 @@ public class TelekineticToolEntity extends Entity {
         this.dataTracker.startTracking(WORKING, false);
         this.dataTracker.startTracking(TARGET_POS, Optional.empty());
         this.dataTracker.startTracking(OWNER_UUID, Optional.empty());
+        this.dataTracker.startTracking(RETURNING, false);
     }
 
     public ItemStack getToolStack() {
@@ -134,6 +139,14 @@ public class TelekineticToolEntity extends Entity {
 
     public void setWorking(boolean working) {
         this.dataTracker.set(WORKING, working);
+    }
+
+    public boolean isReturning() {
+        return this.dataTracker.get(RETURNING);
+    }
+
+    public void setReturning(boolean returning) {
+        this.dataTracker.set(RETURNING, returning);
     }
 
     public Optional<BlockPos> getTargetPos() {
@@ -305,7 +318,8 @@ public class TelekineticToolEntity extends Entity {
                 working ? 0.36f : 0.24f
         );
 
-        if (!working && instantSpeed > 0.08f) {
+        boolean activeFlight = getTargetPos().isPresent() || isReturning();
+        if (!working && activeFlight && instantSpeed > 0.08f) {
             int colorHex = clientTrailColorResolver.apply(this);
             Vector3f colorVec = new Vector3f(
                     ((colorHex >> 16) & 0xFF) / 255.0f,
@@ -336,6 +350,7 @@ public class TelekineticToolEntity extends Entity {
             setToolStack(ItemStack.fromNbt(nbt.getCompound("ToolStack")));
         }
         setWorking(nbt.getBoolean("Working"));
+        setReturning(nbt.getBoolean("Returning"));
         if (nbt.contains("TargetPos", NbtElement.LONG_TYPE)) {
             setTargetPos(BlockPos.fromLong(nbt.getLong("TargetPos")));
         }
@@ -351,6 +366,7 @@ public class TelekineticToolEntity extends Entity {
             nbt.put("ToolStack", stack.writeNbt(new NbtCompound()));
         }
         nbt.putBoolean("Working", isWorking());
+        nbt.putBoolean("Returning", isReturning());
         getTargetPos().ifPresent(pos -> nbt.putLong("TargetPos", pos.asLong()));
         getOwnerUuid().ifPresent(uuid -> nbt.putUuid("OwnerUuid", uuid));
     }

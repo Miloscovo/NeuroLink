@@ -17,8 +17,8 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 
 /**
- * Renders the floating TelekineticToolEntity using smoothed 3D flight attitude (speed pitch, turn banking),
- * dual-frequency figure-8 idle hovering, and a smooth transition into the classic symmetric working swing.
+ * Renders the floating TelekineticToolEntity at vanilla 1.0x item size with smoothed
+ * 3D flight attitude (speed pitch, turn banking), idle hovering, and classic symmetric work swing.
  */
 public class TelekineticToolEntityRenderer extends EntityRenderer<TelekineticToolEntity> {
     private final ItemRenderer itemRenderer;
@@ -80,7 +80,6 @@ public class TelekineticToolEntityRenderer extends EntityRenderer<TelekineticToo
                 skyLight
         );
 
-        matrices.scale(1.2f, 1.2f, 1.2f);
         this.itemRenderer.renderItem(
                 stack,
                 ModelTransformationMode.FIXED,
