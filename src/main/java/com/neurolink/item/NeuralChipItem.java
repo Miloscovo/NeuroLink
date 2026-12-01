@@ -1,11 +1,15 @@
 package com.neurolink.item;
 
 import com.neurolink.logic.NeuralChipType;
+import com.neurolink.logic.RemoteInteractBindings;
+import net.minecraft.block.Block;
 import net.minecraft.client.item.TooltipContext;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
@@ -49,7 +53,7 @@ public class NeuralChipItem extends Item {
                 .formatted(tierColor));
         String keyLabel = abilityKeyLabelSupplier.get();
         Text desc = switch (chipType) {
-            case REMOTE_INTERACT, REMOTE_PULL, PROJECTILE_TRACKING ->
+            case REMOTE_PULL, REMOTE_INTERACT, PROJECTILE_TRACKING ->
                     Text.translatable("tooltip.neurolink." + chipType.id(), keyLabel);
             case REMOTE_WORK ->
                     Text.translatable("tooltip.neurolink." + chipType.id(), keyLabel, keyLabel);
@@ -57,5 +61,26 @@ public class NeuralChipItem extends Item {
                     Text.translatable("tooltip.neurolink." + chipType.id());
         };
         tooltip.add(desc.copy().formatted(Formatting.GRAY));
+
+        if (chipType == NeuralChipType.REMOTE_INTERACT) {
+            List<RemoteInteractBindings.BoundTarget> bindings = RemoteInteractBindings.readBindings(stack);
+            if (!bindings.isEmpty()) {
+                tooltip.add(Text.translatable(
+                        "tooltip.neurolink.remote_interact_bound_header",
+                        bindings.size(),
+                        RemoteInteractBindings.MAX_BINDINGS
+                ).formatted(Formatting.AQUA));
+                for (RemoteInteractBindings.BoundTarget target : bindings) {
+                    Identifier blockId = Identifier.tryParse(target.blockId());
+                    Block block = blockId != null ? Registries.BLOCK.get(blockId) : null;
+                    Text blockName = block != null ? block.getName() : Text.literal(target.blockId());
+                    tooltip.add(Text.literal(" - ")
+                            .append(blockName)
+                            .append(String.format(" (%d, %d, %d)",
+                                    target.pos().getX(), target.pos().getY(), target.pos().getZ()))
+                            .formatted(Formatting.DARK_AQUA));
+                }
+            }
+        }
     }
 }

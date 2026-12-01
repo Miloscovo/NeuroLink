@@ -115,6 +115,10 @@ public class NeuralInterfaceScreenHandler extends ScreenHandler {
         return interfaceInventory.getStack(0);
     }
 
+    public void reloadChipsFromComponent() {
+        this.chipRackInventory.reloadFromInterface(this.interfaceInventory.getStack(0));
+    }
+
     private void onEquipmentOrChipsMutated() {
         if (!player.getWorld().isClient) {
             component.sync();

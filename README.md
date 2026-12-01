@@ -11,9 +11,9 @@
 **NeuroLink** 是一个面向 Minecraft 1.20.1（Fabric）的原版增强（Vanilla+）模组工程，提供神经接口、远程生物意识投射、远程工作工具与功能神经芯片等机制。
 
 - **脑机接口（T1–T3）**：独立神经槽位穿戴（不占用头盔），提供带宽容量、NL 电池与内置生命扫描
-- **功能芯片（6 枚）**：远程拾取、远程工作、轻型链路（悦灵）、远程交互（T2 容器/工作台/功能与红石方块）、强袭劫持（铁傀儡/苦力怕）、弹射物追踪（T3 锥形锁定/切锁）
-- **配套设施**：紫铜中继器（多跳扩展意识投射信号半径）、脑机充能台（支持红石/紫水晶燃料与漏斗自动化）
-- **默认快捷键**：`N` 打开脑机配置面板，`R` / `Shift+R` 触发统一神经能力、切换弹射锁定目标或断开意识投射
+- **功能芯片（6 枚）**：远程拾取、远程工作、轻型链路（悦灵）、远程交互（T2 视线交互、配合神经链路连接器绑定容器并在物品栏「远程终端」分页信号半径内远程访问）、强袭劫持（铁傀儡/苦力怕）、弹射物追踪（T3 锥形锁定/切锁）
+- **配套设施与工具**：紫铜中继器（多跳扩展意识投射信号半径）、脑机充能台（支持红石/紫水晶燃料与漏斗自动化）、神经链路连接器（潜行+右键绑定/解绑容器与 GUI 方块）
+- **默认快捷键**：`N` 打开脑机接口配置面板（装有远程交互芯片时可在 `E` 物品栏顶部切换「远程终端」分页），`R` / `Shift+R` 触发统一神经能力、切换弹射锁定目标或断开意识投射
 
 ### 环境与依赖
 
@@ -66,9 +66,9 @@
 **NeuroLink** is a Minecraft 1.20.1 (Fabric) mod project featuring Vanilla+ neural link interfaces, remote mob projection, remote work tools, and neural chips.
 
 - **Neural Interfaces (Tier 1–3)**: Equipped in a dedicated neural slot alongside any helmet, providing bandwidth, NL energy, and built-in vital scanning
-- **Neural Chips (6 types)**: Remote Pull, Remote Work, Light Link (Allay), Remote Interact (Tier 2 containers, workstations, functional blocks & redstone switches), Assault Hijack (Iron Golem / weakened Creeper), and Projectile Tracking (Tier 3 homing lock-on)
-- **Support Blocks**: Copper-Amethyst Relay (multi-hop projection range extension) and Neural Charger (Redstone/Amethyst fueling with hopper & comparator support)
-- **Default Keybinds**: `N` opens the Neural Interface panel; `R` / `Shift+R` triggers context-aware neural abilities, cycles projectile locks, or disconnects projection
+- **Neural Chips (6 types)**: Remote Pull, Remote Work, Light Link (Allay), Remote Interact (Tier 2 gaze interaction + up to 6 bound containers/GUI blocks linked with a Neural Link Connector and accessed from the Inventory screen's Remote Terminal tab within signal range), Assault Hijack (Iron Golem / weakened Creeper), and Projectile Tracking (Tier 3 homing lock-on)
+- **Support Blocks & Tools**: Copper-Amethyst Relay (multi-hop projection range extension), Neural Charger (Redstone/Amethyst fueling with hopper & comparator support), and Neural Link Connector (Sneak + Right-Click to bind/unbind containers & GUI blocks)
+- **Default Keybinds**: `N` opens the Neural Interface config screen (with a top Remote Terminal tab inside `[E]` Inventory when the Remote Interact Chip is installed); `R` / `Shift+R` triggers context-aware neural abilities, cycles projectile locks, or disconnects projection
 
 ### Requirements & Dependencies
 

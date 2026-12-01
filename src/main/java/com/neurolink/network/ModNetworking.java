@@ -26,6 +26,8 @@ public final class ModNetworking {
     public static final Identifier OPEN_GUI_C2S = new Identifier(NeuroLinkMod.MOD_ID, "open_gui");
     public static final Identifier TOGGLE_PROJECTION_C2S = new Identifier(NeuroLinkMod.MOD_ID, "toggle_projection");
     public static final Identifier REMOTE_INTERACT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "remote_interact");
+    public static final Identifier OPEN_BOUND_INTERACT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "open_bound_interact");
+    public static final Identifier UNBIND_REMOTE_INTERACT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "unbind_remote_interact");
     public static final Identifier TELEKINETIC_PULL_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_pull");
     public static final Identifier TELEKINETIC_TOOL_TOGGLE_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_tool_toggle");
     public static final Identifier TELEKINETIC_TOOL_RETARGET_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_tool_retarget");
@@ -72,6 +74,16 @@ public final class ModNetworking {
         ServerPlayNetworking.registerGlobalReceiver(REMOTE_INTERACT_C2S, (server, player, handler, buf, responseSender) ->
                 server.execute(() -> RemoteInteractManager.tryInteract(player))
         );
+
+        ServerPlayNetworking.registerGlobalReceiver(OPEN_BOUND_INTERACT_C2S, (server, player, handler, buf, responseSender) -> {
+            int bindingIndex = buf.readableBytes() >= 4 ? buf.readInt() : -1;
+            server.execute(() -> RemoteInteractManager.openBoundTarget(player, bindingIndex));
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(UNBIND_REMOTE_INTERACT_C2S, (server, player, handler, buf, responseSender) -> {
+            int bindingIndex = buf.readableBytes() >= 4 ? buf.readInt() : -1;
+            server.execute(() -> RemoteInteractManager.unbindTarget(player, bindingIndex));
+        });
 
         ServerPlayNetworking.registerGlobalReceiver(TELEKINETIC_PULL_C2S, (server, player, handler, buf, responseSender) -> {
             int entityId = buf.readInt();

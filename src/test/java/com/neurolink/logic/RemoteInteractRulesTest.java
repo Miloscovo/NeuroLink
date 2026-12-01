@@ -17,6 +17,11 @@ class RemoteInteractRulesTest {
         assertFalse(RemoteInteractRules.isWithinInteractRangeSq(24.01 * 24.01));
         assertFalse(RemoteInteractRules.isWithinInteractRangeSq(-1.0));
         assertFalse(RemoteInteractRules.isWithinInteractRangeSq(Double.NaN));
+
+        assertTrue(RemoteInteractRules.isWithinRangeSq(48.0 * 48.0, 48.0));
+        assertFalse(RemoteInteractRules.isWithinRangeSq(48.01 * 48.01, 48.0));
+        assertTrue(RemoteInteractRules.isWithinRangeSq(80.0 * 80.0, 80.0));
+        assertFalse(RemoteInteractRules.isWithinRangeSq(10.0, 0.0));
     }
 
     @Test
@@ -40,5 +45,33 @@ class RemoteInteractRulesTest {
 
         assertFalse(RemoteInteractRules.shouldConsumeEnergy(false, false, false));
         assertTrue(RemoteInteractRules.shouldConsumeEnergy(false, false, true));
+    }
+
+    @Test
+    void connectorUseRequiresSneakingChipAndBindableBlock() {
+        assertEquals(
+                RemoteInteractRules.ConnectorAction.PASS_NOT_SNEAKING,
+                RemoteInteractRules.evaluateConnectorUse(false, false, false, true, true)
+        );
+        assertEquals(
+                RemoteInteractRules.ConnectorAction.FAIL_UNAVAILABLE,
+                RemoteInteractRules.evaluateConnectorUse(true, true, false, true, true)
+        );
+        assertEquals(
+                RemoteInteractRules.ConnectorAction.FAIL_UNAVAILABLE,
+                RemoteInteractRules.evaluateConnectorUse(true, false, true, true, true)
+        );
+        assertEquals(
+                RemoteInteractRules.ConnectorAction.FAIL_MISSING_CHIP,
+                RemoteInteractRules.evaluateConnectorUse(true, false, false, false, true)
+        );
+        assertEquals(
+                RemoteInteractRules.ConnectorAction.FAIL_INVALID_BLOCK,
+                RemoteInteractRules.evaluateConnectorUse(true, false, false, true, false)
+        );
+        assertEquals(
+                RemoteInteractRules.ConnectorAction.BIND_OR_UNBIND,
+                RemoteInteractRules.evaluateConnectorUse(true, false, false, true, true)
+        );
     }
 }

@@ -14,11 +14,49 @@ public final class RemoteInteractRules {
     public static final double MAX_INTERACT_RANGE_SQ = MAX_INTERACT_RANGE * MAX_INTERACT_RANGE;
     public static final int INTERACT_ENERGY_COST = NeuralEnergyRules.REMOTE_INTERACT_COST;
 
+    public enum ConnectorAction {
+        PASS_NOT_SNEAKING,
+        FAIL_UNAVAILABLE,
+        FAIL_MISSING_CHIP,
+        FAIL_INVALID_BLOCK,
+        BIND_OR_UNBIND
+    }
+
     private RemoteInteractRules() {
     }
 
+    public static ConnectorAction evaluateConnectorUse(
+            boolean sneaking,
+            boolean projecting,
+            boolean spectator,
+            boolean hasRemoteInteractChip,
+            boolean bindableBlock
+    ) {
+        if (!sneaking) {
+            return ConnectorAction.PASS_NOT_SNEAKING;
+        }
+        if (projecting || spectator) {
+            return ConnectorAction.FAIL_UNAVAILABLE;
+        }
+        if (!hasRemoteInteractChip) {
+            return ConnectorAction.FAIL_MISSING_CHIP;
+        }
+        if (!bindableBlock) {
+            return ConnectorAction.FAIL_INVALID_BLOCK;
+        }
+        return ConnectorAction.BIND_OR_UNBIND;
+    }
+
     public static boolean isWithinInteractRangeSq(double squaredDistance) {
-        return Double.isFinite(squaredDistance) && squaredDistance >= 0.0 && squaredDistance <= MAX_INTERACT_RANGE_SQ;
+        return isWithinRangeSq(squaredDistance, MAX_INTERACT_RANGE);
+    }
+
+    public static boolean isWithinRangeSq(double squaredDistance, double maxRange) {
+        return Double.isFinite(squaredDistance)
+                && Double.isFinite(maxRange)
+                && maxRange > 0.0
+                && squaredDistance >= 0.0
+                && squaredDistance <= maxRange * maxRange;
     }
 
     public static boolean isInteractableRedstoneBlock(BlockState state) {
@@ -89,6 +127,15 @@ public final class RemoteInteractRules {
             return state.get(LecternBlock.HAS_BOOK);
         }
         return state.createScreenHandlerFactory(world, pos) != null;
+    }
+
+    public static boolean isBindableGuiBlock(World world, BlockPos pos, BlockState state) {
+        if (world == null || pos == null || state == null || state.isAir()) {
+            return false;
+        }
+        return !isExcludedHazardOrBedBlock(state)
+                && !isInteractableRedstoneBlock(state)
+                && isGuiInteractBlock(world, pos, state);
     }
 
     public static boolean isRemoteInteractableBlock(World world, BlockPos pos, BlockState state) {

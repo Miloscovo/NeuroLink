@@ -9,9 +9,11 @@
     "EntityOutlineColorMixin",
     "GameRendererMixin",
     "InGameHudMixin",
+    "InventoryScreenMixin",
     "MinecraftClientInputMixin",
     "MinecraftClientOutlineMixin",
-    "PlayerEntityRendererMixin"
+    "PlayerEntityRendererMixin",
+    "SlotEnabledMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -3,6 +3,7 @@ package com.neurolink.registry;
 import com.neurolink.NeuroLinkMod;
 import com.neurolink.item.NeuralChipItem;
 import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.item.NeuralLinkConnectorItem;
 import com.neurolink.logic.NeuralChipType;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.minecraft.item.Item;
@@ -62,6 +63,11 @@ public final class ModItems {
             new NeuralChipItem(NeuralChipType.PROJECTILE_TRACKING, new Item.Settings())
     );
 
+    public static final NeuralLinkConnectorItem NEURAL_LINK_CONNECTOR = register(
+            "neural_link_connector",
+            new NeuralLinkConnectorItem(new Item.Settings())
+    );
+
     public static final ItemGroup NEUROLINK_GROUP = Registry.register(
             Registries.ITEM_GROUP,
             new Identifier(NeuroLinkMod.MOD_ID, "main"),
@@ -74,6 +80,7 @@ public final class ModItems {
                         entries.add(ADVANCED_NEURAL_INTERFACE);
                         entries.add(ModBlocks.COPPER_AMETHYST_RELAY);
                         entries.add(ModBlocks.NEURAL_CHARGER);
+                        entries.add(NEURAL_LINK_CONNECTOR);
                         entries.add(CHIP_REMOTE_PULL);
                         entries.add(CHIP_REMOTE_WORK);
                         entries.add(CHIP_LIGHT_LINK);
