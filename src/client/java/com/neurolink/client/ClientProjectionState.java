@@ -1,10 +1,13 @@
 package com.neurolink.client;
 
+import com.neurolink.logic.ProjectionTransitionMath;
+import com.neurolink.logic.ProjectionTransitionMath.TransitionKind;
 import com.neurolink.network.ModNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.MobEntity;
@@ -43,6 +46,8 @@ public final class ClientProjectionState {
     private static boolean pendingAttackClick = false;
     private static boolean syncedInitialLook = false;
     private static int hallucinationCountdownTicks = 100;
+    private static TransitionKind transitionKind = TransitionKind.NONE;
+    private static long transitionStartMs = 0L;
 
     private ClientProjectionState() {
     }
@@ -79,11 +84,54 @@ public final class ClientProjectionState {
         return bodyAttackAlertTicks;
     }
 
+    public static TransitionKind getActiveTransitionKind() {
+        if (transitionKind == TransitionKind.NONE) {
+            return TransitionKind.NONE;
+        }
+        long elapsed = System.currentTimeMillis() - transitionStartMs;
+        if (elapsed >= transitionKind.durationMs()) {
+            transitionKind = TransitionKind.NONE;
+            transitionStartMs = 0L;
+            return TransitionKind.NONE;
+        }
+        return transitionKind;
+    }
+
+    public static float getTransitionProgress() {
+        TransitionKind kind = getActiveTransitionKind();
+        if (kind == TransitionKind.NONE) {
+            return 1.0f;
+        }
+        return ProjectionTransitionMath.computeProgress(kind, System.currentTimeMillis() - transitionStartMs);
+    }
+
+    public static double getTransitionFovOffset() {
+        TransitionKind kind = getActiveTransitionKind();
+        if (kind == TransitionKind.NONE) {
+            return 0.0;
+        }
+        return ProjectionTransitionMath.computeFovOffsetDegrees(kind, getTransitionProgress());
+    }
+
+    public static float getTransitionRollDegrees() {
+        TransitionKind kind = getActiveTransitionKind();
+        if (kind == TransitionKind.NONE) {
+            return 0.0f;
+        }
+        return ProjectionTransitionMath.computeCameraRollDegrees(kind, getTransitionProgress());
+    }
+
     public static void triggerAttackClick() {
         pendingAttackClick = true;
     }
 
-    public static void onProjectionStatePacket(boolean nextProjecting, int entityId, Vec3d bodyPosition) {
+    public static void onProjectionStatePacket(
+            boolean nextProjecting,
+            int entityId,
+            Vec3d bodyPosition,
+            boolean forcedBacklash
+    ) {
+        boolean wasProjecting = projecting;
         projecting = nextProjecting;
         possessedEntityId = entityId;
         bodyPos = bodyPosition;
@@ -91,6 +139,18 @@ public final class ClientProjectionState {
         pendingAttackClick = false;
 
         MinecraftClient client = MinecraftClient.getInstance();
+        if (nextProjecting && !wasProjecting) {
+            transitionKind = TransitionKind.CONNECT;
+            transitionStartMs = System.currentTimeMillis();
+            playClientTransitionSound(client, TransitionKind.CONNECT);
+        } else if (!nextProjecting && wasProjecting) {
+            transitionKind = forcedBacklash
+                    ? TransitionKind.DISCONNECT_BACKLASH
+                    : TransitionKind.DISCONNECT_NORMAL;
+            transitionStartMs = System.currentTimeMillis();
+            playClientTransitionSound(client, transitionKind);
+        }
+
         if (!nextProjecting) {
             overload = 0.0f;
             creeperChargeTicks = 0;
@@ -104,6 +164,34 @@ public final class ClientProjectionState {
         } else {
             hallucinationCountdownTicks = 80 + RANDOM.nextInt(81);
             bindCameraIfReady(client);
+        }
+    }
+
+    private static void playClientTransitionSound(MinecraftClient client, TransitionKind kind) {
+        if (client == null || client.getSoundManager() == null) {
+            return;
+        }
+        switch (kind) {
+            case CONNECT -> {
+                client.getSoundManager().play(PositionedSoundInstance.master(
+                        SoundEvents.BLOCK_BEACON_ACTIVATE, 1.55f, 0.45f));
+                client.getSoundManager().play(PositionedSoundInstance.master(
+                        SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE, 1.45f, 0.50f));
+            }
+            case DISCONNECT_NORMAL -> {
+                client.getSoundManager().play(PositionedSoundInstance.master(
+                        SoundEvents.BLOCK_BEACON_DEACTIVATE, 1.25f, 0.42f));
+                client.getSoundManager().play(PositionedSoundInstance.master(
+                        SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 0.85f, 0.40f));
+            }
+            case DISCONNECT_BACKLASH -> {
+                client.getSoundManager().play(PositionedSoundInstance.master(
+                        SoundEvents.BLOCK_RESPAWN_ANCHOR_DEPLETE.value(), 0.75f, 0.62f));
+                client.getSoundManager().play(PositionedSoundInstance.master(
+                        SoundEvents.BLOCK_GLASS_BREAK, 0.70f, 0.45f));
+            }
+            case NONE -> {
+            }
         }
     }
 
@@ -136,6 +224,8 @@ public final class ClientProjectionState {
         bodyAttackAlertTicks = 0;
         pendingAttackClick = false;
         syncedInitialLook = false;
+        transitionKind = TransitionKind.NONE;
+        transitionStartMs = 0L;
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player != null) {
             client.setCameraEntity(client.player);

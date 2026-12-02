@@ -28,7 +28,6 @@ import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.passive.AllayEntity;
 import net.minecraft.entity.passive.IronGolemEntity;
 import net.minecraft.item.ItemStack;
-import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -78,7 +77,6 @@ public final class NeuralProjectionManager {
                 disconnectProjection(player, false);
             }
             ACTIVE_TICKETS.clear();
-            RelayNetworkService.clearAll();
         });
 
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) ->
@@ -237,10 +235,11 @@ public final class NeuralProjectionManager {
             }
         }
 
-        RelayNetworkService.SignalResult signal = RelayNetworkService.evaluateSignal(
-                player.getPos(), mob.getPos(), RelayNetworkService.getLoadedRelays(world.getRegistryKey()), iface.getBaseRange()
+        double signalRatio = OverloadCalculator.computeDirectSignalRatio(
+                player.getPos().distanceTo(mob.getPos()),
+                iface.getBaseRange()
         );
-        if (signal.minRatio() > OverloadCalculator.OVERLOAD_DISCONNECT_RATIO) {
+        if (signalRatio > OverloadCalculator.OVERLOAD_DISCONNECT_RATIO) {
             player.sendMessage(Text.translatable("message.neurolink.proj_out_of_range"), true);
             return;
         }
@@ -274,7 +273,7 @@ public final class NeuralProjectionManager {
         comp.setOutOfRangeTicks(0);
         comp.setCreeperChargeTicks(0);
         comp.setGolemAttackCooldownTicks(0);
-        comp.setLastSignalRatio(signal.minRatio());
+        comp.setLastSignalRatio(signalRatio);
         comp.sync();
 
         player.closeHandledScreen();
@@ -287,7 +286,7 @@ public final class NeuralProjectionManager {
 
         world.playSound(null, BlockPos.ofFloored(bodyPos), SoundEvents.BLOCK_SCULK_SHRIEKER_SHRIEK,
                 SoundCategory.PLAYERS, 0.45f, 1.4f);
-        ModNetworking.sendProjectionState(player, true, mob.getId(), bodyPos);
+        ModNetworking.sendProjectionState(player, true, mob.getId(), bodyPos, false);
         player.sendMessage(Text.translatable("message.neurolink.proj_started", mob.getDisplayName()), true);
     }
 
@@ -443,7 +442,7 @@ public final class NeuralProjectionManager {
 
         comp.sync();
         if (!player.isDisconnected()) {
-            ModNetworking.sendProjectionState(player, false, -1, returnPos);
+            ModNetworking.sendProjectionState(player, false, -1, returnPos, isForced);
         }
     }
 
@@ -519,19 +518,13 @@ public final class NeuralProjectionManager {
         double signalRadius = comp.getEquippedInterface().getItem() instanceof NeuralInterfaceItem iface
                 ? iface.getBaseRange()
                 : OverloadCalculator.BODY_SIGNAL_RADIUS;
-        // Evaluate signal graph through Copper-Amethyst Relays
-        RelayNetworkService.SignalResult signal = RelayNetworkService.evaluateSignal(
-                body.getPos(), mob.getPos(), RelayNetworkService.getLoadedRelays(world.getRegistryKey()), signalRadius
+        double signalRatio = OverloadCalculator.computeDirectSignalRatio(
+                body.getPos().distanceTo(mob.getPos()),
+                signalRadius
         );
-        comp.setLastSignalRatio(signal.minRatio());
+        comp.setLastSignalRatio(signalRatio);
 
-        if (signal.activeBridgePos() != null && player.age % 10 == 0) {
-            Vec3d rc = Vec3d.ofCenter(signal.activeBridgePos());
-            world.spawnParticles(ParticleTypes.SCULK_SOUL, rc.x, rc.y + 0.65, rc.z,
-                    2, 0.25, 0.25, 0.25, 0.01);
-        }
-
-        if (signal.minRatio() > OverloadCalculator.OVERLOAD_DISCONNECT_RATIO) {
+        if (signalRatio > OverloadCalculator.OVERLOAD_DISCONNECT_RATIO) {
             comp.setOutOfRangeTicks(comp.getOutOfRangeTicks() + 1);
             if (comp.getOutOfRangeTicks() >= OUT_OF_RANGE_MAX_TICKS) {
                 disconnectProjection(player, false);
@@ -541,7 +534,7 @@ public final class NeuralProjectionManager {
             comp.setOutOfRangeTicks(0);
         }
 
-        double nextOverload = OverloadCalculator.stepOverload(comp.getOverload(), signal.minRatio(), 0.05);
+        double nextOverload = OverloadCalculator.stepOverload(comp.getOverload(), signalRatio, 0.05);
         comp.setOverload(nextOverload);
         if (nextOverload >= OverloadCalculator.MAX_OVERLOAD) {
             disconnectProjection(player, true);

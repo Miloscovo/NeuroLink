@@ -21,8 +21,8 @@ import net.minecraft.util.math.MathHelper;
 public final class LeftTelemetryPanelRenderer {
     private static final float TEXT_SCALE = 0.78f;
     private static final float SUB_TEXT_SCALE = 0.72f;
-    private static final int PANEL_X = 8;
-    private static final int PANEL_Y = 8;
+    private static final int PANEL_X = 12;
+    private static final int PANEL_Y = 12;
     private static final float DOT_RADIUS = 1.9f;
 
     private LeftTelemetryPanelRenderer() {
@@ -112,8 +112,8 @@ public final class LeftTelemetryPanelRenderer {
                     ? ArDrawHelper.COLOR_AMBER
                     : (iface.supportsProjection() ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN);
 
-            // Main chamfered frame
-            ArDrawHelper.drawChamferedPanel(
+            // Main pixel-stepped chamfered frame matching Minecraft's HUD grid
+            ArDrawHelper.drawPixelChamferedPanel(
                     context, PANEL_X, PANEL_Y, panelW, panelH,
                     5, 0, 5, 0,
                     ArDrawHelper.COLOR_BG_DEEP,
@@ -192,7 +192,7 @@ public final class LeftTelemetryPanelRenderer {
         boolean danger = overload >= 75.0f;
         int accent = danger ? ArDrawHelper.COLOR_RED_ALERT : ArDrawHelper.COLOR_AMBER;
 
-        ArDrawHelper.drawChamferedPanel(
+        ArDrawHelper.drawPixelChamferedPanel(
                 context, x, y, w, h,
                 4, 0, 4, 0,
                 ArDrawHelper.COLOR_BG_SUB,

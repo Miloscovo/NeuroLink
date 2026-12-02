@@ -6,6 +6,8 @@ import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.NeuralHudMath;
+import com.neurolink.logic.ProjectionTransitionMath;
+import com.neurolink.logic.ProjectionTransitionMath.TransitionKind;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -44,6 +46,8 @@ public final class NeuralHudOverlay {
         ItemStack equipped = comp.getEquippedInterface();
         boolean isEquipped = !equipped.isEmpty() && equipped.getItem() instanceof NeuralInterfaceItem;
         boolean projecting = ClientProjectionState.isProjecting();
+        TransitionKind activeTransition = ClientProjectionState.getActiveTransitionKind();
+        float transitionProgress = ClientProjectionState.getTransitionProgress();
 
         long now = System.currentTimeMillis();
         if (isEquipped && !wasEquipped) {
@@ -62,7 +66,7 @@ public final class NeuralHudOverlay {
         }
         wasProjecting = projecting;
 
-        if (!isEquipped && !projecting) {
+        if (!isEquipped && !projecting && activeTransition == TransitionKind.NONE) {
             return;
         }
 
@@ -74,25 +78,57 @@ public final class NeuralHudOverlay {
                 ? NeuralHudMath.computeBootProgress(now - equipBootStartMs, NeuralHudMath.BOOT_ANIMATION_DURATION_MS)
                 : 1.0f;
         float projBoot = projecting
-                ? NeuralHudMath.computeBootProgress(now - projectionBootStartMs, NeuralHudMath.BOOT_ANIMATION_DURATION_MS)
+                ? (activeTransition == TransitionKind.CONNECT
+                        ? ProjectionTransitionMath.computeConnectCockpitReveal(transitionProgress)
+                        : NeuralHudMath.computeBootProgress(now - projectionBootStartMs, NeuralHudMath.BOOT_ANIMATION_DURATION_MS))
                 : 1.0f;
-
-        if (isEquipped) {
-            NeuralInterfaceItem iface = (NeuralInterfaceItem) equipped.getItem();
-            int primary = iface.getTier() >= 3
-                    ? ArDrawHelper.COLOR_AMBER
-                    : (iface.supportsProjection() ? ArDrawHelper.COLOR_CYAN : ArDrawHelper.COLOR_CYAN_SOFT);
-            int secondary = iface.getTier() >= 3
-                    ? ArDrawHelper.COLOR_AMETHYST_BRIGHT
-                    : (iface.supportsProjection() ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN_DIM);
-            ArDrawHelper.drawVisorCornerBrackets(context, width, height, projecting ? projBoot : equipBoot, primary, secondary);
-        }
+        float returnReveal = (!projecting && activeTransition.isDisconnect())
+                ? ProjectionTransitionMath.computeReturnTelemetryReveal(transitionProgress)
+                : equipBoot;
 
         float activeOverload = projecting ? ClientProjectionState.getOverload() : ClientOperationHandler.getOperationOverload();
         boolean highOverload = activeOverload >= 75.0f;
         boolean outOfRange = projecting && ClientProjectionState.getSignalRatio() > NeuralHudMath.SIGNAL_CRITICAL_RATIO;
         int bodyAttackTicks = projecting ? ClientProjectionState.getBodyAttackAlertTicks() : 0;
-        if (highOverload || outOfRange || bodyAttackTicks > 0) {
+        boolean alertActive = highOverload || outOfRange || bodyAttackTicks > 0;
+
+        if (isEquipped && !client.options.debugEnabled) {
+            NeuralInterfaceItem iface = (NeuralInterfaceItem) equipped.getItem();
+            float cornerScale = NeuralHudMath.computeVisorCornerScale(width, height);
+            int primary = alertActive
+                    ? ArDrawHelper.COLOR_RED_ALERT
+                    : ArDrawHelper.COLOR_CYAN;
+            int core = alertActive
+                    ? 0xFFFFB070
+                    : ArDrawHelper.COLOR_PIXEL_DIAMOND;
+            int secondary;
+            if (alertActive) {
+                secondary = ArDrawHelper.COLOR_AMBER;
+            } else if (projecting) {
+                secondary = ArDrawHelper.lerpColor(ArDrawHelper.COLOR_CYAN_SOFT, ArDrawHelper.COLOR_AMETHYST_BRIGHT, 0.55f);
+            } else if (iface.getTier() >= 3) {
+                secondary = ArDrawHelper.lerpColor(ArDrawHelper.COLOR_CYAN_SOFT, ArDrawHelper.COLOR_AMBER, 0.45f);
+            } else if (iface.supportsProjection()) {
+                secondary = ArDrawHelper.lerpColor(ArDrawHelper.COLOR_CYAN_SOFT, ArDrawHelper.COLOR_AMETHYST_BRIGHT, 0.45f);
+            } else {
+                secondary = ArDrawHelper.COLOR_CYAN_SOFT;
+            }
+            ArDrawHelper.drawVisorCornerBrackets(
+                    context,
+                    width,
+                    height,
+                    projecting ? projBoot : returnReveal,
+                    cornerScale,
+                    primary,
+                    core,
+                    secondary,
+                    projecting,
+                    projecting,
+                    alertActive
+            );
+        }
+
+        if (alertActive) {
             ArDrawHelper.drawAlertEdgeOverlay(context, width, height, highOverload, outOfRange, bodyAttackTicks);
         }
 
@@ -104,7 +140,7 @@ public final class NeuralHudOverlay {
                     comp,
                     equipped,
                     (NeuralInterfaceItem) equipped.getItem(),
-                    equipBoot
+                    returnReveal
             );
         } else if (projecting) {
             ProjectionCockpitRenderer.render(
@@ -120,6 +156,10 @@ public final class NeuralHudOverlay {
 
         if (isEquipped) {
             CrosshairArRenderer.render(context, client, tr, comp, equipped, width, height, tickDelta);
+        }
+
+        if (activeTransition != TransitionKind.NONE) {
+            ProjectionTransitionRenderer.render(context, width, height);
         }
     }
 }

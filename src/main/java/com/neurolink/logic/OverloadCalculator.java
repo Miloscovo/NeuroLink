@@ -5,8 +5,6 @@ package com.neurolink.logic;
  */
 public final class OverloadCalculator {
     public static final double BODY_SIGNAL_RADIUS = 64.0;
-    public static final double RELAY_SIGNAL_RADIUS = 48.0;
-    public static final int MAX_RELAY_HOPS = 4;
     public static final double OVERLOAD_WARNING_RATIO = 0.75;
     public static final double OVERLOAD_DISCONNECT_RATIO = 1.0;
     public static final double NATURAL_DECAY_PER_SECOND = 3.0;
@@ -14,6 +12,19 @@ public final class OverloadCalculator {
     public static final double MAX_OVERLOAD = 100.0;
 
     private OverloadCalculator() {
+    }
+
+    /**
+     * Computes direct normalized distance ratio (distance / effectiveRadius) between body and target.
+     */
+    public static double computeDirectSignalRatio(double distance, double baseSignalRadius) {
+        double effectiveRadius = Double.isFinite(baseSignalRadius) && baseSignalRadius > 0.0
+                ? baseSignalRadius
+                : BODY_SIGNAL_RADIUS;
+        if (Double.isNaN(distance) || distance <= 0.0) {
+            return 0.0;
+        }
+        return distance / effectiveRadius;
     }
 
     /**

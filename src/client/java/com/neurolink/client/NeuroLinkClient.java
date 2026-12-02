@@ -187,7 +187,8 @@ public class NeuroLinkClient implements ClientModInitializer {
             boolean projecting = buf.readBoolean();
             int entityId = buf.readInt();
             Vec3d bodyPos = new Vec3d(buf.readDouble(), buf.readDouble(), buf.readDouble());
-            client.execute(() -> ClientProjectionState.onProjectionStatePacket(projecting, entityId, bodyPos));
+            boolean forcedBacklash = buf.readableBytes() >= 1 && buf.readBoolean();
+            client.execute(() -> ClientProjectionState.onProjectionStatePacket(projecting, entityId, bodyPos, forcedBacklash));
         });
 
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.PROJECTION_TELEMETRY_S2C, (client, handler, buf, responseSender) -> {

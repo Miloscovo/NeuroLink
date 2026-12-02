@@ -31,6 +31,8 @@ public final class ArDrawHelper {
     public static final int COLOR_RED_ALERT = 0xFFFF4D4D;
     public static final int COLOR_GREEN_OK = 0xFF5FE89D;
     public static final int COLOR_SEG_EMPTY = 0x9916242C;
+    public static final int COLOR_PIXEL_SHADOW = 0xCC071218;
+    public static final int COLOR_PIXEL_DIAMOND = 0xFF7AF5FF;
 
     private static final float MITER_FACTOR = 0.41421356f; // sqrt(2) - 1
 
@@ -413,43 +415,230 @@ public final class ArDrawHelper {
     }
 
     /**
-     * Draws subtle, translucent AR visor corner brackets along the 4 screen corners.
+     * Draws a crisp integer-pixel 45-degree stepped chamfered panel matching Minecraft's pixel UI grid.
+     */
+    public static void drawPixelChamferedPanel(
+            DrawContext context,
+            int x,
+            int y,
+            int w,
+            int h,
+            int cutTL,
+            int cutTR,
+            int cutBR,
+            int cutBL,
+            int fillColor,
+            int borderColor
+    ) {
+        if (w <= 2 || h <= 2) {
+            return;
+        }
+        int maxCut = Math.min(w, h) / 2;
+        int tl = MathHelper.clamp(cutTL, 0, maxCut);
+        int tr = MathHelper.clamp(cutTR, 0, maxCut);
+        int br = MathHelper.clamp(cutBR, 0, maxCut);
+        int bl = MathHelper.clamp(cutBL, 0, maxCut);
+
+        for (int row = 0; row < h; row++) {
+            int leftTrim = row < tl ? (tl - row) : (row >= h - bl ? bl - (h - 1 - row) : 0);
+            int rightTrim = row < tr ? (tr - row) : (row >= h - br ? br - (h - 1 - row) : 0);
+            int rowStart = x + leftTrim;
+            int rowEnd = x + w - rightTrim;
+            if (rowEnd <= rowStart) {
+                continue;
+            }
+            if (row == 0 || row == h - 1) {
+                context.fill(rowStart, y + row, rowEnd, y + row + 1, borderColor);
+            } else {
+                context.fill(rowStart, y + row, rowStart + 1, y + row + 1, borderColor);
+                if (rowEnd - rowStart > 2) {
+                    context.fill(rowStart + 1, y + row, rowEnd - 1, y + row + 1, fillColor);
+                }
+                if (rowEnd - rowStart >= 2) {
+                    context.fill(rowEnd - 1, y + row, rowEnd, y + row + 1, borderColor);
+                }
+            }
+        }
+    }
+
+    /**
+     * Draws Minecraft-aligned 1px integer pixel double-layer 45-degree circuit brackets at all four screen corners:
+     * vertical 1px lead-in rail with dark shadow backing, 1px stepped 45-degree elbow, segmented thick/thin pixel
+     * energy beam, trailing pixel staircase drop-off, and an inner parallel pixel chamfer hairline echo.
      */
     public static void drawVisorCornerBrackets(
             DrawContext context,
             int screenWidth,
             int screenHeight,
             float bootProgress,
+            float scale,
             int primaryColor,
-            int secondaryColor
+            int coreColor,
+            int secondaryColor,
+            boolean drawTopLeftInner,
+            boolean projecting,
+            boolean alert
     ) {
-        int inset = Math.round(MathHelper.lerp(bootProgress, 18.0f, 6.0f));
-        int arm = 14;
-        int tick = 4;
-        int pCol = withAlpha(primaryColor, 0.45f * bootProgress);
-        int sCol = withAlpha(secondaryColor, 0.40f * bootProgress);
+        if (screenWidth <= 0 || screenHeight <= 0 || bootProgress <= 0.01f) {
+            return;
+        }
+        float pulse = NeuralHudMath.computeVisorPulseMultiplier(System.currentTimeMillis(), projecting, alert);
+        float revealElbow = NeuralHudMath.computeCornerSweepReveal(bootProgress, 0.0f);
+        float revealMid = NeuralHudMath.computeCornerSweepReveal(bootProgress, 0.38f);
+        float revealTail = NeuralHudMath.computeCornerSweepReveal(bootProgress, 0.72f);
 
-        // Top-Left
-        context.fill(inset, inset, inset + arm, inset + 1, pCol);
-        context.fill(inset, inset, inset + 1, inset + arm, pCol);
-        context.fill(inset + arm + 3, inset, inset + arm + 3 + tick, inset + 1, sCol);
+        int shadowCol = withAlpha(COLOR_PIXEL_SHADOW, revealElbow);
+        int shadowTailCol = withAlpha(COLOR_PIXEL_SHADOW, revealTail);
+        int beamCol = withAlpha(primaryColor, (0.84f + 0.16f * pulse) * revealMid);
+        int coreCol = withAlpha(coreColor, (0.72f + 0.28f * pulse) * revealMid);
+        int railCol = withAlpha(primaryColor, 0.85f * revealElbow);
+        int railDimCol = withAlpha(primaryColor, 0.45f * revealElbow);
+        int tailCol = withAlpha(primaryColor, 0.72f * revealTail);
+        int innerCol = withAlpha(secondaryColor, 0.78f * revealElbow * pulse);
+        int innerDimCol = withAlpha(secondaryColor, 0.38f * revealElbow * pulse);
 
-        // Top-Right
-        int rx = screenWidth - inset;
-        context.fill(rx - arm, inset, rx, inset + 1, pCol);
-        context.fill(rx - 1, inset, rx, inset + arm, pCol);
-        context.fill(rx - arm - 3 - tick, inset, rx - arm - 3, inset + 1, sCol);
+        for (int corner = 0; corner < 4; corner++) {
+            int sx = (corner == 0 || corner == 2) ? 1 : -1;
+            int sy = (corner == 0 || corner == 1) ? 1 : -1;
+            int ax = sx > 0 ? 0 : screenWidth;
+            int ay = sy > 0 ? 0 : screenHeight;
+            boolean drawInner = corner != 0 || drawTopLeftInner;
 
-        // Bottom-Left
-        int by = screenHeight - inset;
-        context.fill(inset, by - 1, inset + arm, by, pCol);
-        context.fill(inset, by - arm, inset + 1, by, pCol);
-        context.fill(inset + arm + 3, by - 1, inset + arm + 3 + tick, by, sCol);
+            drawPixelCircuitCorner(
+                    context, ax, ay, sx, sy, scale, drawInner,
+                    shadowCol, shadowTailCol, beamCol, coreCol,
+                    railCol, railDimCol, tailCol, innerCol, innerDimCol
+            );
+        }
+    }
 
-        // Bottom-Right
-        context.fill(rx - arm, by - 1, rx, by, pCol);
-        context.fill(rx - 1, by - arm, rx, by, pCol);
-        context.fill(rx - arm - 3 - tick, by - 1, rx - arm - 3, by, sCol);
+    private static void drawPixelCircuitCorner(
+            DrawContext context,
+            int ax,
+            int ay,
+            int sx,
+            int sy,
+            float scale,
+            boolean drawInner,
+            int shadowCol,
+            int shadowTailCol,
+            int beamCol,
+            int coreCol,
+            int railCol,
+            int railDimCol,
+            int tailCol,
+            int innerCol,
+            int innerDimCol
+    ) {
+        int sVert = Math.max(18, Math.round(33.0f * scale));
+        int sElbowStart = Math.max(10, Math.round(15.0f * scale));
+        int uRail = Math.max(4, Math.round(6.0f * scale));
+        int vBar = Math.max(5, Math.round(7.0f * scale));
+        int elbowSteps = Math.max(5, sElbowStart - vBar);
+
+        // 1. Vertical 1px pixel lead-in rail with subtle top fade and dark shadow backing
+        for (int v = sVert; v >= sElbowStart + 1; v--) {
+            boolean tip = v > sVert - 5;
+            if (!tip || (v & 1) == 0) {
+                fillPixelRect(context, ax, ay, sx, sy, uRail - 1, v, 1, 1, tip ? withAlpha(shadowCol, 0.45f) : shadowCol);
+                fillPixelRect(context, ax, ay, sx, sy, uRail, v, 1, 1, tip ? railDimCol : railCol);
+            }
+        }
+
+        // 2. Crisp 1px pixel-staircase 45-degree chamfer corner with 2px thick cyan+diamond core
+        for (int k = 0; k <= elbowSteps; k++) {
+            int u = uRail + k;
+            int v = (vBar + elbowSteps) - k;
+            // 1px dark outer backing pixels
+            fillPixelRect(context, ax, ay, sx, sy, u - 1, v, 1, 1, shadowCol);
+            fillPixelRect(context, ax, ay, sx, sy, u, v - 1, 1, 1, shadowCol);
+            // Outer prismarine/cyan pixel + inner diamond bright highlight pixel
+            fillPixelRect(context, ax, ay, sx, sy, u, v, 1, 1, beamCol);
+            fillPixelRect(context, ax, ay, sx, sy, u + 1, v, 1, 1, coreCol);
+            fillPixelRect(context, ax, ay, sx, sy, u, v + 1, 1, 1, k < elbowSteps ? beamCol : coreCol);
+        }
+        fillPixelRect(context, ax, ay, sx, sy, uRail + elbowSteps, vBar + 2, 1, 1, shadowCol);
+
+        int uSeg1Start = uRail + elbowSteps + 1;
+        int uSeg1End = Math.max(uSeg1Start + 8, Math.round(33.0f * scale));
+        int uBridgeEnd = Math.max(uSeg1End + 6, Math.round(45.0f * scale));
+        int uSeg2End = Math.max(uBridgeEnd + 10, Math.round(71.0f * scale));
+
+        // 3. Horizontal Segment 1: 2px thick pixel bar with dark outline pixels
+        fillPixelRect(context, ax, ay, sx, sy, uSeg1Start, vBar - 1, uSeg1End - uSeg1Start, 1, shadowCol);
+        fillPixelRect(context, ax, ay, sx, sy, uSeg1Start, vBar, uSeg1End - uSeg1Start, 1, beamCol);
+        fillPixelRect(context, ax, ay, sx, sy, uSeg1Start, vBar + 1, uSeg1End - uSeg1Start, 1, coreCol);
+        fillPixelRect(context, ax, ay, sx, sy, uSeg1Start, vBar + 2, uSeg1End - uSeg1Start, 1, shadowCol);
+
+        // 4. Stepped-down 1px thin pixel bridge
+        fillPixelRect(context, ax, ay, sx, sy, uSeg1End, vBar - 1, uBridgeEnd - uSeg1End, 1, shadowCol);
+        fillPixelRect(context, ax, ay, sx, sy, uSeg1End, vBar, uBridgeEnd - uSeg1End, 1, railCol);
+        fillPixelRect(context, ax, ay, sx, sy, uSeg1End, vBar + 1, uBridgeEnd - uSeg1End, 1, shadowCol);
+
+        // 5. Horizontal Segment 2: 2px thick pixel bar with 1px stepped chamfer end caps
+        int seg2Len = uSeg2End - uBridgeEnd;
+        fillPixelRect(context, ax, ay, sx, sy, uBridgeEnd, vBar - 1, seg2Len, 1, shadowTailCol);
+        fillPixelRect(context, ax, ay, sx, sy, uBridgeEnd + 1, vBar, Math.max(1, seg2Len - 2), 1, withAlpha(beamCol, 0.95f));
+        fillPixelRect(context, ax, ay, sx, sy, uBridgeEnd, vBar + 1, seg2Len, 1, withAlpha(coreCol, 0.95f));
+        fillPixelRect(context, ax, ay, sx, sy, uBridgeEnd, vBar + 2, seg2Len, 1, shadowTailCol);
+
+        // 6. Trailing 1px stub & stepped 45-degree edge drop-off pixels
+        int uDropStart = uSeg2End + 1;
+        fillPixelRect(context, ax, ay, sx, sy, uDropStart, vBar, 3, 1, tailCol);
+        int dropSteps = Math.max(3, vBar - 2);
+        for (int k = 0; k < dropSteps; k++) {
+            int u = uDropStart + 3 + k;
+            int v = vBar - 1 - k;
+            float fade = 1.0f - (k / (float) dropSteps);
+            fillPixelRect(context, ax, ay, sx, sy, u, v, 1, 1, withAlpha(tailCol, fade));
+        }
+
+        // 7. Inner parallel 1px pixel chamfer echo (~5px inside outer bend)
+        if (drawInner) {
+            int uInner = Math.max(uRail + 5, Math.round(12.0f * scale));
+            int vInner = Math.max(vBar + 4, Math.round(12.0f * scale));
+            int innerChamfer = Math.max(3, Math.round(5.0f * scale));
+            int vTop = vInner + innerChamfer;
+            int vertEnd = vTop + Math.max(5, Math.round(8.0f * scale));
+
+            for (int v = vertEnd; v >= vTop + 1; v--) {
+                boolean tip = v > vertEnd - 3;
+                if (!tip || (v & 1) == 0) {
+                    fillPixelRect(context, ax, ay, sx, sy, uInner, v, 1, 1, tip ? innerDimCol : innerCol);
+                }
+            }
+            for (int k = 0; k <= innerChamfer; k++) {
+                fillPixelRect(context, ax, ay, sx, sy, uInner + k, vTop - k, 1, 1, innerCol);
+            }
+            int horizStart = uInner + innerChamfer + 1;
+            int horizSolidEnd = horizStart + Math.max(12, Math.round(22.0f * scale));
+            fillPixelRect(context, ax, ay, sx, sy, horizStart, vInner, horizSolidEnd - horizStart, 1, innerCol);
+            for (int d = 1; d <= 5; d += 2) {
+                fillPixelRect(context, ax, ay, sx, sy, horizSolidEnd + d, vInner, 1, 1, innerDimCol);
+            }
+        }
+    }
+
+    private static void fillPixelRect(
+            DrawContext context,
+            int ax,
+            int ay,
+            int sx,
+            int sy,
+            int u,
+            int v,
+            int w,
+            int h,
+            int color
+    ) {
+        if (w <= 0 || h <= 0 || ((color >>> 24) & 0xFF) == 0) {
+            return;
+        }
+        int x0 = sx > 0 ? ax + u : ax - (u + w);
+        int x1 = sx > 0 ? ax + u + w : ax - u;
+        int y0 = sy > 0 ? ay + v : ay - (v + h);
+        int y1 = sy > 0 ? ay + v + h : ay - v;
+        context.fill(x0, y0, x1, y1, color);
     }
 
     /**

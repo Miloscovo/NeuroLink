@@ -118,13 +118,20 @@ public final class ModNetworking {
         });
     }
 
-    public static void sendProjectionState(ServerPlayerEntity player, boolean projecting, int possessedEntityId, Vec3d bodyPos) {
+    public static void sendProjectionState(
+            ServerPlayerEntity player,
+            boolean projecting,
+            int possessedEntityId,
+            Vec3d bodyPos,
+            boolean forcedBacklash
+    ) {
         PacketByteBuf buf = PacketByteBufs.create();
         buf.writeBoolean(projecting);
         buf.writeInt(possessedEntityId);
         buf.writeDouble(bodyPos.x);
         buf.writeDouble(bodyPos.y);
         buf.writeDouble(bodyPos.z);
+        buf.writeBoolean(forcedBacklash);
         ServerPlayNetworking.send(player, PROJECTION_STATE_S2C, buf);
     }
 

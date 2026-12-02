@@ -114,4 +114,32 @@ class NeuralHudMathTest {
         assertEquals(0.25f, NeuralHudMath.computePulseStrength(60L, 120L), 1e-6f);
         assertEquals(0.0f, NeuralHudMath.computePulseStrength(120L, 120L), 1e-6f);
     }
+
+    @Test
+    void visorCornerScalePulseAndSweepMathStaySafeAcrossResolutions() {
+        assertEquals(1.0f, NeuralHudMath.computeVisorCornerScale(640, 360), 1e-6f);
+        assertEquals(1.0f, NeuralHudMath.computeVisorCornerScale(480, 270), 1e-6f);
+
+        float narrowScale = NeuralHudMath.computeVisorCornerScale(320, 240);
+        assertTrue(narrowScale >= 0.55f && narrowScale < 1.0f);
+        assertTrue(narrowScale * NeuralHudMath.VISOR_CORNER_BASE_SPAN <= 62.0f,
+                "Bottom corner must stay clear of 91px centered hotbar on narrow windows");
+        assertEquals(0.55f, NeuralHudMath.computeVisorCornerScale(100, 100), 1e-6f);
+
+        // Sweep reveals elbow before tail during boot and reaches 1.0 cleanly
+        float bootEarly = 0.25f;
+        assertTrue(NeuralHudMath.computeCornerSweepReveal(bootEarly, 0.0f)
+                > NeuralHudMath.computeCornerSweepReveal(bootEarly, 0.72f));
+        assertEquals(1.0f, NeuralHudMath.computeCornerSweepReveal(1.0f, 0.72f), 1e-6f);
+
+        // Pulse multipliers remain bounded across idle, projecting, and alert states
+        for (long t : new long[]{0L, 125L, 410L, 999L}) {
+            float idle = NeuralHudMath.computeVisorPulseMultiplier(t, false, false);
+            float proj = NeuralHudMath.computeVisorPulseMultiplier(t, true, false);
+            float alert = NeuralHudMath.computeVisorPulseMultiplier(t, false, true);
+            assertTrue(idle >= 0.85f && idle <= 1.0f);
+            assertTrue(proj >= 0.78f && proj <= 1.0f);
+            assertTrue(alert >= 0.55f && alert <= 1.0f);
+        }
+    }
 }

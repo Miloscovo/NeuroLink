@@ -78,7 +78,6 @@ public final class ModItems {
                         entries.add(BASIC_NEURAL_INTERFACE);
                         entries.add(INTERMEDIATE_NEURAL_INTERFACE);
                         entries.add(ADVANCED_NEURAL_INTERFACE);
-                        entries.add(ModBlocks.COPPER_AMETHYST_RELAY);
                         entries.add(ModBlocks.NEURAL_CHARGER);
                         entries.add(NEURAL_LINK_CONNECTOR);
                         entries.add(CHIP_REMOTE_PULL);

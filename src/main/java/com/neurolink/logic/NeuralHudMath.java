@@ -14,6 +14,9 @@ public final class NeuralHudMath {
     public static final long CROSSHAIR_SWITCH_PULSE_MS = 120L;
     public static final long CROSSHAIR_ACTION_PULSE_MS = 180L;
     public static final long VITAL_DAMAGE_FLASH_MS = 220L;
+    public static final float VISOR_CORNER_BASE_SPAN = 83.0f;
+    public static final float VISOR_CORNER_BASE_HEIGHT = 34.0f;
+    public static final float VANILLA_HOTBAR_CLEARANCE_HALF_WIDTH = 99.0f;
     public static final double SIGNAL_WARNING_RATIO = OverloadCalculator.OVERLOAD_WARNING_RATIO;
     public static final double SIGNAL_CRITICAL_RATIO = OverloadCalculator.OVERLOAD_DISCONNECT_RATIO;
 
@@ -201,7 +204,7 @@ public final class NeuralHudMath {
 
     /**
      * Converts normalized distance ratio into an intuitive [0, 100] signal link percentage.
-     * Drops to 0% once signalRatio exceeds 1.0 (beyond relay/body coverage).
+     * Drops to 0% once signalRatio exceeds 1.0 (beyond interface signal coverage).
      */
     public static int computeSignalStrengthPercent(double signalRatio) {
         if (Double.isNaN(signalRatio) || signalRatio <= 0.0) {
@@ -253,5 +256,47 @@ public final class NeuralHudMath {
             return CrosshairActionKind.TELEKINETIC_DEPLOY;
         }
         return CrosshairActionKind.NONE;
+    }
+
+    /**
+     * Computes responsive corner bracket scale in [0.55, 1.0] so all four 45-degree circuit
+     * brackets preserve clean clearance from the centered vanilla hotbar on narrow screens.
+     */
+    public static float computeVisorCornerScale(int screenWidth, int screenHeight) {
+        if (screenWidth <= 0 || screenHeight <= 0) {
+            return 0.55f;
+        }
+        float maxSideWidth = Math.max(0.0f, screenWidth * 0.5f - VANILLA_HOTBAR_CLEARANCE_HALF_WIDTH);
+        float widthScale = maxSideWidth / VISOR_CORNER_BASE_SPAN;
+        float heightScale = screenHeight / 220.0f;
+        return MathHelper.clamp(Math.min(widthScale, heightScale), 0.55f, 1.0f);
+    }
+
+    /**
+     * Smooth breathing/alert luminous intensity multiplier for the corner circuit traces.
+     */
+    public static float computeVisorPulseMultiplier(long timeMs, boolean projecting, boolean alert) {
+        double phase = timeMs / (alert ? 150.0 : (projecting ? 420.0 : 820.0));
+        float wave = 0.5f + 0.5f * (float) Math.sin(phase);
+        if (alert) {
+            return 0.55f + 0.45f * wave;
+        }
+        if (projecting) {
+            return 0.78f + 0.22f * wave;
+        }
+        return 0.85f + 0.15f * wave;
+    }
+
+    /**
+     * Sweeping edge reveal during boot/connect animations along a normalized arm distance in [0, 1].
+     */
+    public static float computeCornerSweepReveal(float bootProgress, float armFraction) {
+        float clampedBoot = MathHelper.clamp(bootProgress, 0.0f, 1.0f);
+        if (clampedBoot >= 0.999f) {
+            return 1.0f;
+        }
+        float frac = MathHelper.clamp(armFraction, 0.0f, 1.0f);
+        float threshold = frac * 0.65f;
+        return MathHelper.clamp((clampedBoot - threshold) / 0.35f, 0.0f, 1.0f);
     }
 }

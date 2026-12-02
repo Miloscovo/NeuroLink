@@ -1,8 +1,0 @@
-{
-  "parent": "minecraft:block/cube_bottom_top",
-  "textures": {
-    "top": "neurolink:block/copper_amethyst_relay_top",
-    "bottom": "neurolink:block/copper_amethyst_relay_bottom",
-    "side": "neurolink:block/copper_amethyst_relay_side"
-  }
-}

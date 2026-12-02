@@ -22,4 +22,20 @@ class OverloadCalculatorTest {
         assertEquals(36.0, OverloadCalculator.applyDamageSpike(20.0, 4.0f), 1e-6);
         assertEquals(100.0, OverloadCalculator.applyDamageSpike(90.0, 10.0f), 1e-6);
     }
+
+    @Test
+    void computesDirectSignalRatioForIntermediate48AndAdvanced80Ranges() {
+        assertEquals(0.0, OverloadCalculator.computeDirectSignalRatio(0.0, 48.0), 1e-6);
+        assertEquals(0.0, OverloadCalculator.computeDirectSignalRatio(-5.0, 48.0), 1e-6);
+        assertEquals(0.0, OverloadCalculator.computeDirectSignalRatio(Double.NaN, 48.0), 1e-6);
+
+        double t2Ratio = OverloadCalculator.computeDirectSignalRatio(60.0, 48.0);
+        double t3Ratio = OverloadCalculator.computeDirectSignalRatio(60.0, 80.0);
+        assertEquals(60.0 / 48.0, t2Ratio, 1e-6);
+        assertTrue(t2Ratio > OverloadCalculator.OVERLOAD_DISCONNECT_RATIO);
+        assertEquals(60.0 / 80.0, t3Ratio, 1e-6);
+        assertTrue(t3Ratio <= OverloadCalculator.OVERLOAD_WARNING_RATIO);
+
+        assertEquals(0.5, OverloadCalculator.computeDirectSignalRatio(32.0, 0.0), 1e-6);
+    }
 }
