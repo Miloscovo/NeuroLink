@@ -16,9 +16,11 @@ import com.neurolink.logic.NeuralProjectionRules;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
@@ -62,6 +64,7 @@ public final class CrosshairArRenderer {
     private static float ghostHpRatio = 1.0f;
     private static long damageFlashEndMs = 0L;
     private static float currentBracketSpread = 15.0f;
+    private static int activeScannedEntityId = -1;
 
     private CrosshairArRenderer() {
     }
@@ -79,6 +82,38 @@ public final class CrosshairArRenderer {
         ghostHpRatio = 1.0f;
         damageFlashEndMs = 0L;
         currentBracketSpread = 15.0f;
+        activeScannedEntityId = -1;
+    }
+
+    public static boolean canTriggerVitalScan(MinecraftClient client, ItemStack equipped) {
+        if (client == null || client.player == null || ClientProjectionState.isProjecting()) {
+            return false;
+        }
+        if (equipped == null || equipped.isEmpty() || !(equipped.getItem() instanceof NeuralInterfaceItem)) {
+            return false;
+        }
+        if (NeuralInterfaceItem.getEnergy(equipped) <= 0) {
+            return false;
+        }
+        return ClientProjectionTargetHandler.scanLivingTarget(client, VITAL_SCAN_RANGE, 1.0f) != null;
+    }
+
+    public static void triggerVitalScan(MinecraftClient client) {
+        if (client == null || client.player == null || ClientProjectionState.isProjecting()) {
+            return;
+        }
+        LivingEntity target = ClientProjectionTargetHandler.scanLivingTarget(client, VITAL_SCAN_RANGE, 1.0f);
+        if (target == null) {
+            activeScannedEntityId = -1;
+            return;
+        }
+        activeScannedEntityId = target.getId();
+        vitalSwitchPulseStartMs = System.currentTimeMillis();
+        if (client.getSoundManager() != null) {
+            client.getSoundManager().play(PositionedSoundInstance.master(
+                    SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.85f, 0.38f
+            ));
+        }
     }
 
     public static boolean hasActiveActionCard() {
@@ -110,7 +145,15 @@ public final class CrosshairArRenderer {
 
         boolean projecting = ClientProjectionState.isProjecting();
         boolean hasPower = NeuralInterfaceItem.getEnergy(equipped) > 0;
-        LivingEntity vitalTarget = hasPower ? ClientProjectionTargetHandler.scanLivingTarget(client, VITAL_SCAN_RANGE, tickDelta) : null;
+        LivingEntity aimedVital = (!projecting && hasPower)
+                ? ClientProjectionTargetHandler.scanLivingTarget(client, VITAL_SCAN_RANGE, tickDelta)
+                : null;
+        LivingEntity vitalTarget = (aimedVital != null && aimedVital.getId() == activeScannedEntityId)
+                ? aimedVital
+                : null;
+        if (vitalTarget == null) {
+            activeScannedEntityId = -1;
+        }
         boolean targetHijackable = !projecting && vitalTarget != null && ClientProjectionTargetHandler.isTargetHijackable(client, vitalTarget);
         updateVitalState(vitalTarget, targetHijackable, now, dtMs, dtSec);
 
@@ -234,7 +277,6 @@ public final class CrosshairArRenderer {
         ItemEntity pulledItem = ClientTelekinesisHandler.getAimedItemEntity();
         boolean hasPull = pulledItem != null;
         boolean hasRetarget = comp.hasActiveTool() && ClientOperationHandler.getRetargetLabel() != null;
-        boolean hasDeploy = !comp.hasActiveTool() && ClientOperationHandler.getDeployPreviewLabel() != null;
         BlockPos interactPos = ClientRemoteInteractHandler.getAimedBlockPos();
         Text interactName = ClientRemoteInteractHandler.getAimedBlockName();
 
@@ -242,7 +284,6 @@ public final class CrosshairArRenderer {
                 comp.hasActiveTool(),
                 hasPull,
                 hasRetarget,
-                hasDeploy,
                 interactPos != null && interactName != null
         );
         if (kind == CrosshairActionKind.NONE) {
@@ -268,15 +309,6 @@ public final class CrosshairArRenderer {
                 Text label = Text.translatable("hud.neurolink.operation_retarget_hint", keyLabel, targetName);
                 yield new ActionSnapshot(kind, "RETARGET:" + targetName.getString(), label, ItemStack.EMPTY, accent);
             }
-            case TELEKINETIC_DEPLOY -> {
-                Text targetName = ClientOperationHandler.getDeployPreviewLabel();
-                if (targetName == null) {
-                    yield null;
-                }
-                int accent = ClientOperationHandler.isDeployPreviewOptimal() ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_AMBER;
-                Text label = Text.translatable("hud.neurolink.operation_deploy_hint", keyLabel, targetName);
-                yield new ActionSnapshot(kind, "DEPLOY:" + targetName.getString(), label, ItemStack.EMPTY, accent);
-            }
             case REMOTE_INTERACT -> {
                 if (interactPos == null || interactName == null) {
                     yield null;
@@ -292,8 +324,7 @@ public final class CrosshairArRenderer {
         if (dmgFlash > 0.1f) {
             return ArDrawHelper.COLOR_RED_ALERT;
         }
-        if (action != null && (action.kind() == CrosshairActionKind.TELEKINETIC_RETARGET
-                || action.kind() == CrosshairActionKind.TELEKINETIC_DEPLOY)
+        if (action != null && action.kind() == CrosshairActionKind.TELEKINETIC_RETARGET
                 && action.accentColor() == ArDrawHelper.COLOR_AMBER) {
             return ArDrawHelper.COLOR_AMBER;
         }

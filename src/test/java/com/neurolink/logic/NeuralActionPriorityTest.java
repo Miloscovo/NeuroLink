@@ -48,11 +48,15 @@ class NeuralActionPriorityTest {
         );
         assertEquals(
                 ActionTarget.REMOTE_INTERACT,
-                NeuralActionPriority.resolveKeyAction(false, false, false, false, false, false, true)
+                NeuralActionPriority.resolveKeyAction(false, false, false, false, false, false, true, true)
+        );
+        assertEquals(
+                ActionTarget.VITAL_SCAN,
+                NeuralActionPriority.resolveKeyAction(false, false, false, false, false, false, false, true)
         );
         assertEquals(
                 ActionTarget.NONE,
-                NeuralActionPriority.resolveKeyAction(false, false, false, false, false, false, false)
+                NeuralActionPriority.resolveKeyAction(false, false, false, false, false, false, false, false)
         );
     }
 

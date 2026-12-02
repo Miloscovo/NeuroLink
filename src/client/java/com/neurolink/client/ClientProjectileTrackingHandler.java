@@ -32,6 +32,9 @@ import java.util.List;
  * Syncs the chosen target entity ID to the server so shots match what the in-world reticle marks.
  */
 public final class ClientProjectileTrackingHandler {
+    public record ReticleScreenAnchor(int entityId, float screenX, float screenY, float radiusPx, double distanceMeters) {
+    }
+
     private static final int PULSE_DURATION_MS = 260;
 
     private static List<LivingEntity> coneCandidates = List.of();
@@ -42,6 +45,7 @@ public final class ClientProjectileTrackingHandler {
     private static int lastSyncedTargetId = -1;
     private static long lockPulseStartMs = 0L;
     private static boolean serverPvpEnabled = true;
+    private static volatile ReticleScreenAnchor reticleScreenAnchor = null;
 
     private ClientProjectileTrackingHandler() {
     }
@@ -59,6 +63,19 @@ public final class ClientProjectileTrackingHandler {
         lastSyncedTargetId = -1;
         lockPulseStartMs = 0L;
         serverPvpEnabled = true;
+        reticleScreenAnchor = null;
+    }
+
+    public static ReticleScreenAnchor getReticleScreenAnchor() {
+        return reticleScreenAnchor;
+    }
+
+    public static void setReticleScreenAnchor(ReticleScreenAnchor anchor) {
+        reticleScreenAnchor = anchor;
+    }
+
+    public static void clearReticleScreenAnchor() {
+        reticleScreenAnchor = null;
     }
 
     public static LivingEntity getLockedTarget() {

@@ -5,7 +5,9 @@ import com.neurolink.client.NeuroLinkClient;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.entity.TelekineticToolEntity;
 import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.NeuralEnergyRules;
+import com.neurolink.logic.TelekineticOperationConstants;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -66,14 +68,21 @@ public final class LeftTelemetryPanelRenderer {
             maxRowW = Math.max(maxRowW, 14 + Math.round(tr.getWidth(cooldownText) * SUB_TEXT_SCALE));
         }
 
+        boolean hasRemoteWorkChip = NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_WORK);
         boolean hasActiveTool = comp.hasActiveTool() && !comp.getActiveToolStack().isEmpty();
-        String abilityKey = hasActiveTool
+        ItemStack mainHand = client.player.getMainHandStack();
+        boolean hasStandbyTool = !hasActiveTool
+                && hasRemoteWorkChip
+                && TelekineticOperationConstants.isSupportedTool(mainHand);
+        String abilityKey = (hasActiveTool || hasStandbyTool)
                 ? NeuroLinkClient.getKeyLabel(NeuroLinkClient.getActiveAbilityKey(), "R")
                 : null;
-        ItemStack toolStack = hasActiveTool ? comp.getActiveToolStack() : ItemStack.EMPTY;
+        ItemStack toolStack = hasActiveTool ? comp.getActiveToolStack() : (hasStandbyTool ? mainHand : ItemStack.EMPTY);
         float toolOverload = hasActiveTool ? ClientOperationHandler.getOperationOverload() : 0.0f;
         Text toolRecallText = null;
         Text toolMetaText = null;
+        Text standbyStatusText = null;
+        Text standbyDeployText = null;
         int toolDist = 0;
 
         if (hasActiveTool) {
@@ -89,14 +98,20 @@ public final class LeftTelemetryPanelRenderer {
                     + 8 + Math.round(tr.getWidth(toolRecallText) * SUB_TEXT_SCALE) + 6;
             int toolRow2W = 6 + Math.round(tr.getWidth(toolMetaText) * SUB_TEXT_SCALE) + 6;
             maxRowW = Math.max(maxRowW, Math.max(toolRow1W, toolRow2W));
+        } else if (hasStandbyTool) {
+            standbyStatusText = Text.translatable("hud.neurolink.operation_undeployed");
+            standbyDeployText = Text.translatable("hud.neurolink.operation_standby_hint", abilityKey);
+            int standbyRowW = 17 + Math.round(tr.getWidth(standbyStatusText) * SUB_TEXT_SCALE)
+                    + 8 + Math.round(tr.getWidth(standbyDeployText) * SUB_TEXT_SCALE) + 6;
+            maxRowW = Math.max(maxRowW, standbyRowW);
         }
 
-        int panelW = MathHelper.clamp(maxRowW, 126, hasActiveTool ? 212 : 184);
+        int panelW = MathHelper.clamp(maxRowW, 126, (hasActiveTool || hasStandbyTool) ? 212 : 184);
         int footerLines = cooldownText != null ? 1 : 0;
         int footerH = footerLines > 0 ? (2 + footerLines * 10) : 0;
         int panelH = 34 + footerH;
-        int toolPanelH = hasActiveTool ? 32 : 0;
-        int totalStackH = panelH + (hasActiveTool ? (4 + toolPanelH) : 0);
+        int toolPanelH = hasActiveTool ? 32 : (hasStandbyTool ? 16 : 0);
+        int totalStackH = panelH + (toolPanelH > 0 ? (4 + toolPanelH) : 0);
 
         boolean animating = bootProgress < 0.999f;
         int scissorBottom = PANEL_Y + Math.max(6, Math.round(totalStackH * bootProgress));
@@ -159,10 +174,20 @@ public final class LeftTelemetryPanelRenderer {
                 }
             }
 
-            // Active Telekinetic Operation sub-module directly below main panel
+            // Active or undeployed standby Telekinetic Operation sub-module directly below main panel
             if (hasActiveTool) {
                 renderActiveToolModule(
                         context, tr, toolStack, toolOverload, toolRecallText, toolMetaText,
+                        PANEL_X, PANEL_Y + panelH + 4, panelW, toolPanelH
+                );
+            } else if (hasStandbyTool) {
+                int standbyAccent = iface.supportsProjection()
+                        ? ArDrawHelper.COLOR_AMETHYST_BRIGHT
+                        : ArDrawHelper.COLOR_CYAN;
+                renderToolModuleShell(
+                        context, tr, toolStack,
+                        standbyStatusText, ArDrawHelper.COLOR_CYAN_SOFT,
+                        standbyDeployText, standbyAccent,
                         PANEL_X, PANEL_Y + panelH + 4, panelW, toolPanelH
                 );
             }
@@ -175,6 +200,34 @@ public final class LeftTelemetryPanelRenderer {
                 context.disableScissor();
             }
         }
+    }
+
+    private static void renderToolModuleShell(
+            DrawContext context,
+            TextRenderer tr,
+            ItemStack toolStack,
+            Text leftLabel,
+            int leftColor,
+            Text rightLabel,
+            int accent,
+            int x,
+            int y,
+            int w,
+            int h
+    ) {
+        ArDrawHelper.drawPixelChamferedPanel(
+                context, x, y, w, h,
+                4, 0, 4, 0,
+                ArDrawHelper.COLOR_BG_SUB,
+                accent
+        );
+        context.fill(x + 1, y + 4, x + 3, y + h - 1, accent);
+
+        ArDrawHelper.drawItemIconScaled(context, toolStack, x + 6, y + 3, 0.56f);
+        ArDrawHelper.drawScaledText(context, tr, leftLabel, x + 17, y + 4.0f, SUB_TEXT_SCALE, leftColor);
+
+        int rw = Math.round(tr.getWidth(rightLabel) * SUB_TEXT_SCALE);
+        ArDrawHelper.drawScaledText(context, tr, rightLabel, x + w - rw - 5, y + 4.0f, SUB_TEXT_SCALE, accent);
     }
 
     private static void renderActiveToolModule(
@@ -192,19 +245,12 @@ public final class LeftTelemetryPanelRenderer {
         boolean danger = overload >= 75.0f;
         int accent = danger ? ArDrawHelper.COLOR_RED_ALERT : ArDrawHelper.COLOR_AMBER;
 
-        ArDrawHelper.drawPixelChamferedPanel(
-                context, x, y, w, h,
-                4, 0, 4, 0,
-                ArDrawHelper.COLOR_BG_SUB,
-                accent
+        renderToolModuleShell(
+                context, tr, toolStack,
+                toolStack.getName(), ArDrawHelper.COLOR_TEXT_MAIN,
+                recallText, accent,
+                x, y, w, h
         );
-        context.fill(x + 1, y + 4, x + 3, y + h - 1, accent);
-
-        ArDrawHelper.drawItemIconScaled(context, toolStack, x + 6, y + 3, 0.56f);
-        ArDrawHelper.drawScaledText(context, tr, toolStack.getName(), x + 17, y + 4.0f, SUB_TEXT_SCALE, ArDrawHelper.COLOR_TEXT_MAIN);
-
-        int rw = Math.round(tr.getWidth(recallText) * SUB_TEXT_SCALE);
-        ArDrawHelper.drawScaledText(context, tr, recallText, x + w - rw - 5, y + 4.0f, SUB_TEXT_SCALE, accent);
 
         ArDrawHelper.drawScaledText(context, tr, meta, x + 6, y + 15.0f, SUB_TEXT_SCALE, danger ? ArDrawHelper.COLOR_RED_ALERT : ArDrawHelper.COLOR_CYAN_SOFT);
 

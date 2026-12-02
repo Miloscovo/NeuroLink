@@ -43,8 +43,6 @@ public final class ClientOperationHandler {
     private static boolean aimedBlockOptimal = true;
     private static Text retargetLabel = null;
     private static boolean retargetOptimal = true;
-    private static Text deployPreviewLabel = null;
-    private static boolean deployPreviewOptimal = true;
 
     private ClientOperationHandler() {
     }
@@ -71,14 +69,6 @@ public final class ClientOperationHandler {
 
     public static boolean isRetargetOptimal() {
         return retargetOptimal;
-    }
-
-    public static Text getDeployPreviewLabel() {
-        return deployPreviewLabel;
-    }
-
-    public static boolean isDeployPreviewOptimal() {
-        return deployPreviewOptimal;
     }
 
     public static boolean isHighlightedTool(Entity entity) {
@@ -125,8 +115,6 @@ public final class ClientOperationHandler {
 
         double maxRange = TelekineticOperationConstants.getMaxRange(iface.getTier());
         if (comp.hasActiveTool() && !comp.getActiveToolStack().isEmpty()) {
-            deployPreviewLabel = null;
-            deployPreviewOptimal = true;
             ToolTargetPreview preview = evaluateLookTarget(client, comp.getActiveToolStack(), maxRange);
             if (preview != null) {
                 aimedBlockPos = preview.blockPos();
@@ -141,18 +129,6 @@ public final class ClientOperationHandler {
         }
 
         clearActiveAimed();
-        ItemStack mainHand = client.player.getMainHandStack();
-        if (TelekineticOperationConstants.isSupportedTool(mainHand)
-                && !TelekineticOperationConstants.isDurabilityCritical(mainHand)) {
-            ToolTargetPreview preview = evaluateLookTarget(client, mainHand, maxRange);
-            if (preview != null) {
-                deployPreviewLabel = preview.label();
-                deployPreviewOptimal = preview.optimal();
-                return;
-            }
-        }
-        deployPreviewLabel = null;
-        deployPreviewOptimal = true;
     }
 
     private static ToolTargetPreview evaluateLookTarget(MinecraftClient client, ItemStack toolStack, double maxRange) {
@@ -214,8 +190,6 @@ public final class ClientOperationHandler {
 
     private static void clearAimedAndPreviews() {
         clearActiveAimed();
-        deployPreviewLabel = null;
-        deployPreviewOptimal = true;
     }
 
     public static boolean hasValidRetargetTarget(MinecraftClient client) {

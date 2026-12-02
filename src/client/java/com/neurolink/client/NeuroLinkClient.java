@@ -84,6 +84,7 @@ public class NeuroLinkClient implements ClientModInitializer {
                 "key.categories.neurolink"
         ));
         NeuralChipItem.setAbilityKeyLabelSupplier(() -> getKeyLabel(activeAbilityKey, "R"));
+        com.neurolink.item.NeuralInterfaceItem.setAbilityKeyLabelSupplier(() -> getKeyLabel(activeAbilityKey, "R"));
         TelekineticToolEntity.setClientTrailColorResolver(ClientOperationHandler::getToolOutlineColor);
 
         registerNetworkReceivers();
@@ -133,6 +134,7 @@ public class NeuroLinkClient implements ClientModInitializer {
                 boolean hasRetarget = ClientOperationHandler.hasValidRetargetTarget(client);
                 boolean hasTrackingSwitch = ClientProjectileTrackingHandler.canSwitchTargetOnKeyPress();
                 boolean hasInteract = ClientRemoteInteractHandler.hasValidTarget();
+                boolean hasVitalScan = CrosshairArRenderer.canTriggerVitalScan(client, equipped);
 
                 var action = com.neurolink.logic.NeuralActionPriority.resolveKeyAction(
                         sneaking,
@@ -141,7 +143,8 @@ public class NeuroLinkClient implements ClientModInitializer {
                         hasRetarget,
                         aimedMob != null,
                         aimedItem != null,
-                        hasInteract
+                        hasInteract,
+                        hasVitalScan
                 );
                 switch (action) {
                     case DEPLOY_OR_RECALL_TOOL -> {
@@ -174,6 +177,7 @@ public class NeuroLinkClient implements ClientModInitializer {
                             CrosshairArRenderer.triggerActionPulse();
                         }
                     }
+                    case VITAL_SCAN -> CrosshairArRenderer.triggerVitalScan(client);
                     case NONE -> {
                     }
                 }

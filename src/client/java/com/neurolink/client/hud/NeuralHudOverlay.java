@@ -34,6 +34,7 @@ public final class NeuralHudOverlay {
         equipBootStartMs = 0L;
         projectionBootStartMs = 0L;
         CrosshairArRenderer.reset();
+        ProjectileTrackingHudRenderer.reset();
     }
 
     public static void render(DrawContext context, float tickDelta) {
@@ -155,6 +156,9 @@ public final class NeuralHudOverlay {
         }
 
         if (isEquipped) {
+            if (!projecting) {
+                ProjectileTrackingHudRenderer.render(context, client, tr, width, height);
+            }
             CrosshairArRenderer.render(context, client, tr, comp, equipped, width, height, tickDelta);
         }
 

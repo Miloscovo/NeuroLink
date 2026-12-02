@@ -47,25 +47,25 @@ class NeuralHudMathTest {
         // Active tool suppresses telekinetic pull and favors retarget > remote interact
         assertEquals(
                 NeuralHudMath.CrosshairActionKind.TELEKINETIC_RETARGET,
-                NeuralHudMath.selectCrosshairAction(true, true, true, true, true)
+                NeuralHudMath.selectCrosshairAction(true, true, true, true)
         );
         assertEquals(
                 NeuralHudMath.CrosshairActionKind.REMOTE_INTERACT,
-                NeuralHudMath.selectCrosshairAction(true, true, false, false, true)
+                NeuralHudMath.selectCrosshairAction(true, true, false, true)
         );
 
-        // Without active tool: pull > remote interact > deploy preview
+        // Without active tool: pull > remote interact > none (undeployed tool uses top-left HUD, not crosshair)
         assertEquals(
                 NeuralHudMath.CrosshairActionKind.TELEKINETIC_PULL,
-                NeuralHudMath.selectCrosshairAction(false, true, false, true, true)
+                NeuralHudMath.selectCrosshairAction(false, true, false, true)
         );
         assertEquals(
                 NeuralHudMath.CrosshairActionKind.REMOTE_INTERACT,
-                NeuralHudMath.selectCrosshairAction(false, false, false, true, true)
+                NeuralHudMath.selectCrosshairAction(false, false, false, true)
         );
         assertEquals(
-                NeuralHudMath.CrosshairActionKind.TELEKINETIC_DEPLOY,
-                NeuralHudMath.selectCrosshairAction(false, false, false, true, false)
+                NeuralHudMath.CrosshairActionKind.NONE,
+                NeuralHudMath.selectCrosshairAction(false, false, true, false)
         );
     }
 

@@ -33,7 +33,6 @@ public final class NeuralHudMath {
         NONE,
         TELEKINETIC_PULL,
         TELEKINETIC_RETARGET,
-        TELEKINETIC_DEPLOY,
         REMOTE_INTERACT
     }
 
@@ -231,13 +230,12 @@ public final class NeuralHudMath {
     /**
      * Selects the single highest-priority crosshair action card under the mutually-exclusive HUD rule:
      * - While a telekinetic tool is deployed, telekinetic item pull is suppressed; retargeting takes precedence over remote interaction.
-     * - While no tool is deployed, item pull > remote interact > tool deploy hint (matching R vs Shift+R key routing).
+     * - While no tool is deployed, item pull > remote interact (undeployed tool standby renders silently in the top-left HUD).
      */
     public static CrosshairActionKind selectCrosshairAction(
             boolean hasActiveTool,
             boolean hasPullTarget,
             boolean hasRetargetTarget,
-            boolean hasDeployTarget,
             boolean hasInteractTarget
     ) {
         if (hasActiveTool) {
@@ -251,9 +249,6 @@ public final class NeuralHudMath {
         }
         if (hasInteractTarget) {
             return CrosshairActionKind.REMOTE_INTERACT;
-        }
-        if (hasDeployTarget) {
-            return CrosshairActionKind.TELEKINETIC_DEPLOY;
         }
         return CrosshairActionKind.NONE;
     }

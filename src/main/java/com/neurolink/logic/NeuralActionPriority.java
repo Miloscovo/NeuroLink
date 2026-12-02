@@ -12,18 +12,13 @@ public final class NeuralActionPriority {
         PROJECT_MOB,
         RETARGET_TOOL,
         PULL_ENTITY,
-        REMOTE_INTERACT
+        REMOTE_INTERACT,
+        VITAL_SCAN
     }
 
     private NeuralActionPriority() {
     }
 
-    /**
-     * Determines which single action triggers on a unified [R] key press outside projection.
-     * Sneak + [R] claims floating tool deploy/recall when the operation chip is installed;
-     * otherwise switching an active projectile tracking target takes priority over hijacking,
-     * tool retargeting, telekinetic pull, and remote block interaction.
-     */
     public static ActionTarget resolveKeyAction(
             boolean isSneaking,
             boolean hasOperationChip,
@@ -32,6 +27,34 @@ public final class NeuralActionPriority {
             boolean hasAimedHijackableMob,
             boolean hasAimedPullTarget,
             boolean hasAimedInteractTarget
+    ) {
+        return resolveKeyAction(
+                isSneaking,
+                hasOperationChip,
+                hasTrackingSwitchCandidate,
+                hasActiveTool,
+                hasAimedHijackableMob,
+                hasAimedPullTarget,
+                hasAimedInteractTarget,
+                false
+        );
+    }
+
+    /**
+     * Determines which single action triggers on a unified [R] key press outside projection.
+     * Sneak + [R] claims floating tool deploy/recall when the operation chip is installed;
+     * otherwise switching an active projectile tracking target takes priority over hijacking,
+     * tool retargeting, telekinetic pull, remote block interaction, and built-in vital scan.
+     */
+    public static ActionTarget resolveKeyAction(
+            boolean isSneaking,
+            boolean hasOperationChip,
+            boolean hasTrackingSwitchCandidate,
+            boolean hasActiveTool,
+            boolean hasAimedHijackableMob,
+            boolean hasAimedPullTarget,
+            boolean hasAimedInteractTarget,
+            boolean hasVitalScanCandidate
     ) {
         if (isSneaking && hasOperationChip) {
             return ActionTarget.DEPLOY_OR_RECALL_TOOL;
@@ -50,6 +73,9 @@ public final class NeuralActionPriority {
         }
         if (hasAimedInteractTarget) {
             return ActionTarget.REMOTE_INTERACT;
+        }
+        if (hasVitalScanCandidate) {
+            return ActionTarget.VITAL_SCAN;
         }
         return ActionTarget.NONE;
     }

@@ -1,8 +1,12 @@
 package com.neurolink.client.render;
 
 import com.neurolink.client.ClientProjectileTrackingHandler;
+import com.neurolink.client.ClientProjectileTrackingHandler.ReticleScreenAnchor;
+import com.neurolink.logic.ProjectileTrackingHudMath;
+import com.neurolink.logic.ProjectileTrackingHudMath.ProjectedPoint;
 import com.neurolink.logic.ProjectileTrackingRules;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
@@ -13,6 +17,8 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * Renders a crisp 3D billboarded sci-fi targeting reticle directly in front of the
@@ -26,10 +32,12 @@ public final class ProjectileTrackingReticleRenderer {
 
     public static void render(WorldRenderContext context) {
         if (!ClientProjectileTrackingHandler.isHoldingTrackableWeapon() || context.world() == null) {
+            ClientProjectileTrackingHandler.clearReticleScreenAnchor();
             return;
         }
         LivingEntity target = ClientProjectileTrackingHandler.getLockedTarget();
         if (target == null) {
+            ClientProjectileTrackingHandler.clearReticleScreenAnchor();
             return;
         }
 
@@ -37,6 +45,7 @@ public final class ProjectileTrackingReticleRenderer {
         VertexConsumerProvider consumers = context.consumers();
         Camera camera = context.camera();
         if (matrices == null || consumers == null || camera == null) {
+            ClientProjectileTrackingHandler.clearReticleScreenAnchor();
             return;
         }
 
@@ -50,6 +59,7 @@ public final class ProjectileTrackingReticleRenderer {
         Vec3d toCamera = camPos.subtract(targetCenter);
         double dist = toCamera.length();
         if (dist < 0.2) {
+            ClientProjectileTrackingHandler.clearReticleScreenAnchor();
             return;
         }
 
@@ -75,6 +85,9 @@ public final class ProjectileTrackingReticleRenderer {
         float entitySizeFactor = MathHelper.clamp(Math.max(target.getWidth(), target.getHeight() * 0.6f), 0.7f, 2.4f);
         float distanceScale = MathHelper.clamp((float) dist * 0.045f, 0.34f, 1.85f);
         float size = entitySizeFactor * (0.42f + distanceScale * 0.38f) * (1.0f + pulse * 0.28f);
+        float half = size * 0.5f;
+
+        updateProjectedAnchor(context, matrices, camera, renderPos, camPos, target, targetCenter, half, dist);
 
         matrices.push();
         matrices.translate(renderPos.x - camPos.x, renderPos.y - camPos.y, renderPos.z - camPos.z);
@@ -83,7 +96,6 @@ public final class ProjectileTrackingReticleRenderer {
         Matrix4f posMat = matrices.peek().getPositionMatrix();
         Matrix3f normMat = matrices.peek().getNormalMatrix();
 
-        float half = size * 0.5f;
         float arm = size * (pinned ? 0.34f : 0.26f);
         float thickness = size * (pinned ? 0.085f : 0.06f);
 
@@ -223,5 +235,59 @@ public final class ProjectileTrackingReticleRenderer {
         float ny = len > 1.0E-5f ? dy / len : 0.0f;
         lines.vertex(posMat, x1, y1, 0.0f).color(r, g, b, a).normal(normMat, nx, ny, 0.0f).next();
         lines.vertex(posMat, x2, y2, 0.0f).color(r, g, b, a).normal(normMat, nx, ny, 0.0f).next();
+    }
+
+    private static void updateProjectedAnchor(
+            WorldRenderContext context,
+            MatrixStack matrices,
+            Camera camera,
+            Vec3d renderPos,
+            Vec3d camPos,
+            LivingEntity target,
+            Vec3d targetCenter,
+            float reticleHalf,
+            double fallbackDist
+    ) {
+        Matrix4f projection = context.projectionMatrix();
+        if (projection == null) {
+            ClientProjectileTrackingHandler.clearReticleScreenAnchor();
+            return;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        int scaledW = client.getWindow().getScaledWidth();
+        int scaledH = client.getWindow().getScaledHeight();
+
+        Matrix4f viewMat = matrices.peek().getPositionMatrix();
+        float rx = (float) (renderPos.x - camPos.x);
+        float ry = (float) (renderPos.y - camPos.y);
+        float rz = (float) (renderPos.z - camPos.z);
+
+        Vector4f centerClip = new Vector4f(rx, ry, rz, 1.0f).mul(viewMat).mul(projection);
+        ProjectedPoint centerPt = ProjectileTrackingHudMath.projectClipToScreen(
+                centerClip.x, centerClip.y, centerClip.w, scaledW, scaledH
+        );
+        if (!centerPt.visible()) {
+            ClientProjectileTrackingHandler.clearReticleScreenAnchor();
+            return;
+        }
+
+        Vector3f camRight = new Vector3f(1.0f, 0.0f, 0.0f).rotate(camera.getRotation());
+        Vector4f edgeClip = new Vector4f(
+                rx + camRight.x * reticleHalf,
+                ry + camRight.y * reticleHalf,
+                rz + camRight.z * reticleHalf,
+                1.0f
+        ).mul(viewMat).mul(projection);
+        ProjectedPoint edgePt = ProjectileTrackingHudMath.projectClipToScreen(
+                edgeClip.x, edgeClip.y, edgeClip.w, scaledW, scaledH
+        );
+
+        float radiusPx = edgePt.visible()
+                ? MathHelper.clamp((float) MathHelper.hypot(edgePt.screenX() - centerPt.screenX(), edgePt.screenY() - centerPt.screenY()), 7.0f, 28.0f)
+                : 11.0f;
+        double distMeters = client.player != null ? client.player.getEyePos().distanceTo(targetCenter) : fallbackDist;
+        ClientProjectileTrackingHandler.setReticleScreenAnchor(
+                new ReticleScreenAnchor(target.getId(), centerPt.screenX(), centerPt.screenY(), radiusPx, distMeters)
+        );
     }
 }
