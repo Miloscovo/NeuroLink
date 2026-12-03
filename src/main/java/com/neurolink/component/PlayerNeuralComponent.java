@@ -153,6 +153,22 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
         this.golemAttackCooldownTicks = Math.max(0, golemAttackCooldownTicks);
     }
 
+    public int getAbilityStateTicks() {
+        return creeperChargeTicks;
+    }
+
+    public void setAbilityStateTicks(int ticks) {
+        this.creeperChargeTicks = Math.max(0, ticks);
+    }
+
+    public int getAbilityCooldownTicks() {
+        return golemAttackCooldownTicks;
+    }
+
+    public void setAbilityCooldownTicks(int ticks) {
+        this.golemAttackCooldownTicks = Math.max(0, ticks);
+    }
+
     public double getLastSignalRatio() {
         return lastSignalRatio;
     }

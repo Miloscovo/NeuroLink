@@ -1,0 +1,315 @@
+package com.neurolink.logic;
+
+import net.minecraft.entity.mob.CreeperEntity;
+import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.passive.AllayEntity;
+import net.minecraft.entity.passive.AxolotlEntity;
+import net.minecraft.entity.passive.BatEntity;
+import net.minecraft.entity.passive.BeeEntity;
+import net.minecraft.entity.passive.CatEntity;
+import net.minecraft.entity.passive.ChickenEntity;
+import net.minecraft.entity.passive.DolphinEntity;
+import net.minecraft.entity.passive.FishEntity;
+import net.minecraft.entity.passive.FoxEntity;
+import net.minecraft.entity.passive.FrogEntity;
+import net.minecraft.entity.passive.GlowSquidEntity;
+import net.minecraft.entity.passive.GoatEntity;
+import net.minecraft.entity.passive.IronGolemEntity;
+import net.minecraft.entity.passive.LlamaEntity;
+import net.minecraft.entity.passive.OcelotEntity;
+import net.minecraft.entity.passive.ParrotEntity;
+import net.minecraft.entity.passive.PufferfishEntity;
+import net.minecraft.entity.passive.RabbitEntity;
+import net.minecraft.entity.passive.SnifferEntity;
+import net.minecraft.entity.passive.SquidEntity;
+import net.minecraft.entity.passive.StriderEntity;
+import net.minecraft.entity.passive.TadpoleEntity;
+import net.minecraft.entity.passive.TurtleEntity;
+import net.minecraft.entity.passive.WolfEntity;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Central registry of supported consciousness-projection vanilla mob profiles,
+ * organizing movement physics, energy consumption, chip requirements, and HUD ability descriptors
+ * across Stage 1 & Stage 2 Light Link mobs and Assault Hijack mobs.
+ */
+import net.minecraft.entity.mob.SkeletonHorseEntity;
+import net.minecraft.entity.passive.AbstractHorseEntity;
+import net.minecraft.entity.passive.CamelEntity;
+import net.minecraft.entity.passive.CowEntity;
+import net.minecraft.entity.passive.MerchantEntity;
+import net.minecraft.entity.passive.MooshroomEntity;
+import net.minecraft.entity.passive.PandaEntity;
+import net.minecraft.entity.passive.PigEntity;
+import net.minecraft.entity.passive.PolarBearEntity;
+import net.minecraft.entity.passive.SheepEntity;
+import net.minecraft.entity.passive.SnowGolemEntity;
+
+public final class ProjectionMobRegistry {
+    public enum MovementKind {
+        AERIAL_3D,
+        GROUND_GLIDE,
+        GROUND_AGILE,
+        AQUATIC_3D,
+        AMPHIBIOUS_3D,
+        LAVA_STRIDER,
+        GROUND_HEAVY
+    }
+
+    public record MobProfile(
+            String id,
+            Class<? extends MobEntity> mobClass,
+            NeuralChipType requiredChip,
+            int energyCostPerSecond,
+            MovementKind movementKind,
+            double moveSpeed,
+            double verticalSpeed,
+            double jumpVelocity,
+            boolean immuneToFallDamage,
+            int abilityCooldownTicks,
+            String abilityKey
+    ) {
+    }
+
+    // Specific subclasses (GlowSquidEntity, PufferfishEntity, TadpoleEntity) must precede parent classes.
+    private static final List<MobProfile> PROFILES = List.of(
+            // Stage 1 Light Link: Aerial scouts
+            new MobProfile(
+                    "allay", AllayEntity.class, NeuralChipType.LIGHT_LINK,
+                    NeuralEnergyRules.PROJECTION_ALLAY_COST, MovementKind.AERIAL_3D,
+                    0.42, 0.34, 0.0, true, 0, "hud.neurolink.cockpit.allay_active"
+            ),
+            new MobProfile(
+                    "bat", BatEntity.class, NeuralChipType.LIGHT_LINK,
+                    3, MovementKind.AERIAL_3D,
+                    0.38, 0.32, 0.0, true, 0, "hud.neurolink.cockpit.skill_bat"
+            ),
+            new MobProfile(
+                    "bee", BeeEntity.class, NeuralChipType.LIGHT_LINK,
+                    5, MovementKind.AERIAL_3D,
+                    0.44, 0.34, 0.0, true, 30, "hud.neurolink.cockpit.skill_bee"
+            ),
+            new MobProfile(
+                    "parrot", ParrotEntity.class, NeuralChipType.LIGHT_LINK,
+                    4, MovementKind.AERIAL_3D,
+                    0.46, 0.36, 0.0, true, 20, "hud.neurolink.cockpit.skill_parrot"
+            ),
+
+            // Stage 1 + 2 Light Link: Terrestrial & Lava scouts/companions
+            new MobProfile(
+                    "chicken", ChickenEntity.class, NeuralChipType.LIGHT_LINK,
+                    3, MovementKind.GROUND_GLIDE,
+                    0.24, 0.08, 0.42, true, 40, "hud.neurolink.cockpit.skill_chicken"
+            ),
+            new MobProfile(
+                    "cat", CatEntity.class, NeuralChipType.LIGHT_LINK,
+                    4, MovementKind.GROUND_AGILE,
+                    0.31, 0.14, 0.46, true, 30, "hud.neurolink.cockpit.skill_cat"
+            ),
+            new MobProfile(
+                    "ocelot", OcelotEntity.class, NeuralChipType.LIGHT_LINK,
+                    4, MovementKind.GROUND_AGILE,
+                    0.34, 0.14, 0.48, true, 30, "hud.neurolink.cockpit.skill_ocelot"
+            ),
+            new MobProfile(
+                    "rabbit", RabbitEntity.class, NeuralChipType.LIGHT_LINK,
+                    3, MovementKind.GROUND_AGILE,
+                    0.30, 0.14, 0.56, false, 20, "hud.neurolink.cockpit.skill_rabbit"
+            ),
+            new MobProfile(
+                    "fox", FoxEntity.class, NeuralChipType.LIGHT_LINK,
+                    5, MovementKind.GROUND_AGILE,
+                    0.32, 0.14, 0.50, false, 40, "hud.neurolink.cockpit.skill_fox"
+            ),
+            new MobProfile(
+                    "wolf", WolfEntity.class, NeuralChipType.LIGHT_LINK,
+                    5, MovementKind.GROUND_AGILE,
+                    0.33, 0.14, 0.45, false, 24, "hud.neurolink.cockpit.skill_wolf"
+            ),
+            new MobProfile(
+                    "llama", LlamaEntity.class, NeuralChipType.LIGHT_LINK,
+                    5, MovementKind.GROUND_AGILE,
+                    0.25, 0.14, 0.42, false, 30, "hud.neurolink.cockpit.skill_llama"
+            ),
+            new MobProfile(
+                    "camel", CamelEntity.class, NeuralChipType.LIGHT_LINK,
+                    6, MovementKind.GROUND_AGILE,
+                    0.28, 0.14, 0.42, false, 50, "hud.neurolink.cockpit.skill_camel"
+            ),
+            new MobProfile(
+                    "skeleton_horse", SkeletonHorseEntity.class, NeuralChipType.LIGHT_LINK,
+                    6, MovementKind.GROUND_AGILE,
+                    0.36, 0.16, 0.62, false, 30, "hud.neurolink.cockpit.skill_skeleton_horse"
+            ),
+            // AbstractHorseEntity follows LlamaEntity, CamelEntity, and SkeletonHorseEntity so those specializations keep priority.
+            new MobProfile(
+                    "horse", AbstractHorseEntity.class, NeuralChipType.LIGHT_LINK,
+                    5, MovementKind.GROUND_AGILE,
+                    0.42, 0.14, 0.68, false, 30, "hud.neurolink.cockpit.skill_horse"
+            ),
+            new MobProfile(
+                    "panda", PandaEntity.class, NeuralChipType.LIGHT_LINK,
+                    5, MovementKind.GROUND_AGILE,
+                    0.24, 0.14, 0.42, false, 70, "hud.neurolink.cockpit.skill_panda"
+            ),
+            new MobProfile(
+                    "polar_bear", PolarBearEntity.class, NeuralChipType.LIGHT_LINK,
+                    7, MovementKind.AMPHIBIOUS_3D,
+                    0.32, 0.24, 0.44, true, 40, "hud.neurolink.cockpit.skill_polar_bear"
+            ),
+            new MobProfile(
+                    "snow_golem", SnowGolemEntity.class, NeuralChipType.LIGHT_LINK,
+                    4, MovementKind.GROUND_AGILE,
+                    0.24, 0.14, 0.40, false, 16, "hud.neurolink.cockpit.skill_snow_golem"
+            ),
+            new MobProfile(
+                    "mooshroom", MooshroomEntity.class, NeuralChipType.LIGHT_LINK,
+                    3, MovementKind.GROUND_AGILE,
+                    0.22, 0.14, 0.40, false, 40, "hud.neurolink.cockpit.skill_mooshroom"
+            ),
+            new MobProfile(
+                    "cow", CowEntity.class, NeuralChipType.LIGHT_LINK,
+                    3, MovementKind.GROUND_AGILE,
+                    0.22, 0.14, 0.40, false, 40, "hud.neurolink.cockpit.skill_cow"
+            ),
+            new MobProfile(
+                    "sheep", SheepEntity.class, NeuralChipType.LIGHT_LINK,
+                    2, MovementKind.GROUND_AGILE,
+                    0.23, 0.14, 0.40, false, 40, "hud.neurolink.cockpit.skill_sheep"
+            ),
+            new MobProfile(
+                    "pig", PigEntity.class, NeuralChipType.LIGHT_LINK,
+                    2, MovementKind.GROUND_AGILE,
+                    0.24, 0.14, 0.40, false, 40, "hud.neurolink.cockpit.skill_pig"
+            ),
+            new MobProfile(
+                    "villager", MerchantEntity.class, NeuralChipType.LIGHT_LINK,
+                    2, MovementKind.GROUND_AGILE,
+                    0.26, 0.14, 0.42, false, 30, "hud.neurolink.cockpit.skill_villager"
+            ),
+            new MobProfile(
+                    "goat", GoatEntity.class, NeuralChipType.LIGHT_LINK,
+                    7, MovementKind.GROUND_AGILE,
+                    0.29, 0.14, 0.66, false, 50, "hud.neurolink.cockpit.skill_goat"
+            ),
+            new MobProfile(
+                    "sniffer", SnifferEntity.class, NeuralChipType.LIGHT_LINK,
+                    6, MovementKind.GROUND_AGILE,
+                    0.19, 0.14, 0.36, false, 400, "hud.neurolink.cockpit.skill_sniffer"
+            ),
+            new MobProfile(
+                    "strider", StriderEntity.class, NeuralChipType.LIGHT_LINK,
+                    6, MovementKind.LAVA_STRIDER,
+                    0.30, 0.14, 0.40, false, 30, "hud.neurolink.cockpit.skill_strider"
+            ),
+
+            // Stage 1 + 2 Light Link: Aquatic & amphibious
+            new MobProfile(
+                    "glow_squid", GlowSquidEntity.class, NeuralChipType.LIGHT_LINK,
+                    4, MovementKind.AQUATIC_3D,
+                    0.34, 0.28, 0.36, false, 50, "hud.neurolink.cockpit.skill_glow_squid"
+            ),
+            new MobProfile(
+                    "squid", SquidEntity.class, NeuralChipType.LIGHT_LINK,
+                    4, MovementKind.AQUATIC_3D,
+                    0.34, 0.28, 0.36, false, 50, "hud.neurolink.cockpit.skill_squid"
+            ),
+            new MobProfile(
+                    "pufferfish", PufferfishEntity.class, NeuralChipType.LIGHT_LINK,
+                    4, MovementKind.AQUATIC_3D,
+                    0.30, 0.24, 0.30, false, 100, "hud.neurolink.cockpit.skill_pufferfish"
+            ),
+            new MobProfile(
+                    "tadpole", TadpoleEntity.class, NeuralChipType.LIGHT_LINK,
+                    2, MovementKind.AQUATIC_3D,
+                    0.34, 0.28, 0.32, false, 30, "hud.neurolink.cockpit.skill_tadpole"
+            ),
+            new MobProfile(
+                    "fish", FishEntity.class, NeuralChipType.LIGHT_LINK,
+                    2, MovementKind.AQUATIC_3D,
+                    0.36, 0.28, 0.32, false, 30, "hud.neurolink.cockpit.skill_fish"
+            ),
+            new MobProfile(
+                    "dolphin", DolphinEntity.class, NeuralChipType.LIGHT_LINK,
+                    7, MovementKind.AQUATIC_3D,
+                    0.52, 0.38, 0.52, false, 40, "hud.neurolink.cockpit.skill_dolphin"
+            ),
+            new MobProfile(
+                    "axolotl", AxolotlEntity.class, NeuralChipType.LIGHT_LINK,
+                    5, MovementKind.AMPHIBIOUS_3D,
+                    0.32, 0.28, 0.40, false, 80, "hud.neurolink.cockpit.skill_axolotl"
+            ),
+            new MobProfile(
+                    "frog", FrogEntity.class, NeuralChipType.LIGHT_LINK,
+                    4, MovementKind.AMPHIBIOUS_3D,
+                    0.34, 0.26, 0.68, false, 30, "hud.neurolink.cockpit.skill_frog"
+            ),
+            new MobProfile(
+                    "turtle", TurtleEntity.class, NeuralChipType.LIGHT_LINK,
+                    4, MovementKind.AMPHIBIOUS_3D,
+                    0.30, 0.24, 0.34, false, 120, "hud.neurolink.cockpit.skill_turtle"
+            ),
+
+            // Assault Hijack (Tier 3)
+            new MobProfile(
+                    "iron_golem", IronGolemEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    NeuralEnergyRules.PROJECTION_GOLEM_COST, MovementKind.GROUND_HEAVY,
+                    0.21, 0.14, 0.0, false, 24, "hud.neurolink.golem_ready"
+            ),
+            new MobProfile(
+                    "creeper", CreeperEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    NeuralEnergyRules.PROJECTION_CREEPER_COST, MovementKind.GROUND_AGILE,
+                    0.23, 0.14, 0.42, false, 0, "hud.neurolink.creeper_fuse"
+            )
+    );
+
+    private ProjectionMobRegistry() {
+    }
+
+    public static Optional<MobProfile> findProfile(MobEntity mob) {
+        if (mob == null) {
+            return Optional.empty();
+        }
+        return findByClass(mob.getClass());
+    }
+
+    public static Optional<MobProfile> findByClass(Class<? extends MobEntity> mobClass) {
+        if (mobClass == null) {
+            return Optional.empty();
+        }
+        for (MobProfile profile : PROFILES) {
+            if (profile.mobClass().isAssignableFrom(mobClass)) {
+                return Optional.of(profile);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public static Optional<MobProfile> findById(String id) {
+        if (id == null) {
+            return Optional.empty();
+        }
+        for (MobProfile profile : PROFILES) {
+            if (profile.id().equals(id)) {
+                return Optional.of(profile);
+            }
+        }
+        return Optional.empty();
+    }
+
+    public static List<MobProfile> getAllProfiles() {
+        return PROFILES;
+    }
+
+    public static List<MobProfile> getLightLinkProfiles() {
+        return PROFILES.stream()
+                .filter(profile -> profile.requiredChip() == NeuralChipType.LIGHT_LINK)
+                .toList();
+    }
+
+    public static int getEnergyCostPerSecond(MobEntity mob) {
+        return findProfile(mob).map(MobProfile::energyCostPerSecond).orElse(0);
+    }
+}

@@ -23,10 +23,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.passive.AllayEntity;
-import net.minecraft.entity.passive.IronGolemEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
@@ -265,6 +262,7 @@ public final class NeuralProjectionManager {
 
         // 2. Take over mob AI
         mobComp.beginControl(player.getUuid());
+        MobControlExecutor.onStartControl(mob);
 
         // 3. Configure player Soul-Companion state
         comp.setProjecting(true);
@@ -369,11 +367,7 @@ public final class NeuralProjectionManager {
                 if (entity instanceof MobEntity mob) {
                     MobNeuralComponent mobComp = ModComponents.MOB_NEURAL.get(mob);
                     mobComp.endControl();
-                    if (mob instanceof AllayEntity) {
-                        mob.setNoGravity(false);
-                    } else if (mob instanceof CreeperEntity creeper) {
-                        creeper.setFuseSpeed(-1);
-                    }
+                    MobControlExecutor.onEndControl(mob);
                     break;
                 }
             }
@@ -411,6 +405,7 @@ public final class NeuralProjectionManager {
         player.setInvisible(false);
         player.setNoGravity(false);
         player.setSilent(false);
+        player.extinguish();
         player.setVelocity(Vec3d.ZERO);
         player.fallDistance = 0.0f;
 
@@ -496,6 +491,7 @@ public final class NeuralProjectionManager {
         player.setInvisible(true);
         player.setNoGravity(true);
         player.setSilent(true);
+        player.extinguish();
         player.setVelocity(Vec3d.ZERO);
         player.fallDistance = 0.0f;
         player.updatePosition(mob.getX(), mob.getY(), mob.getZ());
@@ -554,16 +550,7 @@ public final class NeuralProjectionManager {
         if (playerAge % NeuralEnergyRules.PROJECTION_COST_INTERVAL_TICKS != 0) {
             return 0;
         }
-        if (mob instanceof AllayEntity) {
-            return NeuralEnergyRules.PROJECTION_ALLAY_COST;
-        }
-        if (mob instanceof IronGolemEntity) {
-            return NeuralEnergyRules.PROJECTION_GOLEM_COST;
-        }
-        if (mob instanceof CreeperEntity) {
-            return NeuralEnergyRules.PROJECTION_CREEPER_COST;
-        }
-        return 0;
+        return ProjectionMobRegistry.getEnergyCostPerSecond(mob);
     }
 
     /**

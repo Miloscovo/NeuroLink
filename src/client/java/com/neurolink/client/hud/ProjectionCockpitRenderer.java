@@ -7,14 +7,23 @@ import com.neurolink.logic.MobControlExecutor;
 import com.neurolink.logic.NeuralEnergyRules;
 import com.neurolink.logic.NeuralHudMath;
 import com.neurolink.logic.NeuralHudMath.SignalQuality;
+import com.neurolink.logic.ProjectionMobRegistry;
+import com.neurolink.logic.ProjectionMobRegistry.MobProfile;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.CreeperEntity;
+import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.passive.AllayEntity;
-import net.minecraft.entity.passive.IronGolemEntity;
+import net.minecraft.entity.passive.AxolotlEntity;
+import net.minecraft.entity.passive.BatEntity;
+import net.minecraft.entity.passive.PandaEntity;
+import net.minecraft.entity.passive.PolarBearEntity;
+import net.minecraft.entity.passive.PufferfishEntity;
+import net.minecraft.entity.passive.SnifferEntity;
+import net.minecraft.entity.passive.TurtleEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
@@ -250,7 +259,15 @@ public final class ProjectionCockpitRenderer {
             int y,
             int w
     ) {
-        if (possessed instanceof CreeperEntity) {
+        if (!(possessed instanceof MobEntity mob)) {
+            return;
+        }
+        MobProfile profile = ProjectionMobRegistry.findProfile(mob).orElse(null);
+        if (profile == null) {
+            return;
+        }
+
+        if (mob instanceof CreeperEntity) {
             int charge = ClientProjectionState.getCreeperChargeTicks();
             float ratio = MathHelper.clamp(charge / (float) MobControlExecutor.CREEPER_CHARGE_MAX_TICKS, 0.0f, 1.0f);
             int pct = Math.round(ratio * 100.0f);
@@ -262,13 +279,49 @@ public final class ProjectionCockpitRenderer {
                     8, NeuralHudMath.computeActiveSegments(ratio, 8),
                     ArDrawHelper.COLOR_RED_ALERT, ArDrawHelper.COLOR_SEG_EMPTY
             );
-        } else if (possessed instanceof IronGolemEntity) {
-            int cd = ClientProjectionState.getGolemCooldownTicks();
+            return;
+        }
+
+        if (mob instanceof AllayEntity) {
+            boolean active = client.currentScreen == null && client.options.useKey.isPressed();
+            Text text = Text.translatable(profile.abilityKey());
+            int col = active ? ArDrawHelper.COLOR_CYAN : ArDrawHelper.COLOR_CYAN_SOFT;
+            ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, col);
+            ArDrawHelper.drawContinuousBar(
+                    context, x, y + 11, w, 4,
+                    active ? 1.0f : 0.25f, col, ArDrawHelper.COLOR_SEG_EMPTY
+            );
+            return;
+        }
+
+        if (mob instanceof BatEntity) {
+            Text text = Text.translatable(profile.abilityKey());
+            ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, ArDrawHelper.COLOR_CYAN);
+            ArDrawHelper.drawContinuousBar(context, x, y + 11, w, 4, 1.0f, ArDrawHelper.COLOR_CYAN, ArDrawHelper.COLOR_SEG_EMPTY);
+            return;
+        }
+
+        if (ClientProjectionState.getAbilityStateTicks() > 0) {
+            String activeKey = resolveActiveStateTranslationKey(mob);
+            if (activeKey != null) {
+                float sec = ClientProjectionState.getAbilityStateTicks() / 20.0f;
+                Text text = Text.translatable(activeKey, String.format("%.1f", sec));
+                int activeCol = mob instanceof PufferfishEntity ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN;
+                ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, activeCol);
+                ArDrawHelper.drawContinuousBar(context, x, y + 11, w, 4, 1.0f, activeCol, ArDrawHelper.COLOR_SEG_EMPTY);
+                return;
+            }
+        }
+
+        if (profile.abilityCooldownTicks() > 0) {
+            int cd = ClientProjectionState.getAbilityCooldownTicks();
             boolean ready = cd <= 0;
-            float readyRatio = ready ? 1.0f : 1.0f - MathHelper.clamp(cd / (float) MobControlExecutor.GOLEM_ATTACK_COOLDOWN_TICKS, 0.0f, 1.0f);
+            float readyRatio = ready
+                    ? 1.0f
+                    : 1.0f - MathHelper.clamp(cd / (float) profile.abilityCooldownTicks(), 0.0f, 1.0f);
             Text text = ready
-                    ? Text.translatable("hud.neurolink.golem_ready")
-                    : Text.translatable("hud.neurolink.golem_cooldown", String.format("%.1f", cd / 20.0f));
+                    ? Text.translatable(profile.abilityKey())
+                    : Text.translatable("hud.neurolink.cockpit.skill_cooldown", String.format("%.1f", cd / 20.0f));
             int col = ready ? ArDrawHelper.COLOR_GREEN_OK : ArDrawHelper.COLOR_AMBER;
             ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, col);
             ArDrawHelper.drawSegmentedBar(
@@ -276,16 +329,29 @@ public final class ProjectionCockpitRenderer {
                     8, NeuralHudMath.computeActiveSegments(readyRatio, 8),
                     col, ArDrawHelper.COLOR_SEG_EMPTY
             );
-        } else if (possessed instanceof AllayEntity) {
-            boolean active = client.currentScreen == null && client.options.useKey.isPressed();
-            Text text = Text.translatable("hud.neurolink.cockpit.allay_active");
-            int col = active ? ArDrawHelper.COLOR_CYAN : ArDrawHelper.COLOR_CYAN_SOFT;
-            ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, col);
-            ArDrawHelper.drawContinuousBar(
-                    context, x, y + 11, w, 4,
-                    active ? 1.0f : 0.25f, col, ArDrawHelper.COLOR_SEG_EMPTY
-            );
         }
+    }
+
+    private static String resolveActiveStateTranslationKey(MobEntity mob) {
+        if (mob instanceof AxolotlEntity) {
+            return "hud.neurolink.cockpit.axolotl_healing";
+        }
+        if (mob instanceof SnifferEntity) {
+            return "hud.neurolink.cockpit.sniffer_digging";
+        }
+        if (mob instanceof TurtleEntity) {
+            return "hud.neurolink.cockpit.turtle_shell";
+        }
+        if (mob instanceof PufferfishEntity) {
+            return "hud.neurolink.cockpit.pufferfish_puffed";
+        }
+        if (mob instanceof PandaEntity) {
+            return "hud.neurolink.cockpit.panda_rolling";
+        }
+        if (mob instanceof PolarBearEntity) {
+            return "hud.neurolink.cockpit.polar_bear_warning";
+        }
+        return null;
     }
 
     private static void renderCockpitAlerts(

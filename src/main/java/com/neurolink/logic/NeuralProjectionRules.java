@@ -5,8 +5,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.passive.AllayEntity;
-import net.minecraft.entity.passive.IronGolemEntity;
 import net.minecraft.item.ItemStack;
 
 import java.util.UUID;
@@ -33,13 +31,9 @@ public final class NeuralProjectionRules {
     }
 
     public static NeuralChipType requiredChipForMob(MobEntity mob) {
-        if (mob instanceof AllayEntity) {
-            return NeuralChipType.LIGHT_LINK;
-        }
-        if (mob instanceof IronGolemEntity || mob instanceof CreeperEntity) {
-            return NeuralChipType.ASSAULT_HIJACK;
-        }
-        return null;
+        return ProjectionMobRegistry.findProfile(mob)
+                .map(ProjectionMobRegistry.MobProfile::requiredChip)
+                .orElse(null);
     }
 
     public static boolean canHijackCreeper(float hp, float maxHp, boolean hasWeaknessOrSlowness) {

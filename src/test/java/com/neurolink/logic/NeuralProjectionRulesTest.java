@@ -1,6 +1,59 @@
 package com.neurolink.logic;
 
+import com.neurolink.logic.ProjectionMobRegistry.MobProfile;
+import net.minecraft.entity.mob.CreeperEntity;
+import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.mob.SkeletonHorseEntity;
+import net.minecraft.entity.mob.ZombieEntity;
+import net.minecraft.entity.mob.ZombieHorseEntity;
+import net.minecraft.entity.passive.AbstractHorseEntity;
+import net.minecraft.entity.passive.AllayEntity;
+import net.minecraft.entity.passive.AxolotlEntity;
+import net.minecraft.entity.passive.BatEntity;
+import net.minecraft.entity.passive.BeeEntity;
+import net.minecraft.entity.passive.CamelEntity;
+import net.minecraft.entity.passive.CatEntity;
+import net.minecraft.entity.passive.ChickenEntity;
+import net.minecraft.entity.passive.CodEntity;
+import net.minecraft.entity.passive.CowEntity;
+import net.minecraft.entity.passive.DolphinEntity;
+import net.minecraft.entity.passive.DonkeyEntity;
+import net.minecraft.entity.passive.FishEntity;
+import net.minecraft.entity.passive.FoxEntity;
+import net.minecraft.entity.passive.FrogEntity;
+import net.minecraft.entity.passive.GlowSquidEntity;
+import net.minecraft.entity.passive.GoatEntity;
+import net.minecraft.entity.passive.HorseEntity;
+import net.minecraft.entity.passive.IronGolemEntity;
+import net.minecraft.entity.passive.LlamaEntity;
+import net.minecraft.entity.passive.MerchantEntity;
+import net.minecraft.entity.passive.MooshroomEntity;
+import net.minecraft.entity.passive.MuleEntity;
+import net.minecraft.entity.passive.OcelotEntity;
+import net.minecraft.entity.passive.PandaEntity;
+import net.minecraft.entity.passive.ParrotEntity;
+import net.minecraft.entity.passive.PigEntity;
+import net.minecraft.entity.passive.PolarBearEntity;
+import net.minecraft.entity.passive.PufferfishEntity;
+import net.minecraft.entity.passive.RabbitEntity;
+import net.minecraft.entity.passive.SalmonEntity;
+import net.minecraft.entity.passive.SheepEntity;
+import net.minecraft.entity.passive.SnifferEntity;
+import net.minecraft.entity.passive.SnowGolemEntity;
+import net.minecraft.entity.passive.SquidEntity;
+import net.minecraft.entity.passive.StriderEntity;
+import net.minecraft.entity.passive.TadpoleEntity;
+import net.minecraft.entity.passive.TraderLlamaEntity;
+import net.minecraft.entity.passive.TropicalFishEntity;
+import net.minecraft.entity.passive.TurtleEntity;
+import net.minecraft.entity.passive.VillagerEntity;
+import net.minecraft.entity.passive.WanderingTraderEntity;
+import net.minecraft.entity.passive.WolfEntity;
 import org.junit.jupiter.api.Test;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -50,5 +103,117 @@ class NeuralProjectionRulesTest {
                 NeuralProjectionRules.TargetCheckResult.VALID,
                 NeuralProjectionRules.evaluateEligibility(true, 2, 2, true, false, false, false)
         );
+    }
+
+    @Test
+    void lightLinkRegistryCoversAllVanillaNonHostileMobsAcrossT2AndT3Identically() {
+        List<Class<? extends MobEntity>> expectedLightLinkProfiles = List.of(
+                AllayEntity.class,
+                BatEntity.class,
+                BeeEntity.class,
+                ParrotEntity.class,
+                ChickenEntity.class,
+                CatEntity.class,
+                OcelotEntity.class,
+                RabbitEntity.class,
+                FoxEntity.class,
+                WolfEntity.class,
+                LlamaEntity.class,
+                CamelEntity.class,
+                SkeletonHorseEntity.class,
+                AbstractHorseEntity.class,
+                PandaEntity.class,
+                PolarBearEntity.class,
+                SnowGolemEntity.class,
+                MooshroomEntity.class,
+                CowEntity.class,
+                SheepEntity.class,
+                PigEntity.class,
+                MerchantEntity.class,
+                GoatEntity.class,
+                SnifferEntity.class,
+                StriderEntity.class,
+                GlowSquidEntity.class,
+                SquidEntity.class,
+                PufferfishEntity.class,
+                TadpoleEntity.class,
+                FishEntity.class,
+                DolphinEntity.class,
+                AxolotlEntity.class,
+                FrogEntity.class,
+                TurtleEntity.class
+        );
+
+        assertEquals(34, expectedLightLinkProfiles.size());
+        assertEquals(expectedLightLinkProfiles.size(), ProjectionMobRegistry.getLightLinkProfiles().size());
+        for (Class<? extends MobEntity> mobClass : expectedLightLinkProfiles) {
+            MobProfile profile = ProjectionMobRegistry.findByClass(mobClass).orElseThrow();
+            assertEquals(NeuralChipType.LIGHT_LINK, profile.requiredChip());
+            assertTrue(profile.energyCostPerSecond() >= 2 && profile.energyCostPerSecond() <= 8,
+                    "Unexpected Light Link cost for " + profile.id());
+            assertTrue(profile.moveSpeed() > 0.0);
+            assertNotNull(profile.abilityKey());
+
+            // T2 and T3 unlock the exact same Light Link roster; T1 stays blocked
+            assertEquals(
+                    NeuralProjectionRules.TargetCheckResult.NEED_HIGHER_TIER,
+                    NeuralProjectionRules.evaluateEligibility(true, 1, profile.requiredChip().tier(), true, false, false, false)
+            );
+            assertEquals(
+                    NeuralProjectionRules.TargetCheckResult.VALID,
+                    NeuralProjectionRules.evaluateEligibility(true, 2, profile.requiredChip().tier(), true, false, false, false)
+            );
+            assertEquals(
+                    NeuralProjectionRules.TargetCheckResult.VALID,
+                    NeuralProjectionRules.evaluateEligibility(true, 3, profile.requiredChip().tier(), true, false, false, false)
+            );
+        }
+
+        // Subclass precedence & family inheritance checks
+        assertEquals("glow_squid", ProjectionMobRegistry.findByClass(GlowSquidEntity.class).orElseThrow().id());
+        assertEquals("squid", ProjectionMobRegistry.findByClass(SquidEntity.class).orElseThrow().id());
+        assertEquals("pufferfish", ProjectionMobRegistry.findByClass(PufferfishEntity.class).orElseThrow().id());
+        assertEquals("tadpole", ProjectionMobRegistry.findByClass(TadpoleEntity.class).orElseThrow().id());
+        assertEquals("fish", ProjectionMobRegistry.findByClass(CodEntity.class).orElseThrow().id());
+        assertEquals("fish", ProjectionMobRegistry.findByClass(SalmonEntity.class).orElseThrow().id());
+        assertEquals("fish", ProjectionMobRegistry.findByClass(TropicalFishEntity.class).orElseThrow().id());
+        assertEquals("llama", ProjectionMobRegistry.findByClass(TraderLlamaEntity.class).orElseThrow().id());
+        assertEquals("camel", ProjectionMobRegistry.findByClass(CamelEntity.class).orElseThrow().id());
+        assertEquals("skeleton_horse", ProjectionMobRegistry.findByClass(SkeletonHorseEntity.class).orElseThrow().id());
+        assertEquals("horse", ProjectionMobRegistry.findByClass(HorseEntity.class).orElseThrow().id());
+        assertEquals("horse", ProjectionMobRegistry.findByClass(DonkeyEntity.class).orElseThrow().id());
+        assertEquals("horse", ProjectionMobRegistry.findByClass(MuleEntity.class).orElseThrow().id());
+        assertEquals("horse", ProjectionMobRegistry.findByClass(ZombieHorseEntity.class).orElseThrow().id());
+        assertEquals("mooshroom", ProjectionMobRegistry.findByClass(MooshroomEntity.class).orElseThrow().id());
+        assertEquals("cow", ProjectionMobRegistry.findByClass(CowEntity.class).orElseThrow().id());
+        assertEquals("villager", ProjectionMobRegistry.findByClass(VillagerEntity.class).orElseThrow().id());
+        assertEquals("villager", ProjectionMobRegistry.findByClass(WanderingTraderEntity.class).orElseThrow().id());
+
+        // Stage 3 specialized energy costs & movement profiles
+        assertEquals(6, ProjectionMobRegistry.findByClass(CamelEntity.class).orElseThrow().energyCostPerSecond());
+        assertEquals(6, ProjectionMobRegistry.findByClass(SkeletonHorseEntity.class).orElseThrow().energyCostPerSecond());
+        assertEquals(5, ProjectionMobRegistry.findByClass(HorseEntity.class).orElseThrow().energyCostPerSecond());
+        assertEquals(5, ProjectionMobRegistry.findByClass(PandaEntity.class).orElseThrow().energyCostPerSecond());
+        assertEquals(7, ProjectionMobRegistry.findByClass(PolarBearEntity.class).orElseThrow().energyCostPerSecond());
+        assertEquals(4, ProjectionMobRegistry.findByClass(SnowGolemEntity.class).orElseThrow().energyCostPerSecond());
+        assertEquals(3, ProjectionMobRegistry.findByClass(MooshroomEntity.class).orElseThrow().energyCostPerSecond());
+        assertEquals(3, ProjectionMobRegistry.findByClass(CowEntity.class).orElseThrow().energyCostPerSecond());
+        assertEquals(2, ProjectionMobRegistry.findByClass(SheepEntity.class).orElseThrow().energyCostPerSecond());
+        assertEquals(2, ProjectionMobRegistry.findByClass(PigEntity.class).orElseThrow().energyCostPerSecond());
+        assertEquals(2, ProjectionMobRegistry.findByClass(VillagerEntity.class).orElseThrow().energyCostPerSecond());
+        assertEquals(ProjectionMobRegistry.MovementKind.AMPHIBIOUS_3D,
+                ProjectionMobRegistry.findByClass(PolarBearEntity.class).orElseThrow().movementKind());
+        assertEquals(ProjectionMobRegistry.MovementKind.LAVA_STRIDER,
+                ProjectionMobRegistry.findByClass(StriderEntity.class).orElseThrow().movementKind());
+
+        // Assault Hijack mobs remain separated from Light Link
+        assertEquals(NeuralChipType.ASSAULT_HIJACK, ProjectionMobRegistry.findByClass(IronGolemEntity.class).orElseThrow().requiredChip());
+        assertEquals(NeuralChipType.ASSAULT_HIJACK, ProjectionMobRegistry.findByClass(CreeperEntity.class).orElseThrow().requiredChip());
+        assertTrue(ProjectionMobRegistry.findByClass(ZombieEntity.class).isEmpty());
+
+        Set<String> uniqueIds = new HashSet<>();
+        for (MobProfile p : ProjectionMobRegistry.getAllProfiles()) {
+            assertTrue(uniqueIds.add(p.id()), "Duplicate profile id: " + p.id());
+        }
     }
 }

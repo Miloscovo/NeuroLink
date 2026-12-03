@@ -11,6 +11,7 @@ import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.passive.BatEntity;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvent;
@@ -74,6 +75,20 @@ public final class ClientProjectionState {
 
     public static int getGolemCooldownTicks() {
         return golemCooldownTicks;
+    }
+
+    public static int getAbilityStateTicks() {
+        return creeperChargeTicks;
+    }
+
+    public static int getAbilityCooldownTicks() {
+        return golemCooldownTicks;
+    }
+
+    public static boolean isPossessingBat() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        return projecting && client != null && client.world != null
+                && client.world.getEntityById(possessedEntityId) instanceof BatEntity;
     }
 
     public static float getSignalRatio() {

@@ -4,6 +4,8 @@ import com.neurolink.client.ClientProjectionState;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.util.math.RotationAxis;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -50,6 +52,18 @@ public abstract class GameRendererMixin {
         float rollDeg = ClientProjectionState.getTransitionRollDegrees();
         if (Math.abs(rollDeg) > 1.0E-3f) {
             matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(rollDeg));
+        }
+    }
+
+    @Inject(method = "getNightVisionStrength", at = @At("HEAD"), cancellable = true)
+    private static void neurolink$applyBatNightVisionStrength(
+            LivingEntity entity,
+            float tickDelta,
+            CallbackInfoReturnable<Float> cir
+    ) {
+        if (ClientProjectionState.isPossessingBat()
+                && (entity == null || !entity.hasStatusEffect(StatusEffects.NIGHT_VISION))) {
+            cir.setReturnValue(0.55f);
         }
     }
 }
