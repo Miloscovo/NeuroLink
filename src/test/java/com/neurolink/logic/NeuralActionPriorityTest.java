@@ -9,30 +9,46 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NeuralActionPriorityTest {
     @Test
-    void sneakWithOperationChipAlwaysClaimsToolDeployOrRecall() {
+    void sneakPriorityProjectsHijackableMobFirstAndFallsBackToToolDeploy() {
         assertEquals(
-                ActionTarget.DEPLOY_OR_RECALL_TOOL,
+                ActionTarget.PROJECT_MOB,
                 NeuralActionPriority.resolveKeyAction(true, true, true, false, true, true, true)
         );
         assertEquals(
-                ActionTarget.DEPLOY_OR_RECALL_TOOL,
+                ActionTarget.PROJECT_MOB,
                 NeuralActionPriority.resolveKeyAction(true, true, true, true, true, true, true)
+        );
+        assertEquals(
+                ActionTarget.PROJECT_MOB,
+                NeuralActionPriority.resolveKeyAction(true, false, false, false, true, true, true)
+        );
+        assertEquals(
+                ActionTarget.DEPLOY_OR_RECALL_TOOL,
+                NeuralActionPriority.resolveKeyAction(true, true, true, true, false, true, true)
         );
     }
 
     @Test
-    void standingPressPrioritizesTrackingSwitchOverProjectionAndOtherActions() {
+    void standingPressSkipsProjectionAndPrioritizesTrackingSwitchThenFallsThrough() {
         assertEquals(
                 ActionTarget.SWITCH_TRACKING_TARGET,
                 NeuralActionPriority.resolveKeyAction(false, true, true, true, true, true, true)
         );
         assertEquals(
-                ActionTarget.PROJECT_MOB,
+                ActionTarget.RETARGET_TOOL,
                 NeuralActionPriority.resolveKeyAction(false, true, false, true, true, true, true)
         );
         assertEquals(
-                ActionTarget.PROJECT_MOB,
-                NeuralActionPriority.resolveKeyAction(true, false, false, false, true, true, true)
+                ActionTarget.PULL_ENTITY,
+                NeuralActionPriority.resolveKeyAction(false, true, false, false, true, true, true)
+        );
+        assertEquals(
+                ActionTarget.REMOTE_INTERACT,
+                NeuralActionPriority.resolveKeyAction(false, false, false, false, true, false, true, true)
+        );
+        assertEquals(
+                ActionTarget.VITAL_SCAN,
+                NeuralActionPriority.resolveKeyAction(false, false, false, false, true, false, false, true)
         );
     }
 
@@ -61,11 +77,12 @@ class NeuralActionPriorityTest {
     }
 
     @Test
-    void secondaryActionCardSuppressedWhenTrackingOrProjectionWillTrigger() {
+    void secondaryActionCardSuppressedOnlyForTrackingSwitchOrShiftProjection() {
         assertTrue(NeuralActionPriority.shouldSuppressSecondaryActionCard(false, true, true, false));
-        assertTrue(NeuralActionPriority.shouldSuppressSecondaryActionCard(false, true, false, true));
+        assertFalse(NeuralActionPriority.shouldSuppressSecondaryActionCard(false, true, false, true));
         assertTrue(NeuralActionPriority.shouldSuppressSecondaryActionCard(true, false, false, true));
-        assertFalse(NeuralActionPriority.shouldSuppressSecondaryActionCard(true, true, true, true));
+        assertTrue(NeuralActionPriority.shouldSuppressSecondaryActionCard(true, true, false, true));
+        assertFalse(NeuralActionPriority.shouldSuppressSecondaryActionCard(true, true, true, false));
         assertFalse(NeuralActionPriority.shouldSuppressSecondaryActionCard(false, true, false, false));
     }
 }

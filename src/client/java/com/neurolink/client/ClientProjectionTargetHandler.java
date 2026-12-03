@@ -21,7 +21,7 @@ import net.minecraft.world.RaycastContext;
 
 /**
  * Tracks the single unobstructed controllable mob under the player's crosshair within 24 blocks,
- * driving both local purple outline highlighting and remote [R] consciousness projection.
+ * driving both local purple outline highlighting and remote [Shift+R] consciousness projection.
  */
 public final class ClientProjectionTargetHandler {
     private static MobEntity aimedControllableMob;

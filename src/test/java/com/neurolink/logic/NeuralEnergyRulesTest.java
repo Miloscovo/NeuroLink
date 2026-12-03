@@ -51,4 +51,17 @@ class NeuralEnergyRulesTest {
         assertEquals(1_000, NeuralEnergyRules.computeUpgradedEnergy(3_000, 2_500, 1_000));
         assertEquals(0, NeuralEnergyRules.computeUpgradedEnergy(-5, 1_000, 2_500));
     }
+
+    @Test
+    void chargerRateMatchesSlowedChargeDurationsAndBufferUnaffected() {
+        assertEquals(1, NeuralEnergyRules.CHARGER_CHARGE_RATE_PER_TICK);
+        assertEquals(2_000, NeuralEnergyRules.CHARGER_MAX_BUFFER);
+        assertEquals(1_000, NeuralEnergyRules.computeChargeDurationTicks(NeuralEnergyRules.T1_MAX_ENERGY,
+                NeuralEnergyRules.CHARGER_CHARGE_RATE_PER_TICK));
+        assertEquals(2_500, NeuralEnergyRules.computeChargeDurationTicks(NeuralEnergyRules.T2_MAX_ENERGY,
+                NeuralEnergyRules.CHARGER_CHARGE_RATE_PER_TICK));
+        assertEquals(6_000, NeuralEnergyRules.computeChargeDurationTicks(NeuralEnergyRules.T3_MAX_ENERGY,
+                NeuralEnergyRules.CHARGER_CHARGE_RATE_PER_TICK));
+        assertEquals(0, NeuralEnergyRules.computeChargeDurationTicks(0, NeuralEnergyRules.CHARGER_CHARGE_RATE_PER_TICK));
+    }
 }

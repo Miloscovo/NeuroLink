@@ -14,6 +14,9 @@ import net.minecraft.inventory.Inventories;
 import net.minecraft.inventory.SidedInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.listener.ClientPlayPacketListener;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.screen.NamedScreenHandlerFactory;
 import net.minecraft.screen.PropertyDelegate;
@@ -32,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
  * Block entity for the Neural Charger:
  * - Slot 0: Neural Interface to recharge (hopper insert top, extract bottom only when full)
  * - Slot 1: Redstone / Amethyst fuel (hopper insert sides)
- * - Internal 2,000 NL buffer charging the slotted interface at 20 NL/tick
+ * - Internal 2,000 NL buffer charging the slotted interface at 1 NL/tick (20 NL/s)
  */
 public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreenHandlerFactory, SidedInventory {
     public static final int SLOT_INTERFACE = 0;
@@ -96,15 +99,23 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
         }
 
         boolean chargingNow = false;
+        boolean syncRenderState = false;
         ItemStack ifaceStack = be.items.get(SLOT_INTERFACE);
         if (!ifaceStack.isEmpty() && ifaceStack.getItem() instanceof NeuralInterfaceItem && be.energyBuffer > 0) {
+            boolean hadEnergyBefore = NeuralInterfaceItem.getEnergy(ifaceStack) > 0;
+            boolean wasFullBefore = NeuralInterfaceItem.getEnergy(ifaceStack) >= NeuralInterfaceItem.getMaxEnergy(ifaceStack);
             int maxTransfer = Math.min(NeuralEnergyRules.CHARGER_CHARGE_RATE_PER_TICK, be.energyBuffer);
             int transferred = NeuralInterfaceItem.chargeEnergy(ifaceStack, maxTransfer);
             if (transferred > 0) {
                 be.energyBuffer -= transferred;
                 chargingNow = true;
                 dirty = true;
-                if (NeuralInterfaceItem.getEnergy(ifaceStack) >= NeuralInterfaceItem.getMaxEnergy(ifaceStack)) {
+                int energyAfter = NeuralInterfaceItem.getEnergy(ifaceStack);
+                boolean isFullAfter = energyAfter >= NeuralInterfaceItem.getMaxEnergy(ifaceStack);
+                if ((!hadEnergyBefore && energyAfter > 0) || (!wasFullBefore && isFullAfter)) {
+                    syncRenderState = true;
+                }
+                if (isFullAfter) {
                     world.playSound(null, pos, SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
                             SoundCategory.BLOCKS, 0.55f, 1.55f);
                 }
@@ -117,8 +128,8 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
 
         if (chargingNow && world instanceof ServerWorld sw && sw.getTime() % 10 == 0) {
             sw.spawnParticles(ParticleTypes.ELECTRIC_SPARK,
-                    pos.getX() + 0.5, pos.getY() + 1.05, pos.getZ() + 0.5,
-                    2, 0.18, 0.08, 0.18, 0.01);
+                    pos.getX() + 0.5, pos.getY() + 0.72, pos.getZ() + 0.5,
+                    2, 0.16, 0.08, 0.16, 0.01);
         }
 
         int comparator = be.getComparatorOutput();
@@ -129,6 +140,9 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
 
         if (dirty) {
             be.markDirty();
+        }
+        if (syncRenderState) {
+            be.syncClientState();
         }
     }
 
@@ -155,9 +169,32 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
         return new NeuralChargerScreenHandler(syncId, playerInventory, this, propertyDelegate);
     }
 
+    public ItemStack getDockedInterfaceStack() {
+        return items.get(SLOT_INTERFACE);
+    }
+
+    private void syncClientState() {
+        if (world != null && !world.isClient) {
+            BlockState state = getCachedState();
+            world.updateListeners(pos, state, state, Block.NOTIFY_LISTENERS);
+        }
+    }
+
+    @Nullable
+    @Override
+    public Packet<ClientPlayPacketListener> toUpdatePacket() {
+        return BlockEntityUpdateS2CPacket.create(this);
+    }
+
+    @Override
+    public NbtCompound toInitialChunkDataNbt() {
+        return createNbt();
+    }
+
     @Override
     public void readNbt(NbtCompound nbt) {
         super.readNbt(nbt);
+        items.clear();
         Inventories.readNbt(nbt, items);
         energyBuffer = NeuralEnergyRules.clampEnergy(nbt.getInt("EnergyBuffer"), NeuralEnergyRules.CHARGER_MAX_BUFFER);
         lastComparatorOutput = getComparatorOutput();
@@ -244,6 +281,9 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
         ItemStack result = Inventories.splitStack(items, slot, amount);
         if (!result.isEmpty()) {
             markDirty();
+            if (slot == SLOT_INTERFACE) {
+                syncClientState();
+            }
         }
         return result;
     }
@@ -253,6 +293,9 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
         ItemStack result = Inventories.removeStack(items, slot);
         if (!result.isEmpty()) {
             markDirty();
+            if (slot == SLOT_INTERFACE) {
+                syncClientState();
+            }
         }
         return result;
     }
@@ -266,6 +309,9 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
             stack.setCount(getMaxCountPerStack());
         }
         markDirty();
+        if (slot == SLOT_INTERFACE) {
+            syncClientState();
+        }
     }
 
     @Override
@@ -281,5 +327,6 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
     public void clear() {
         items.clear();
         markDirty();
+        syncClientState();
     }
 }

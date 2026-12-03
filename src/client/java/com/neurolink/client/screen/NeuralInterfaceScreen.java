@@ -1,7 +1,6 @@
 package com.neurolink.client.screen;
 
 import com.neurolink.item.NeuralInterfaceItem;
-import com.neurolink.logic.NeuralEnergyRules;
 import com.neurolink.screen.NeuralInterfaceScreenHandler;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
@@ -51,29 +50,22 @@ public class NeuralInterfaceScreen extends HandledScreen<NeuralInterfaceScreenHa
             context.fill(sx + 1, sy + 1, sx + 17, sy + 17, fill);
         }
 
-        // Bandwidth & tier status readout above chip rack + right-hand battery bar
+        // Bandwidth & tier status readout centered cleanly above the chip rack
         if (hasInterface) {
             NeuralInterfaceItem iface = (NeuralInterfaceItem) ifaceStack.getItem();
             int used = NeuralInterfaceItem.getUsedBandwidth(ifaceStack);
             int max = iface.getMaxBandwidth();
             Text bwText = Text.translatable("gui.neurolink.bandwidth", iface.getTier(), used, max);
-            context.drawText(this.textRenderer, bwText, x + 35, y + 40, 0xFF5CE1E6, false);
-
-            int energy = NeuralInterfaceItem.getEnergy(ifaceStack);
-            int maxEnergy = iface.getMaxEnergy();
-            int barX = x + 104;
-            int barY = y + 30;
-            int barW = 62;
-            int energyColor = NeuralEnergyRules.computeEnergyColorArgb(energy, maxEnergy);
-            Text energyText = Text.translatable("gui.neurolink.energy", energy, maxEnergy);
-            context.drawText(this.textRenderer, energyText, barX, y + 20, energyColor, false);
-            context.fill(barX, barY, barX + barW, barY + 5, 0xFF19242B);
-            int fillW = Math.round(barW * NeuralEnergyRules.computeEnergyRatio(energy, maxEnergy));
-            context.fill(barX, barY, barX + fillW, barY + 5, energyColor);
+            drawCenteredStatusText(context, x, bwText, y + 40, 0xFF5CE1E6);
         } else {
             Text hint = Text.translatable("gui.neurolink.insert_interface_hint");
-            context.drawText(this.textRenderer, hint, x + 35, y + 40, 0xFF7D8590, false);
+            drawCenteredStatusText(context, x, hint, y + 40, 0xFF7D8590);
         }
+    }
+
+    private void drawCenteredStatusText(DrawContext context, int panelLeftX, Text text, int y, int color) {
+        int textX = panelLeftX + (this.backgroundWidth - this.textRenderer.getWidth(text)) / 2;
+        context.drawText(this.textRenderer, text, textX, y, color, false);
     }
 
     @Override

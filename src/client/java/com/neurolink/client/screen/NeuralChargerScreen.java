@@ -89,13 +89,7 @@ public class NeuralChargerScreen extends HandledScreen<NeuralChargerScreenHandle
             context.fill(barX, barY, barX + fillW, barY + 6, barColor);
             Text itemText = Text.translatable("gui.neurolink.charger.interface_energy", itemEnergy, itemMax);
             context.drawText(this.textRenderer, itemText, x + 104, y + 42, barColor, false);
-        } else {
-            Text hint = Text.translatable("gui.neurolink.charger.insert_interface");
-            context.drawText(this.textRenderer, hint, x + 104, y + 35, 0xFF7D8590, false);
         }
-
-        Text fuelHint = Text.translatable("gui.neurolink.charger.fuel_hint");
-        context.drawText(this.textRenderer, fuelHint, x + 104, y + 57, 0xFFB896A8, false);
     }
 
     @Override

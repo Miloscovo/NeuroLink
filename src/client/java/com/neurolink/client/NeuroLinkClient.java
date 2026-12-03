@@ -4,14 +4,17 @@ import com.neurolink.client.hud.CrosshairArRenderer;
 import com.neurolink.client.hud.NeuralHudOverlay;
 import com.neurolink.component.ModComponents;
 import com.neurolink.client.render.NeuralBodyEntityRenderer;
+import com.neurolink.client.render.NeuralChargerBlockEntityRenderer;
 import com.neurolink.client.render.TelekineticBlockHighlightRenderer;
 import com.neurolink.client.render.TelekineticToolEntityRenderer;
 import com.neurolink.client.screen.NeuralChargerScreen;
 import com.neurolink.client.screen.NeuralInterfaceScreen;
 import com.neurolink.entity.TelekineticToolEntity;
 import com.neurolink.item.NeuralChipItem;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import com.neurolink.network.ModNetworking;
+import com.neurolink.registry.ModBlocks;
 import com.neurolink.registry.ModEntities;
 import com.neurolink.registry.ModScreenHandlers;
 import net.fabricmc.api.ClientModInitializer;
@@ -19,6 +22,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
@@ -60,12 +64,20 @@ public class NeuroLinkClient implements ClientModInitializer {
         return raw.length() == 1 ? raw.toUpperCase(Locale.ROOT) : raw;
     }
 
+    public static boolean isSneakModifierPressed(MinecraftClient client) {
+        if (client == null || client.player == null) {
+            return Screen.hasShiftDown();
+        }
+        return client.options.sneakKey.isPressed() || client.player.isSneaking() || Screen.hasShiftDown();
+    }
+
     @Override
     public void onInitializeClient() {
         HandledScreens.register(ModScreenHandlers.NEURAL_INTERFACE, NeuralInterfaceScreen::new);
         HandledScreens.register(ModScreenHandlers.NEURAL_CHARGER, NeuralChargerScreen::new);
         EntityRendererRegistry.register(ModEntities.NEURAL_BODY, NeuralBodyEntityRenderer::new);
         EntityRendererRegistry.register(ModEntities.TELEKINETIC_TOOL, TelekineticToolEntityRenderer::new);
+        BlockEntityRendererRegistry.register(ModBlocks.CHARGER_BLOCK_ENTITY, NeuralChargerBlockEntityRenderer::new);
         com.neurolink.client.render.NeuralInterfaceRenderers.register();
         HudRenderCallback.EVENT.register(NeuralHudOverlay::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(TelekineticBlockHighlightRenderer::render);
@@ -123,7 +135,7 @@ public class NeuroLinkClient implements ClientModInitializer {
 
                 var playerComp = ModComponents.PLAYER_NEURAL.get(client.player);
                 var equipped = playerComp.getEquippedInterface();
-                boolean sneaking = client.options.sneakKey.isPressed() || client.player.isSneaking() || Screen.hasShiftDown();
+                boolean sneaking = isSneakModifierPressed(client);
                 boolean hasOpChip = !equipped.isEmpty()
                         && com.neurolink.item.NeuralInterfaceItem.hasChip(
                         equipped,

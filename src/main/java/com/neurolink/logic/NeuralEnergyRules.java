@@ -26,7 +26,7 @@ public final class NeuralEnergyRules {
     public static final int PROJECTION_GOLEM_COST = 25;
 
     public static final int CHARGER_MAX_BUFFER = 2_000;
-    public static final int CHARGER_CHARGE_RATE_PER_TICK = 20;
+    public static final int CHARGER_CHARGE_RATE_PER_TICK = 1;
 
     public static final int FUEL_REDSTONE_VALUE = 100;
     public static final int FUEL_AMETHYST_VALUE = 150;
@@ -130,5 +130,15 @@ public final class NeuralEnergyRules {
     public static int computeUpgradedEnergy(int sourceEnergy, int sourceMaxEnergy, int targetMaxEnergy) {
         int clampedSource = clampEnergy(sourceEnergy, sourceMaxEnergy);
         return clampEnergy(clampedSource, targetMaxEnergy);
+    }
+
+    /**
+     * Computes ticks required to charge {@code missingEnergy} at {@code chargeRatePerTick}.
+     */
+    public static int computeChargeDurationTicks(int missingEnergy, int chargeRatePerTick) {
+        if (missingEnergy <= 0 || chargeRatePerTick <= 0) {
+            return 0;
+        }
+        return (int) Math.ceil(missingEnergy / (double) chargeRatePerTick);
     }
 }

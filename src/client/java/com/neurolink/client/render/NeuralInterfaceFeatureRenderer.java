@@ -1,17 +1,10 @@
 package com.neurolink.client.render;
 
-import com.neurolink.client.render.model.AdvancedNeuralInterfaceModel;
-import com.neurolink.client.render.model.BasicNeuralInterfaceModel;
-import com.neurolink.client.render.model.IntermediateNeuralInterfaceModel;
 import com.neurolink.client.render.model.NeuralHeadWearableModel;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.entity.NeuralBodyEntity;
 import com.neurolink.logic.NeuralRenderMath;
-import net.minecraft.client.render.LightmapTextureManager;
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.feature.FeatureRenderer;
 import net.minecraft.client.render.entity.feature.FeatureRendererContext;
@@ -34,11 +27,7 @@ public class NeuralInterfaceFeatureRenderer<T extends LivingEntity, M extends Bi
 
     public NeuralInterfaceFeatureRenderer(FeatureRendererContext<T, M> context, EntityModelLoader modelLoader) {
         super(context);
-        this.modelsByTier = Map.of(
-                1, new BasicNeuralInterfaceModel(modelLoader.getModelPart(BasicNeuralInterfaceModel.LAYER)),
-                2, new IntermediateNeuralInterfaceModel(modelLoader.getModelPart(IntermediateNeuralInterfaceModel.LAYER)),
-                3, new AdvancedNeuralInterfaceModel(modelLoader.getModelPart(AdvancedNeuralInterfaceModel.LAYER))
-        );
+        this.modelsByTier = NeuralInterfaceRenderers.createModelsByTier(modelLoader::getModelPart);
     }
 
     @Override
@@ -80,26 +69,17 @@ public class NeuralInterfaceFeatureRenderer<T extends LivingEntity, M extends Bi
             matrices.translate(0.0f, -NeuralRenderMath.HEAD_CENTER_Y_BLOCKS, 0.0f);
         }
 
-        VertexConsumer baseConsumer = vertexConsumers.getBuffer(
-                RenderLayer.getEntityCutoutNoCull(wearable.getBaseTexture())
+        float emissiveAlpha = state.projectingBody()
+                ? NeuralRenderMath.computeProjectionPulseAlpha(animationProgress)
+                : 1.0f;
+        NeuralInterfaceRenderers.renderWearableModel(
+                wearable,
+                matrices,
+                vertexConsumers,
+                light,
+                state.powered(),
+                emissiveAlpha
         );
-        wearable.renderBase(matrices, baseConsumer, light, OverlayTexture.DEFAULT_UV, state.powered());
-
-        if (state.powered()) {
-            float alpha = state.projectingBody()
-                    ? NeuralRenderMath.computeProjectionPulseAlpha(animationProgress)
-                    : 1.0f;
-            VertexConsumer emissiveConsumer = vertexConsumers.getBuffer(
-                    RenderLayer.getEntityTranslucentEmissive(wearable.getEmissiveTexture())
-            );
-            wearable.renderEmissive(
-                    matrices,
-                    emissiveConsumer,
-                    LightmapTextureManager.MAX_LIGHT_COORDINATE,
-                    OverlayTexture.DEFAULT_UV,
-                    alpha
-            );
-        }
 
         matrices.pop();
     }

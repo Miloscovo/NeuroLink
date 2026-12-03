@@ -25,6 +25,7 @@ public final class ModBlocks {
                     .mapColor(MapColor.DEEPSLATE_GRAY)
                     .strength(3.5f, 6.0f)
                     .requiresTool()
+                    .nonOpaque()
                     .sounds(BlockSoundGroup.COPPER)
                     .luminance(state -> state.get(NeuralChargerBlock.CHARGING) ? 10 : 0))
     );

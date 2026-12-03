@@ -1,15 +1,19 @@
 {
-  "type": "minecraft:smithing_transform",
-  "addition": {
-    "item": "minecraft:netherite_ingot"
-  },
-  "base": {
-    "item": "neurolink:intermediate_neural_interface"
+  "type": "neurolink:neural_upgrade_shaped",
+  "pattern": [
+    "ENE",
+    "AMA",
+    " S "
+  ],
+  "key": {
+    "E": { "item": "minecraft:echo_shard" },
+    "N": { "item": "minecraft:netherite_ingot" },
+    "A": { "item": "minecraft:amethyst_block" },
+    "M": { "item": "neurolink:intermediate_neural_interface" },
+    "S": { "item": "minecraft:sculk_catalyst" }
   },
   "result": {
-    "item": "neurolink:advanced_neural_interface"
-  },
-  "template": {
-    "item": "minecraft:netherite_upgrade_smithing_template"
+    "item": "neurolink:advanced_neural_interface",
+    "count": 1
   }
 }

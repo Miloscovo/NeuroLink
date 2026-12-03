@@ -158,7 +158,7 @@ public final class CrosshairArRenderer {
         updateVitalState(vitalTarget, targetHijackable, now, dtMs, dtSec);
 
         boolean hasOperationChip = NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_WORK);
-        boolean isSneaking = client.options.sneakKey.isPressed() || client.player.isSneaking();
+        boolean isSneaking = NeuroLinkClient.isSneakModifierPressed(client);
         boolean hasTrackingSwitch = ClientProjectileTrackingHandler.canSwitchTargetOnKeyPress();
         boolean hasAimedProjMob = ClientProjectionTargetHandler.getAimedControllableMob() != null;
         boolean suppressActionCard = projecting

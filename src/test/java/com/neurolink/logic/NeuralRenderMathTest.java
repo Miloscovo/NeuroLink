@@ -1,5 +1,6 @@
 package com.neurolink.logic;
 
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
@@ -120,5 +121,53 @@ class NeuralRenderMathTest {
         assertTrue(maxSwing > 39.0f && minSwing < -39.0f);
         assertEquals(0.0f, NeuralRenderMath.computeClassicWorkBobY(Float.NaN), 1e-6f);
         assertEquals(0.0f, NeuralRenderMath.computeClassicWorkSwingDeg(Float.POSITIVE_INFINITY), 1e-6f);
+    }
+
+    @Test
+    void dockedHeadsetPoseHoversAndSpinsBoundedAcrossIdleAndCharging() {
+        NeuralRenderMath.DockedHeadsetPose nanPose = NeuralRenderMath.computeDockedHeadsetPose(Float.NaN, true);
+        assertEquals(0.0f, nanPose.bobY(), 1e-6f);
+        assertEquals(0.0f, nanPose.yawDeg(), 1e-6f);
+
+        for (int i = 0; i < 300; i++) {
+            float t = i * 1.5f;
+            NeuralRenderMath.DockedHeadsetPose idle = NeuralRenderMath.computeDockedHeadsetPose(t, false);
+            NeuralRenderMath.DockedHeadsetPose charging = NeuralRenderMath.computeDockedHeadsetPose(t, true);
+
+            assertTrue(Math.abs(idle.bobY()) <= 0.011f);
+            assertTrue(Math.abs(charging.bobY()) <= 0.023f);
+            assertTrue(idle.yawDeg() >= 0.0f && idle.yawDeg() < 360.0f);
+            assertTrue(charging.yawDeg() >= 0.0f && charging.yawDeg() < 360.0f);
+            assertEquals(1.0f, idle.emissiveAlpha(), 1e-6f);
+            assertTrue(charging.emissiveAlpha() >= 0.43f && charging.emissiveAlpha() <= 1.0f);
+        }
+    }
+
+    @Test
+    void rotateBlockBoxFromNorthRotatesHorizontalFacingsExactly() {
+        // Front bezel test box positioned on North (-Z): x in [4, 12], y in [2, 6], z in [1, 2]
+        double[] northBox = {4.0, 2.0, 1.0, 12.0, 6.0, 2.0};
+        assertArrayEquals(northBox, NeuralRenderMath.rotateBlockBoxFromNorth(Direction.NORTH, northBox), 1e-6);
+
+        // East rotation (+90 CW from top): should move -Z front to +X side [14, 2, 4, 15, 6, 12]
+        assertArrayEquals(
+                new double[]{14.0, 2.0, 4.0, 15.0, 6.0, 12.0},
+                NeuralRenderMath.rotateBlockBoxFromNorth(Direction.EAST, northBox),
+                1e-6
+        );
+
+        // South rotation (+180 CW): should move -Z front to +Z side [4, 2, 14, 12, 6, 15]
+        assertArrayEquals(
+                new double[]{4.0, 2.0, 14.0, 12.0, 6.0, 15.0},
+                NeuralRenderMath.rotateBlockBoxFromNorth(Direction.SOUTH, northBox),
+                1e-6
+        );
+
+        // West rotation (+270 CW): should move -Z front to -X side [1, 2, 4, 2, 6, 12]
+        assertArrayEquals(
+                new double[]{1.0, 2.0, 4.0, 2.0, 6.0, 12.0},
+                NeuralRenderMath.rotateBlockBoxFromNorth(Direction.WEST, northBox),
+                1e-6
+        );
     }
 }

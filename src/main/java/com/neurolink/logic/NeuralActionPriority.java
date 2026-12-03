@@ -42,9 +42,10 @@ public final class NeuralActionPriority {
 
     /**
      * Determines which single action triggers on a unified [R] key press outside projection.
-     * Sneak + [R] claims floating tool deploy/recall when the operation chip is installed;
-     * otherwise switching an active projectile tracking target takes priority over hijacking,
-     * tool retargeting, telekinetic pull, remote block interaction, and built-in vital scan.
+     * Shift+[R] enters consciousness projection when aiming at a hijackable mob (taking precedence
+     * over tool deploy/recall even when the operation chip is installed) and otherwise deploys/recalls
+     * the floating tool. Standalone [R] never enters projection; it switches projectile tracking targets,
+     * retargets a deployed tool, pulls an aimed item, interacts remotely, or runs vital scan.
      */
     public static ActionTarget resolveKeyAction(
             boolean isSneaking,
@@ -56,14 +57,16 @@ public final class NeuralActionPriority {
             boolean hasAimedInteractTarget,
             boolean hasVitalScanCandidate
     ) {
-        if (isSneaking && hasOperationChip) {
-            return ActionTarget.DEPLOY_OR_RECALL_TOOL;
+        if (isSneaking) {
+            if (hasAimedHijackableMob) {
+                return ActionTarget.PROJECT_MOB;
+            }
+            if (hasOperationChip) {
+                return ActionTarget.DEPLOY_OR_RECALL_TOOL;
+            }
         }
         if (hasTrackingSwitchCandidate) {
             return ActionTarget.SWITCH_TRACKING_TARGET;
-        }
-        if (hasAimedHijackableMob) {
-            return ActionTarget.PROJECT_MOB;
         }
         if (hasActiveTool) {
             return ActionTarget.RETARGET_TOOL;
@@ -81,8 +84,8 @@ public final class NeuralActionPriority {
     }
 
     /**
-     * Suppresses lower-right secondary [R] action cards whenever pressing [R] will immediately
-     * switch projectile tracking targets or enter consciousness projection on an aimed mob.
+     * Suppresses lower-right secondary [R] action cards whenever current modifier state makes pressing [R]
+     * switch projectile tracking targets or trigger Shift+[R] consciousness projection instead.
      */
     public static boolean shouldSuppressSecondaryActionCard(
             boolean isSneaking,
@@ -90,6 +93,9 @@ public final class NeuralActionPriority {
             boolean hasTrackingSwitchCandidate,
             boolean hasAimedHijackableMob
     ) {
-        return !(isSneaking && hasOperationChip) && (hasTrackingSwitchCandidate || hasAimedHijackableMob);
+        if (isSneaking) {
+            return hasAimedHijackableMob || (!hasOperationChip && hasTrackingSwitchCandidate);
+        }
+        return hasTrackingSwitchCandidate;
     }
 }

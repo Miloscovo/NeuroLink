@@ -1,5 +1,6 @@
 package com.neurolink.logic;
 
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 
@@ -160,5 +161,44 @@ public final class NeuralRenderMath {
     public static float approachValue(float current, float target, float factor) {
         float clamped = MathHelper.clamp(factor, 0.0f, 1.0f);
         return current + (target - current) * clamped;
+    }
+
+    /**
+     * Hover vertical offset, slow orbit yaw, and emissive pulse alpha for a Neural Interface docked
+     * atop the Neural Charger pedestal.
+     */
+    public static DockedHeadsetPose computeDockedHeadsetPose(float timeTicks, boolean charging) {
+        if (!Float.isFinite(timeTicks)) {
+            return new DockedHeadsetPose(0.0f, 0.0f, charging ? 0.72f : 1.0f);
+        }
+        float bobY = charging
+                ? MathHelper.sin(timeTicks * 0.14f) * 0.022f
+                : MathHelper.sin(timeTicks * 0.07f) * 0.010f;
+        float spinRateDegPerTick = charging ? 1.8f : 0.7f;
+        float yawDeg = (timeTicks * spinRateDegPerTick) % 360.0f;
+        if (yawDeg < 0.0f) {
+            yawDeg += 360.0f;
+        }
+        float emissiveAlpha = charging ? computeProjectionPulseAlpha(timeTicks) : 1.0f;
+        return new DockedHeadsetPose(bobY, yawDeg, emissiveAlpha);
+    }
+
+    /**
+     * Rotates a 0..16 block-pixel axis-aligned cuboid [minX, minY, minZ, maxX, maxY, maxZ]
+     * authored for horizontal {@code Direction.NORTH} (-Z front) onto the target horizontal facing.
+     */
+    public static double[] rotateBlockBoxFromNorth(Direction dir, double[] box) {
+        if (box == null || box.length < 6) {
+            throw new IllegalArgumentException("Box array must have 6 coordinates");
+        }
+        return switch (dir) {
+            case EAST -> new double[]{16.0 - box[5], box[1], box[0], 16.0 - box[2], box[4], box[3]};
+            case SOUTH -> new double[]{16.0 - box[3], box[1], 16.0 - box[5], 16.0 - box[0], box[4], 16.0 - box[2]};
+            case WEST -> new double[]{box[2], box[1], 16.0 - box[3], box[5], box[4], 16.0 - box[0]};
+            default -> new double[]{box[0], box[1], box[2], box[3], box[4], box[5]};
+        };
+    }
+
+    public record DockedHeadsetPose(float bobY, float yawDeg, float emissiveAlpha) {
     }
 }
