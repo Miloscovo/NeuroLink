@@ -8,6 +8,7 @@
     "CreeperEntityAccessor",
     "EntityIsolationMixin",
     "ForgingScreenHandlerCanUseMixin",
+    "GuardianEntityAccessor",
     "InventoryCanUseMixin",
     "IronGolemEntityAccessor",
     "LivingEntityMixin",
@@ -16,8 +17,11 @@
     "PlayerEntityMixin",
     "ScreenHandlerCanUseMixin",
     "ServerPlayNetworkHandlerMixin",
+    "ShulkerEntityAccessor",
+    "SpellcastingIllagerEntityAccessor",
     "TrapdoorBlockAccessor",
-    "TridentEntityAccessor"
+    "TridentEntityAccessor",
+    "VexEntityAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

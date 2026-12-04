@@ -15,6 +15,8 @@ public final class MobFirstPersonHandMath {
     public static final float CROSSBOW_MAX_FOV_ZOOM_OFFSET = -7.5f;
     public static final int TRIDENT_FULL_CHARGE_TICKS = 10;
     public static final float TRIDENT_MAX_FOV_ZOOM_OFFSET = -5.5f;
+    public static final int IRON_GOLEM_ATTACK_TICKS = 10;
+    public static final int WARDEN_SONIC_CHARGE_TICKS = 22;
     public static final long SHOT_RECOIL_DURATION_MS = 180L;
 
     public enum FirstPersonHandMode {
@@ -25,7 +27,12 @@ public final class MobFirstPersonHandMath {
         SKELETON_BOW,
         NETHER_MELEE,
         PIGLIN_CROSSBOW,
-        PLAYER_HELD_ITEMS
+        PLAYER_HELD_ITEMS,
+        IRON_GOLEM_ATTACK,
+        WARDEN_ATTACK,
+        EVOKER_CAST,
+        ILLAGER_MELEE,
+        SNOW_GOLEM_THROW
     }
 
     private MobFirstPersonHandMath() {
@@ -73,6 +80,33 @@ public final class MobFirstPersonHandMath {
             boolean isNetherMelee,
             boolean hasHeldItem
     ) {
+        return classifyHandMode(
+                isDrowned, isZombieVariant, isEnderman, isSkeletonVariant,
+                isPiglinCrossbow, isNetherMelee,
+                false, false, false, false, false,
+                hasHeldItem, false
+        );
+    }
+
+    /**
+     * Full classification covering steady bare-hand modes, player-style held weapons, and
+     * attack/cast-only first-person arms (Iron Golem, Warden, Evoker, unarmed Illagers/Vex, Snow Golem).
+     */
+    public static FirstPersonHandMode classifyHandMode(
+            boolean isDrowned,
+            boolean isZombieVariant,
+            boolean isEnderman,
+            boolean isSkeletonVariant,
+            boolean isPiglinCrossbow,
+            boolean isNetherMelee,
+            boolean isIronGolem,
+            boolean isWarden,
+            boolean isEvoker,
+            boolean isIllagerMelee,
+            boolean isSnowGolem,
+            boolean hasHeldItem,
+            boolean hasAttackOrCastMotion
+    ) {
         if (hasHeldItem) {
             return FirstPersonHandMode.PLAYER_HELD_ITEMS;
         }
@@ -93,6 +127,24 @@ public final class MobFirstPersonHandMath {
         }
         if (isNetherMelee) {
             return FirstPersonHandMode.NETHER_MELEE;
+        }
+        if (!hasAttackOrCastMotion) {
+            return FirstPersonHandMode.NONE;
+        }
+        if (isIronGolem) {
+            return FirstPersonHandMode.IRON_GOLEM_ATTACK;
+        }
+        if (isWarden) {
+            return FirstPersonHandMode.WARDEN_ATTACK;
+        }
+        if (isEvoker) {
+            return FirstPersonHandMode.EVOKER_CAST;
+        }
+        if (isIllagerMelee) {
+            return FirstPersonHandMode.ILLAGER_MELEE;
+        }
+        if (isSnowGolem) {
+            return FirstPersonHandMode.SNOW_GOLEM_THROW;
         }
         return FirstPersonHandMode.NONE;
     }
@@ -203,5 +255,50 @@ public final class MobFirstPersonHandMath {
         }
         float remaining = 1.0f - (elapsedMs / (float) SHOT_RECOIL_DURATION_MS);
         return remaining * remaining;
+    }
+
+    /**
+     * Normalized Iron Golem double-arm slam progress in [0, 1] across {@link #IRON_GOLEM_ATTACK_TICKS}.
+     */
+    public static float computeIronGolemSlamProgress(int attackTicksLeft, float tickDelta) {
+        if (attackTicksLeft <= 0) {
+            return 0.0f;
+        }
+        float clampedDelta = MathHelper.clamp(tickDelta, 0.0f, 1.0f);
+        float remaining = MathHelper.clamp(attackTicksLeft - clampedDelta, 0.0f, (float) IRON_GOLEM_ATTACK_TICKS);
+        return MathHelper.clamp(1.0f - (remaining / (float) IRON_GOLEM_ATTACK_TICKS), 0.0f, 1.0f);
+    }
+
+    /**
+     * Smooth upward strike envelope in [0, 1] peaking early and settling cleanly to 0 at start/end.
+     */
+    public static float computeIronGolemSlamLift(float slamProgress) {
+        if (slamProgress <= 0.0f || slamProgress >= 1.0f) {
+            return 0.0f;
+        }
+        return MathHelper.clamp(MathHelper.sin(MathHelper.sqrt(slamProgress) * (float) Math.PI), 0.0f, 1.0f);
+    }
+
+    /**
+     * Normalized Warden Sonic Boom charge progress in [0, 1] across {@link #WARDEN_SONIC_CHARGE_TICKS}.
+     */
+    public static float computeWardenSonicChargeProgress(int abilityStateTicks, float tickDelta) {
+        if (abilityStateTicks <= 0) {
+            return 0.0f;
+        }
+        float clampedDelta = MathHelper.clamp(tickDelta, 0.0f, 1.0f);
+        float remaining = MathHelper.clamp(abilityStateTicks - clampedDelta, 0.0f, (float) WARDEN_SONIC_CHARGE_TICKS);
+        return MathHelper.clamp(1.0f - (remaining / (float) WARDEN_SONIC_CHARGE_TICKS), 0.0f, 1.0f);
+    }
+
+    /**
+     * Smooth entry ramp in [0, 1] lifting Warden arms into view over the initial charge window.
+     */
+    public static float computeWardenSonicRaiseFactor(float chargeProgress) {
+        if (chargeProgress <= 0.0f) {
+            return 0.0f;
+        }
+        float ramp = MathHelper.clamp(chargeProgress / 0.18f, 0.0f, 1.0f);
+        return MathHelper.sin(ramp * (float) (Math.PI * 0.5));
     }
 }

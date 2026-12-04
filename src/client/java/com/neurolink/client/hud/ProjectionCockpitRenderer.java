@@ -13,16 +13,19 @@ import com.neurolink.logic.ProjectionMobRegistry.MobProfile;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.entity.CrossbowUser;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.BlazeEntity;
 import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.DrownedEntity;
 import net.minecraft.entity.mob.GhastEntity;
+import net.minecraft.entity.mob.GuardianEntity;
 import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.mob.PiglinEntity;
+import net.minecraft.entity.mob.ShulkerEntity;
 import net.minecraft.entity.mob.SkeletonEntity;
 import net.minecraft.entity.mob.StrayEntity;
+import net.minecraft.entity.mob.WardenEntity;
 import net.minecraft.entity.passive.AllayEntity;
 import net.minecraft.entity.passive.AxolotlEntity;
 import net.minecraft.entity.passive.BatEntity;
@@ -298,9 +301,9 @@ public final class ProjectionCockpitRenderer {
             return;
         }
 
-        if (mob instanceof PiglinEntity piglin && ClientProjectionState.getAbilityStateTicks() > 0) {
-            ItemStack main = piglin.getMainHandStack();
-            ItemStack off = piglin.getOffHandStack();
+        if (mob instanceof CrossbowUser && ClientProjectionState.getAbilityStateTicks() > 0) {
+            ItemStack main = mob.getMainHandStack();
+            ItemStack off = mob.getOffHandStack();
             ItemStack cb = main.getItem() instanceof CrossbowItem ? main : (off.getItem() instanceof CrossbowItem ? off : ItemStack.EMPTY);
             if (!cb.isEmpty()) {
                 int pullTime = Math.max(10, CrossbowItem.getPullTime(cb));
@@ -414,6 +417,15 @@ public final class ProjectionCockpitRenderer {
         }
         if (mob instanceof GhastEntity) {
             return "hud.neurolink.cockpit.ghast_charging";
+        }
+        if (mob instanceof GuardianEntity) {
+            return "hud.neurolink.cockpit.guardian_laser";
+        }
+        if (mob instanceof ShulkerEntity) {
+            return "hud.neurolink.cockpit.shulker_peek";
+        }
+        if (mob instanceof WardenEntity) {
+            return "hud.neurolink.cockpit.warden_sonic";
         }
         return null;
     }

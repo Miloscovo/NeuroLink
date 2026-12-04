@@ -47,7 +47,7 @@ public abstract class ActiveTargetGoalMixin<T extends LivingEntity> extends Trac
         List<NeuralBodyEntity> bodies = this.mob.getWorld().getEntitiesByClass(
                 NeuralBodyEntity.class,
                 this.getSearchBox(this.getFollowRange()),
-                LivingEntity::isAlive
+                body -> body.isAlive() && !body.isOwnerProtected() && body.canTakeDamage()
         );
         if (bodies.isEmpty()) {
             return;

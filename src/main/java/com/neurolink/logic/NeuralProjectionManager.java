@@ -197,8 +197,7 @@ public final class NeuralProjectionManager {
                 mob,
                 player.getUuid(),
                 mobComp.isControlledByPlayer(),
-                mobComp.getOwnerUuid(),
-                mobComp.isCreeperWeakened()
+                mobComp.getOwnerUuid()
         );
         switch (check) {
             case NOT_SUPPORTED -> {
@@ -222,10 +221,6 @@ public final class NeuralProjectionManager {
             }
             case ALREADY_CONTROLLED -> {
                 player.sendMessage(Text.translatable("message.neurolink.proj_owned_by_other"), true);
-                return;
-            }
-            case CREEPER_NOT_WEAKENED -> {
-                player.sendMessage(Text.translatable("message.neurolink.proj_creeper_condition"), true);
                 return;
             }
             case VALID -> {

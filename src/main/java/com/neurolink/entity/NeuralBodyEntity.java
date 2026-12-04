@@ -3,6 +3,7 @@ package com.neurolink.entity;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.logic.NeuralProjectionManager;
+import com.neurolink.logic.NeuralProjectionRules;
 import com.neurolink.network.ModNetworking;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
@@ -12,15 +13,18 @@ import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.data.DataTracker;
 import net.minecraft.entity.data.TrackedData;
 import net.minecraft.entity.data.TrackedDataHandlerRegistry;
+import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.PathAwareEntity;
+import net.minecraft.entity.mob.WardenEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.particle.ParticleTypes;
+import net.minecraft.registry.tag.DamageTypeTags;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
+import net.minecraft.util.math.Box;
 import net.minecraft.world.World;
 
 import java.util.Optional;
@@ -41,6 +45,10 @@ public class NeuralBodyEntity extends PathAwareEntity {
             TrackedDataHandlerRegistry.INTEGER
     );
     private static final TrackedData<Boolean> INTERFACE_POWERED = DataTracker.registerData(
+            NeuralBodyEntity.class,
+            TrackedDataHandlerRegistry.BOOLEAN
+    );
+    private static final TrackedData<Boolean> OWNER_PROTECTED = DataTracker.registerData(
             NeuralBodyEntity.class,
             TrackedDataHandlerRegistry.BOOLEAN
     );
@@ -66,6 +74,21 @@ public class NeuralBodyEntity extends PathAwareEntity {
         this.dataTracker.startTracking(OWNER_UUID, Optional.empty());
         this.dataTracker.startTracking(INTERFACE_TIER, 0);
         this.dataTracker.startTracking(INTERFACE_POWERED, false);
+        this.dataTracker.startTracking(OWNER_PROTECTED, false);
+    }
+
+    public boolean isOwnerProtected() {
+        return this.dataTracker.get(OWNER_PROTECTED);
+    }
+
+    @Override
+    public boolean canTakeDamage() {
+        return !isOwnerProtected() && super.canTakeDamage();
+    }
+
+    @Override
+    public boolean isImmuneToExplosion() {
+        return isOwnerProtected() || super.isImmuneToExplosion();
     }
 
     public int getInterfaceTier() {
@@ -95,7 +118,42 @@ public class NeuralBodyEntity extends PathAwareEntity {
         this.setCustomNameVisible(true);
         syncArmorFromPlayer(player);
         syncInterfaceAppearance(ModComponents.PLAYER_NEURAL.get(player));
+        syncOwnerProtection(player);
         this.setHealth(Math.max(1.0f, Math.min(this.getMaxHealth(), player.getHealth())));
+    }
+
+    private void syncOwnerProtection(ServerPlayerEntity owner) {
+        boolean protectedNow = NeuralProjectionRules.shouldOwnerHaveImmunity(
+                owner.isCreative(),
+                owner.isSpectator(),
+                owner.getAbilities().invulnerable
+        );
+        boolean wasProtected = isOwnerProtected();
+        if (wasProtected != protectedNow) {
+            this.dataTracker.set(OWNER_PROTECTED, protectedNow);
+        }
+        if (this.isInvulnerable() != protectedNow) {
+            this.setInvulnerable(protectedNow);
+        }
+        if (protectedNow && !wasProtected) {
+            clearMobAggro(owner.getServerWorld());
+        }
+    }
+
+    private void clearMobAggro(ServerWorld world) {
+        Box box = this.getBoundingBox().expand(64.0, 32.0, 64.0);
+        for (MobEntity nearby : world.getEntitiesByClass(MobEntity.class, box, mob -> mob != this && mob.isAlive())) {
+            if (nearby.getTarget() == this) {
+                nearby.setTarget(null);
+                nearby.setAttacking(false);
+            }
+            if (nearby.getAttacker() == this) {
+                nearby.setAttacker(null);
+            }
+            if (nearby instanceof WardenEntity warden) {
+                warden.removeSuspect(this);
+            }
+        }
     }
 
     private void syncInterfaceAppearance(PlayerNeuralComponent comp) {
@@ -169,6 +227,7 @@ public class NeuralBodyEntity extends PathAwareEntity {
 
         syncArmorFromPlayer(owner);
         syncInterfaceAppearance(comp);
+        syncOwnerProtection(owner);
         this.setHealth(Math.max(1.0f, Math.min(this.getMaxHealth(), owner.getHealth())));
     }
 
@@ -183,6 +242,14 @@ public class NeuralBodyEntity extends PathAwareEntity {
         }
         ServerPlayerEntity owner = serverWorld.getServer().getPlayerManager().getPlayer(ownerId.get());
         if (owner == null || !owner.isAlive()) {
+            return false;
+        }
+        syncOwnerProtection(owner);
+        if (!NeuralProjectionRules.shouldAllowBodyDamage(
+                isOwnerProtected(),
+                source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY),
+                source.isSourceCreativePlayer()
+        )) {
             return false;
         }
 

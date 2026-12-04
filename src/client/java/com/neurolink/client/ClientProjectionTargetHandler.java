@@ -67,8 +67,7 @@ public final class ClientProjectionTargetHandler {
                 mob,
                 client.player.getUuid(),
                 mobComp.isControlledByPlayer(),
-                mobComp.getOwnerUuid(),
-                mobComp.isCreeperWeakened()
+                mobComp.getOwnerUuid()
         ) == TargetCheckResult.VALID;
     }
 

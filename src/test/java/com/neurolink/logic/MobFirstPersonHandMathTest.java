@@ -21,6 +21,46 @@ class MobFirstPersonHandMathTest {
         assertEquals(FirstPersonHandMode.PLAYER_HELD_ITEMS,
                 MobFirstPersonHandMath.classifyHandMode(false, false, false, false, false, true, true));
         assertEquals(FirstPersonHandMode.NONE, MobFirstPersonHandMath.classifyHandMode(false, false, false, false));
+
+        // Attack/cast-only arm mobs remain hidden when idle and appear during attack/cast or held-item views
+        assertEquals(FirstPersonHandMode.NONE, MobFirstPersonHandMath.classifyHandMode(
+                false, false, false, false, false, false,
+                true, false, false, false, false, false, false));
+        assertEquals(FirstPersonHandMode.IRON_GOLEM_ATTACK, MobFirstPersonHandMath.classifyHandMode(
+                false, false, false, false, false, false,
+                true, false, false, false, false, false, true));
+        assertEquals(FirstPersonHandMode.WARDEN_ATTACK, MobFirstPersonHandMath.classifyHandMode(
+                false, false, false, false, false, false,
+                false, true, false, false, false, false, true));
+        assertEquals(FirstPersonHandMode.EVOKER_CAST, MobFirstPersonHandMath.classifyHandMode(
+                false, false, false, false, false, false,
+                false, false, true, false, false, false, true));
+        assertEquals(FirstPersonHandMode.ILLAGER_MELEE, MobFirstPersonHandMath.classifyHandMode(
+                false, false, false, false, false, false,
+                false, false, false, true, false, false, true));
+        assertEquals(FirstPersonHandMode.SNOW_GOLEM_THROW, MobFirstPersonHandMath.classifyHandMode(
+                false, false, false, false, false, false,
+                false, false, false, false, true, false, true));
+        assertEquals(FirstPersonHandMode.PLAYER_HELD_ITEMS, MobFirstPersonHandMath.classifyHandMode(
+                false, false, false, false, false, false,
+                false, false, false, true, false, true, true));
+    }
+
+    @Test
+    void ironGolemAndWardenAttackCurvesStayBounded() {
+        assertEquals(0.0f, MobFirstPersonHandMath.computeIronGolemSlamProgress(0, 0.5f), 1e-6f);
+        assertEquals(0.0f, MobFirstPersonHandMath.computeIronGolemSlamLift(0.0f), 1e-6f);
+        assertEquals(0.0f, MobFirstPersonHandMath.computeIronGolemSlamLift(1.0f), 1e-6f);
+
+        float midGolemProg = MobFirstPersonHandMath.computeIronGolemSlamProgress(5, 0.0f);
+        assertEquals(0.5f, midGolemProg, 1e-6f);
+        assertTrue(MobFirstPersonHandMath.computeIronGolemSlamLift(midGolemProg) > 0.7f);
+
+        assertEquals(0.0f, MobFirstPersonHandMath.computeWardenSonicChargeProgress(0, 0.0f), 1e-6f);
+        assertEquals(0.0f, MobFirstPersonHandMath.computeWardenSonicRaiseFactor(0.0f), 1e-6f);
+        float midCharge = MobFirstPersonHandMath.computeWardenSonicChargeProgress(11, 0.0f);
+        assertEquals(0.5f, midCharge, 1e-6f);
+        assertEquals(1.0f, MobFirstPersonHandMath.computeWardenSonicRaiseFactor(midCharge), 1e-6f);
     }
 
     @Test

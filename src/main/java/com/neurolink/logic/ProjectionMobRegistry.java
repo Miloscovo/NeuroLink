@@ -4,18 +4,30 @@ import net.minecraft.entity.mob.BlazeEntity;
 import net.minecraft.entity.mob.CaveSpiderEntity;
 import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.DrownedEntity;
+import net.minecraft.entity.mob.ElderGuardianEntity;
 import net.minecraft.entity.mob.EndermanEntity;
+import net.minecraft.entity.mob.EndermiteEntity;
+import net.minecraft.entity.mob.EvokerEntity;
 import net.minecraft.entity.mob.GhastEntity;
+import net.minecraft.entity.mob.GuardianEntity;
 import net.minecraft.entity.mob.HoglinEntity;
 import net.minecraft.entity.mob.MagmaCubeEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.PhantomEntity;
 import net.minecraft.entity.mob.PiglinBruteEntity;
 import net.minecraft.entity.mob.PiglinEntity;
+import net.minecraft.entity.mob.PillagerEntity;
+import net.minecraft.entity.mob.RavagerEntity;
+import net.minecraft.entity.mob.ShulkerEntity;
+import net.minecraft.entity.mob.SilverfishEntity;
 import net.minecraft.entity.mob.SkeletonEntity;
 import net.minecraft.entity.mob.SlimeEntity;
 import net.minecraft.entity.mob.SpiderEntity;
 import net.minecraft.entity.mob.StrayEntity;
+import net.minecraft.entity.mob.VexEntity;
+import net.minecraft.entity.mob.VindicatorEntity;
+import net.minecraft.entity.mob.WardenEntity;
+import net.minecraft.entity.mob.WitchEntity;
 import net.minecraft.entity.mob.WitherSkeletonEntity;
 import net.minecraft.entity.mob.ZoglinEntity;
 import net.minecraft.entity.mob.ZombieEntity;
@@ -280,6 +292,67 @@ public final class ProjectionMobRegistry {
                     "creeper", CreeperEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     NeuralEnergyRules.PROJECTION_CREEPER_COST, MovementKind.GROUND_AGILE,
                     0.23, 0.14, 0.42, false, 0, "hud.neurolink.creeper_fuse"
+            ),
+            // Assault Hijack Stage 3: Illagers, Raid, Relic Elites & Deep Dark (ElderGuardian precedes Guardian)
+            new MobProfile(
+                    "silverfish", SilverfishEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    9, MovementKind.GROUND_AGILE,
+                    0.29, 0.14, 0.40, false, 32, "hud.neurolink.cockpit.skill_silverfish"
+            ),
+            new MobProfile(
+                    "endermite", EndermiteEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    10, MovementKind.GROUND_AGILE,
+                    0.29, 0.14, 0.40, false, 44, "hud.neurolink.cockpit.skill_endermite"
+            ),
+            new MobProfile(
+                    "pillager", PillagerEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    14, MovementKind.GROUND_AGILE,
+                    0.26, 0.14, 0.42, false, 8, "hud.neurolink.cockpit.skill_pillager"
+            ),
+            new MobProfile(
+                    "vindicator", VindicatorEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    16, MovementKind.GROUND_AGILE,
+                    0.30, 0.14, 0.44, false, 44, "hud.neurolink.cockpit.skill_vindicator"
+            ),
+            new MobProfile(
+                    "witch", WitchEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    16, MovementKind.GROUND_AGILE,
+                    0.24, 0.14, 0.42, false, 120, "hud.neurolink.cockpit.skill_witch"
+            ),
+            new MobProfile(
+                    "vex", VexEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    18, MovementKind.AERIAL_3D,
+                    0.44, 0.34, 0.0, true, 34, "hud.neurolink.cockpit.skill_vex"
+            ),
+            new MobProfile(
+                    "evoker", EvokerEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    19, MovementKind.GROUND_AGILE,
+                    0.25, 0.14, 0.42, false, 50, "hud.neurolink.cockpit.skill_evoker"
+            ),
+            new MobProfile(
+                    "elder_guardian", ElderGuardianEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    32, MovementKind.AQUATIC_3D,
+                    0.36, 0.28, 0.34, false, 60, "hud.neurolink.cockpit.skill_elder_guardian"
+            ),
+            new MobProfile(
+                    "guardian", GuardianEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    20, MovementKind.AQUATIC_3D,
+                    0.40, 0.32, 0.38, false, 54, "hud.neurolink.cockpit.skill_guardian"
+            ),
+            new MobProfile(
+                    "shulker", ShulkerEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    20, MovementKind.GROUND_HEAVY,
+                    0.0, 0.0, 0.0, false, 45, "hud.neurolink.cockpit.skill_shulker"
+            ),
+            new MobProfile(
+                    "ravager", RavagerEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    24, MovementKind.GROUND_AGILE,
+                    0.32, 0.14, 0.44, false, 60, "hud.neurolink.cockpit.skill_ravager"
+            ),
+            new MobProfile(
+                    "warden", WardenEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    40, MovementKind.GROUND_AGILE,
+                    0.30, 0.16, 0.46, false, 80, "hud.neurolink.cockpit.skill_warden"
             ),
             // Assault Hijack Stage 2: Nether hostiles (ZombifiedPiglin precedes Zombie; WitherSkeleton precedes Skeleton)
             new MobProfile(

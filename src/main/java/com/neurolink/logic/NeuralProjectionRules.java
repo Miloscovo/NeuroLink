@@ -2,8 +2,6 @@ package com.neurolink.logic;
 
 import com.neurolink.item.NeuralInterfaceItem;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.item.ItemStack;
 
@@ -23,7 +21,6 @@ public final class NeuralProjectionRules {
         NEED_HIGHER_TIER,
         MISSING_CHIP,
         ALREADY_CONTROLLED,
-        CREEPER_NOT_WEAKENED,
         VALID
     }
 
@@ -36,18 +33,29 @@ public final class NeuralProjectionRules {
                 .orElse(null);
     }
 
-    public static boolean canHijackCreeper(float hp, float maxHp, boolean hasWeaknessOrSlowness) {
-        return maxHp > 0.0f && (hp <= maxHp * 0.5f || hasWeaknessOrSlowness);
+    /**
+     * Creative/Spectator/invulnerable owners shield their physical body proxy from mob targeting.
+     */
+    public static boolean shouldOwnerHaveImmunity(
+            boolean isCreative,
+            boolean isSpectator,
+            boolean abilitiesInvulnerable
+    ) {
+        return isCreative || isSpectator || abilitiesInvulnerable;
     }
 
-    public static boolean canHijackCreeper(CreeperEntity creeper, boolean syncedWeakenedFlag) {
-        if (creeper == null) {
-            return false;
+    /**
+     * Protected bodies ignore mob/environmental damage while preserving void, /kill, and Creative cleanup.
+     */
+    public static boolean shouldAllowBodyDamage(
+            boolean ownerProtected,
+            boolean bypassesInvulnerability,
+            boolean creativeAttacker
+    ) {
+        if (!ownerProtected) {
+            return true;
         }
-        boolean effectWeakened = syncedWeakenedFlag
-                || creeper.hasStatusEffect(StatusEffects.WEAKNESS)
-                || creeper.hasStatusEffect(StatusEffects.SLOWNESS);
-        return canHijackCreeper(creeper.getHealth(), creeper.getMaxHealth(), effectWeakened);
+        return bypassesInvulnerability || creativeAttacker;
     }
 
     public static TargetCheckResult evaluateEligibility(
@@ -55,9 +63,7 @@ public final class NeuralProjectionRules {
             int interfaceTier,
             int requiredChipTier,
             boolean hasRequiredChip,
-            boolean alreadyControlled,
-            boolean isCreeper,
-            boolean creeperWeakenedOrHalfHp
+            boolean alreadyControlled
     ) {
         if (!hasPoweredProjectableInterface) {
             return TargetCheckResult.NO_INTERFACE_OR_POWER;
@@ -71,9 +77,6 @@ public final class NeuralProjectionRules {
         if (alreadyControlled) {
             return TargetCheckResult.ALREADY_CONTROLLED;
         }
-        if (isCreeper && !creeperWeakenedOrHalfHp) {
-            return TargetCheckResult.CREEPER_NOT_WEAKENED;
-        }
         return TargetCheckResult.VALID;
     }
 
@@ -82,8 +85,7 @@ public final class NeuralProjectionRules {
             Entity entity,
             UUID viewerUuid,
             boolean controlledByPlayer,
-            UUID controllerUuid,
-            boolean creeperWeakened
+            UUID controllerUuid
     ) {
         if (!(entity instanceof MobEntity mob) || !mob.isAlive()) {
             return TargetCheckResult.NOT_SUPPORTED;
@@ -98,16 +100,12 @@ public final class NeuralProjectionRules {
                 && NeuralInterfaceItem.getEnergy(equippedInterface) > 0;
         int tier = hasPoweredProjectableInterface ? ((NeuralInterfaceItem) equippedInterface.getItem()).getTier() : 0;
         boolean hasChip = hasPoweredProjectableInterface && NeuralInterfaceItem.hasChip(equippedInterface, requiredChip);
-        boolean isCreeper = mob instanceof CreeperEntity;
-        boolean creeperReady = !isCreeper || canHijackCreeper((CreeperEntity) mob, creeperWeakened);
         return evaluateEligibility(
                 hasPoweredProjectableInterface,
                 tier,
                 requiredChip.tier(),
                 hasChip,
-                controlledByPlayer,
-                isCreeper,
-                creeperReady
+                controlledByPlayer
         );
     }
 }

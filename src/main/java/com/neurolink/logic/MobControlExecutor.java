@@ -6,9 +6,14 @@ import com.neurolink.entity.NeuralBodyEntity;
 import com.neurolink.logic.ProjectionMobRegistry.MobProfile;
 import com.neurolink.mixin.BlazeEntityAccessor;
 import com.neurolink.mixin.CreeperEntityAccessor;
+import com.neurolink.mixin.GuardianEntityAccessor;
 import com.neurolink.mixin.IronGolemEntityAccessor;
+import com.neurolink.mixin.ShulkerEntityAccessor;
+import com.neurolink.mixin.SpellcastingIllagerEntityAccessor;
+import com.neurolink.mixin.VexEntityAccessor;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Fertilizable;
+import net.minecraft.entity.CrossbowUser;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityStatuses;
 import net.minecraft.entity.ItemEntity;
@@ -20,8 +25,13 @@ import net.minecraft.entity.mob.BlazeEntity;
 import net.minecraft.entity.mob.CaveSpiderEntity;
 import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.DrownedEntity;
+import net.minecraft.entity.mob.ElderGuardianEntity;
 import net.minecraft.entity.mob.EndermanEntity;
+import net.minecraft.entity.mob.EndermiteEntity;
+import net.minecraft.entity.mob.EvokerEntity;
+import net.minecraft.entity.mob.EvokerFangsEntity;
 import net.minecraft.entity.mob.GhastEntity;
+import net.minecraft.entity.mob.GuardianEntity;
 import net.minecraft.entity.mob.HoglinEntity;
 import net.minecraft.entity.mob.HostileEntity;
 import net.minecraft.entity.mob.MagmaCubeEntity;
@@ -29,11 +39,19 @@ import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.PhantomEntity;
 import net.minecraft.entity.mob.PiglinBruteEntity;
 import net.minecraft.entity.mob.PiglinEntity;
+import net.minecraft.entity.mob.PillagerEntity;
+import net.minecraft.entity.mob.RavagerEntity;
+import net.minecraft.entity.mob.ShulkerEntity;
+import net.minecraft.entity.mob.SilverfishEntity;
 import net.minecraft.entity.mob.SkeletonEntity;
 import net.minecraft.entity.mob.SkeletonHorseEntity;
 import net.minecraft.entity.mob.SlimeEntity;
 import net.minecraft.entity.mob.SpiderEntity;
 import net.minecraft.entity.mob.StrayEntity;
+import net.minecraft.entity.mob.VexEntity;
+import net.minecraft.entity.mob.VindicatorEntity;
+import net.minecraft.entity.mob.WardenEntity;
+import net.minecraft.entity.mob.WitchEntity;
 import net.minecraft.entity.mob.WitherSkeletonEntity;
 import net.minecraft.entity.mob.ZoglinEntity;
 import net.minecraft.entity.mob.ZombieEntity;
@@ -79,8 +97,10 @@ import net.minecraft.entity.projectile.ArrowEntity;
 import net.minecraft.entity.projectile.FireballEntity;
 import net.minecraft.entity.projectile.LlamaSpitEntity;
 import net.minecraft.entity.projectile.PersistentProjectileEntity;
+import net.minecraft.entity.projectile.ShulkerBulletEntity;
 import net.minecraft.entity.projectile.SmallFireballEntity;
 import net.minecraft.entity.projectile.TridentEntity;
+import net.minecraft.entity.projectile.thrown.PotionEntity;
 import net.minecraft.entity.projectile.thrown.SnowballEntity;
 import net.minecraft.item.BowItem;
 import net.minecraft.item.CrossbowItem;
@@ -89,6 +109,9 @@ import net.minecraft.item.Items;
 import net.minecraft.particle.BlockStateParticleEffect;
 import net.minecraft.particle.ParticleEffect;
 import net.minecraft.particle.ParticleTypes;
+import net.minecraft.potion.Potion;
+import net.minecraft.potion.PotionUtil;
+import net.minecraft.potion.Potions;
 import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -100,6 +123,7 @@ import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
@@ -131,7 +155,15 @@ public final class MobControlExecutor {
             SoundEvents.ENTITY_PARROT_IMITATE_PHANTOM
     };
 
+    private static final Potion[] WITCH_ATTACK_POTIONS = {
+            Potions.POISON,
+            Potions.WEAKNESS,
+            Potions.SLOWNESS,
+            Potions.HARMING
+    };
+
     private static final Map<UUID, ControlInput> LATEST_INPUTS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> WITCH_POTION_CYCLE = new ConcurrentHashMap<>();
 
     private MobControlExecutor() {
     }
@@ -176,7 +208,12 @@ public final class MobControlExecutor {
      * Normalizes resting/roosting/sitting mob poses upon entering consciousness projection.
      */
     public static void onStartControl(MobEntity mob) {
-        if (mob instanceof BatEntity bat) {
+        if (mob instanceof CreeperEntity creeper) {
+            creeper.setFuseSpeed(-1);
+            CreeperEntityAccessor accessor = (CreeperEntityAccessor) creeper;
+            accessor.neurolink$setCurrentFuseTime(0);
+            accessor.neurolink$setLastFuseTime(0);
+        } else if (mob instanceof BatEntity bat) {
             bat.setRoosting(false);
         } else if (mob instanceof CatEntity cat) {
             cat.setSitting(false);
@@ -247,6 +284,21 @@ public final class MobControlExecutor {
         } else if (mob instanceof DrownedEntity drowned) {
             drowned.clearActiveItem();
             drowned.setAttacking(false);
+        } else if (mob instanceof PillagerEntity pillager) {
+            pillager.clearActiveItem();
+            pillager.setCharging(false);
+        } else if (mob instanceof VexEntity vex) {
+            vex.setCharging(false);
+            vex.noClip = false;
+        } else if (mob instanceof EvokerEntity evoker) {
+            setEvokerFangsSpell(evoker, 0);
+        } else if (mob instanceof WitchEntity witch) {
+            witch.setDrinking(false);
+        } else if (mob instanceof GuardianEntity guardian) {
+            ((GuardianEntityAccessor) guardian).neurolink$setBeamTarget(0);
+            ((GuardianEntityAccessor) guardian).neurolink$setSpikesRetracted(true);
+        } else if (mob instanceof ShulkerEntity shulker) {
+            ((ShulkerEntityAccessor) shulker).neurolink$setPeekAmount(0);
         }
     }
 
@@ -264,6 +316,24 @@ public final class MobControlExecutor {
 
         if (mob instanceof BatEntity bat && bat.isRoosting()) {
             bat.setRoosting(false);
+        } else if (mob instanceof VexEntity vex) {
+            VexEntityAccessor vexAcc = (VexEntityAccessor) vex;
+            if (vexAcc.neurolink$isLifeCountdownActive() && vexAcc.neurolink$getLifeTicks() < 100) {
+                vexAcc.neurolink$setLifeTicks(100);
+            }
+            if (comp.getAbilityCooldownTicks() <= 16 && vex.isCharging()) {
+                vex.setCharging(false);
+            }
+        } else if (mob instanceof EvokerEntity evoker && evoker.isSpellcasting()) {
+            SpellcastingIllagerEntityAccessor acc = (SpellcastingIllagerEntityAccessor) evoker;
+            int nextSpell = acc.neurolink$getSpellTicks() - 1;
+            if (nextSpell <= 0) {
+                setEvokerFangsSpell(evoker, 0);
+            } else {
+                acc.neurolink$setSpellTicks(nextSpell);
+            }
+        } else if (mob instanceof WitchEntity witch && comp.getAbilityCooldownTicks() <= 90 && witch.isDrinking()) {
+            witch.setDrinking(false);
         }
 
         int cooldown = comp.getAbilityCooldownTicks();
@@ -463,24 +533,25 @@ public final class MobControlExecutor {
                 mob.setVelocity(mob.getVelocity().lerp(targetVel, lerpFactor));
             }
             case AQUATIC_3D -> {
+                double beamSlow = (mob instanceof GuardianEntity && comp.getAbilityStateTicks() > 0) ? 0.55 : 1.0;
                 if (mob.isTouchingWater()) {
                     mob.setNoGravity(true);
                     mob.fallDistance = 0.0f;
-                    double vertical = (input.jump ? profile.verticalSpeed() : 0.0)
-                            - (input.sneak ? profile.verticalSpeed() : 0.0);
+                    double vertical = ((input.jump ? profile.verticalSpeed() : 0.0)
+                            - (input.sneak ? profile.verticalSpeed() : 0.0)) * beamSlow;
                     if (input.jump && !mob.isSubmergedInWater()) {
                         vertical = Math.max(vertical, profile.jumpVelocity());
                     }
                     Vec3d targetVel = new Vec3d(
-                            moveDir.x * profile.moveSpeed(),
+                            moveDir.x * profile.moveSpeed() * beamSlow,
                             vertical,
-                            moveDir.z * profile.moveSpeed()
+                            moveDir.z * profile.moveSpeed() * beamSlow
                     );
                     mob.setVelocity(mob.getVelocity().lerp(targetVel, 0.45));
                 } else {
                     mob.setNoGravity(false);
-                    double flopSpeed = mob instanceof DolphinEntity ? 0.09 : 0.06;
-                    double flopJump = mob instanceof DolphinEntity ? 0.34 : 0.22;
+                    double flopSpeed = mob instanceof DolphinEntity ? 0.09 : (mob instanceof GuardianEntity ? 0.08 : 0.06);
+                    double flopJump = mob instanceof DolphinEntity ? 0.34 : (mob instanceof GuardianEntity ? 0.28 : 0.22);
                     applyGroundVelocity(mob, moveDir, flopSpeed, flopJump, 0.0, input.jump, false);
                 }
             }
@@ -558,16 +629,25 @@ public final class MobControlExecutor {
                         spider.setVelocity(vel.x, input.sneak ? -0.15 : 0.28, vel.z);
                     }
                 } else {
-                    boolean drawingProjectile = (mob instanceof AbstractSkeletonEntity || mob instanceof PiglinEntity)
+                    boolean drawingProjectile = (mob instanceof AbstractSkeletonEntity
+                            || mob instanceof PiglinEntity
+                            || mob instanceof PillagerEntity
+                            || mob instanceof WardenEntity)
                             && comp.getAbilityStateTicks() > 0;
                     double drawSlow = drawingProjectile ? 0.45 : 1.0;
                     applyGroundVelocity(mob, moveDir, profile.moveSpeed() * drawSlow, profile.jumpVelocity(), 0.0, input.jump, true);
                 }
             }
             case GROUND_HEAVY -> {
-                mob.setNoGravity(false);
-                mob.setJumping(false);
-                applyGroundVelocity(mob, moveDir, profile.moveSpeed(), 0.0, 0.0, input.jump, false);
+                if (mob instanceof ShulkerEntity) {
+                    mob.setNoGravity(false);
+                    mob.setJumping(false);
+                    mob.setVelocity(Vec3d.ZERO);
+                } else {
+                    mob.setNoGravity(false);
+                    mob.setJumping(false);
+                    applyGroundVelocity(mob, moveDir, profile.moveSpeed(), 0.0, 0.0, input.jump, false);
+                }
             }
         }
         mob.velocityDirty = true;
@@ -651,13 +731,31 @@ public final class MobControlExecutor {
         if (mob instanceof PiglinEntity piglin
                 && (piglin.getMainHandStack().getItem() instanceof CrossbowItem
                 || piglin.getOffHandStack().getItem() instanceof CrossbowItem)) {
-            handlePiglinCrossbowControl(player, comp, piglin, input);
+            handleCrossbowUserControl(player, comp, piglin, piglin, SoundEvents.ENTITY_PIGLIN_ANGRY, input);
+            return;
+        }
+        if (mob instanceof PillagerEntity pillager
+                && (pillager.getMainHandStack().getItem() instanceof CrossbowItem
+                || pillager.getOffHandStack().getItem() instanceof CrossbowItem)) {
+            handleCrossbowUserControl(player, comp, pillager, pillager, SoundEvents.ENTITY_PILLAGER_HURT, input);
             return;
         }
         if (mob instanceof DrownedEntity drowned
                 && (drowned.getMainHandStack().isOf(Items.TRIDENT)
                 || drowned.getOffHandStack().isOf(Items.TRIDENT))) {
             handleDrownedTridentControl(player, comp, drowned, profile, input);
+            return;
+        }
+        if (mob instanceof GuardianEntity guardian) {
+            handleGuardianAbility(player, comp, guardian, profile, input);
+            return;
+        }
+        if (mob instanceof ShulkerEntity shulker) {
+            handleShulkerAbility(player, comp, shulker, profile, input);
+            return;
+        }
+        if (mob instanceof WardenEntity warden) {
+            handleWardenAbility(player, comp, warden, profile, input);
             return;
         }
         if (mob instanceof BlazeEntity blaze) {
@@ -793,6 +891,72 @@ public final class MobControlExecutor {
         } else if (mob instanceof MerchantEntity merchant && rmbTriggered) {
             comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
             performVillagerGreet(merchant);
+        } else if (mob instanceof SilverfishEntity silverfish) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+                performLungeAttack(player, silverfish, input, 0.85, 0.28, 1.9, SoundEvents.ENTITY_SILVERFISH_STEP);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(10);
+                performMeleeStrike(player, silverfish, 1.8, 1.15, 0.25, SoundEvents.ENTITY_SILVERFISH_AMBIENT);
+            }
+        } else if (mob instanceof EndermiteEntity endermite) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(performTeleportBlink(player, endermite, input, 6.0, SoundEvents.ENTITY_ENDERMITE_STEP)
+                        ? profile.abilityCooldownTicks()
+                        : 4);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(10);
+                performMeleeStrike(player, endermite, 1.8, 1.15, 0.25, SoundEvents.ENTITY_ENDERMITE_AMBIENT);
+            }
+        } else if (mob instanceof PillagerEntity pillager) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(34);
+                performLungeAttack(player, pillager, input, 0.78, 0.24, 2.2, SoundEvents.ENTITY_PILLAGER_AMBIENT);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(14);
+                performMeleeStrike(player, pillager, 2.1, 1.25, 0.40, SoundEvents.ENTITY_PILLAGER_HURT);
+            }
+        } else if (mob instanceof VindicatorEntity vindicator) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+                performAxeBreakerDash(player, vindicator, input, SoundEvents.ENTITY_VINDICATOR_AMBIENT);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(14);
+                performMeleeStrike(player, vindicator, 2.3, 1.3, 0.50, SoundEvents.ENTITY_VINDICATOR_AMBIENT);
+            }
+        } else if (mob instanceof EvokerEntity evoker) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+                performEvokerFangsFan(evoker, input);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(24);
+                performEvokerFangsLine(evoker, input);
+            }
+        } else if (mob instanceof VexEntity vex) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+                vex.setCharging(true);
+                performVexPhaseDash(player, vex, input);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(12);
+                performMeleeStrike(player, vex, 2.1, 1.2, 0.36, SoundEvents.ENTITY_VEX_HURT);
+            }
+        } else if (mob instanceof WitchEntity witch) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+                performWitchSelfPotion(witch);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(22);
+                performWitchThrowPotion(witch, input);
+            }
+        } else if (mob instanceof RavagerEntity ravager) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+                performRavagerRoar(player, ravager, input);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(16);
+                performMeleeStrike(player, ravager, 2.8, 1.55, 0.78, SoundEvents.ENTITY_RAVAGER_ATTACK);
+            }
         } else if (mob instanceof ZombifiedPiglinEntity pigZombie) {
             if (rmbTriggered) {
                 comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
@@ -812,7 +976,7 @@ public final class MobControlExecutor {
         } else if (mob instanceof PiglinBruteEntity brute) {
             if (rmbTriggered) {
                 comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
-                performBruteCleave(player, brute, input);
+                performAxeBreakerDash(player, brute, input, SoundEvents.ENTITY_PIGLIN_BRUTE_ANGRY);
             } else if (input.attackPressed) {
                 comp.setAbilityCooldownTicks(16);
                 performMeleeStrike(player, brute, 2.3, 1.35, 0.52, SoundEvents.ENTITY_PIGLIN_BRUTE_ANGRY);
@@ -885,7 +1049,7 @@ public final class MobControlExecutor {
             }
         } else if (mob instanceof EndermanEntity enderman) {
             if (rmbTriggered) {
-                comp.setAbilityCooldownTicks(performEndermanBlink(player, enderman, input)
+                comp.setAbilityCooldownTicks(performTeleportBlink(player, enderman, input, 16.0, SoundEvents.ENTITY_ENDERMAN_TELEPORT)
                         ? profile.abilityCooldownTicks()
                         : 4);
             } else if (input.attackPressed) {
@@ -1269,6 +1433,7 @@ public final class MobControlExecutor {
         if (!(golem.getWorld() instanceof ServerWorld sw)) {
             return;
         }
+        golem.swingHand(Hand.MAIN_HAND);
         Vec3d look = Vec3d.fromPolar(input.pitch, input.yaw).normalize();
         SnowballEntity snowball = new SnowballEntity(sw, golem);
         snowball.setPosition(
@@ -1589,15 +1754,21 @@ public final class MobControlExecutor {
         performSlimeCrush(player, slime, 2.0, 1.2, true);
     }
 
-    private static boolean performEndermanBlink(ServerPlayerEntity player, EndermanEntity enderman, ControlInput input) {
-        if (!(enderman.getWorld() instanceof ServerWorld sw)) {
+    private static boolean performTeleportBlink(
+            ServerPlayerEntity player,
+            MobEntity mob,
+            ControlInput input,
+            double maxDistance,
+            SoundEvent sound
+    ) {
+        if (!(mob.getWorld() instanceof ServerWorld sw)) {
             return false;
         }
-        Vec3d start = enderman.getEyePos();
+        Vec3d start = mob.getEyePos();
         Vec3d look = Vec3d.fromPolar(input.pitch, input.yaw).normalize();
-        Vec3d end = start.add(look.multiply(16.0));
+        Vec3d end = start.add(look.multiply(maxDistance));
         BlockHitResult hit = sw.raycast(new RaycastContext(
-                start, end, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.ANY, enderman
+                start, end, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.ANY, mob
         ));
         Vec3d base = hit.getType() == HitResult.Type.MISS ? end : hit.getPos().subtract(look.multiply(0.65));
 
@@ -1606,22 +1777,20 @@ public final class MobControlExecutor {
             double tx = base.x;
             double ty = Math.floor(base.y) + dy;
             double tz = base.z;
-            Box destBox = enderman.getType().createSimpleBoundingBox(tx, ty, tz);
-            if (sw.isSpaceEmpty(enderman, destBox) && !sw.containsFluid(destBox)) {
-                sw.spawnParticles(ParticleTypes.PORTAL, enderman.getX(), enderman.getY() + 1.2, enderman.getZ(),
-                        18, 0.4, 0.8, 0.4, 0.15);
-                sw.playSound(null, enderman.getBlockPos(), SoundEvents.ENTITY_ENDERMAN_TELEPORT,
-                        SoundCategory.HOSTILE, 1.0f, 1.0f);
+            Box destBox = mob.getType().createSimpleBoundingBox(tx, ty, tz);
+            if (sw.isSpaceEmpty(mob, destBox) && !sw.containsFluid(destBox)) {
+                sw.spawnParticles(ParticleTypes.PORTAL, mob.getX(), mob.getY() + 0.6, mob.getZ(),
+                        16, 0.35, 0.5, 0.35, 0.12);
+                sw.playSound(null, mob.getBlockPos(), sound, SoundCategory.HOSTILE, 1.0f, 1.0f);
 
-                enderman.teleport(tx, ty, tz, false);
+                mob.teleport(tx, ty, tz, false);
                 player.requestTeleport(tx, ty, tz);
-                enderman.fallDistance = 0.0f;
-                enderman.swingHand(Hand.MAIN_HAND);
+                mob.fallDistance = 0.0f;
+                mob.swingHand(Hand.MAIN_HAND);
 
-                sw.spawnParticles(ParticleTypes.PORTAL, tx, ty + 1.2, tz,
-                        22, 0.45, 0.85, 0.45, 0.15);
-                sw.playSound(null, BlockPos.ofFloored(tx, ty, tz), SoundEvents.ENTITY_ENDERMAN_TELEPORT,
-                        SoundCategory.HOSTILE, 1.0f, 1.05f);
+                sw.spawnParticles(ParticleTypes.PORTAL, tx, ty + 0.6, tz,
+                        20, 0.4, 0.55, 0.4, 0.12);
+                sw.playSound(null, BlockPos.ofFloored(tx, ty, tz), sound, SoundCategory.HOSTILE, 1.0f, 1.05f);
                 return true;
             }
         }
@@ -1647,26 +1816,28 @@ public final class MobControlExecutor {
         }
     }
 
-    private static void handlePiglinCrossbowControl(
+    private static void handleCrossbowUserControl(
             ServerPlayerEntity player,
             PlayerNeuralComponent comp,
-            PiglinEntity piglin,
+            MobEntity mob,
+            CrossbowUser shooter,
+            SoundEvent meleeHurtSound,
             ControlInput input
     ) {
-        Hand crossbowHand = piglin.getMainHandStack().getItem() instanceof CrossbowItem
+        Hand crossbowHand = mob.getMainHandStack().getItem() instanceof CrossbowItem
                 ? Hand.MAIN_HAND
                 : Hand.OFF_HAND;
-        ItemStack crossbowStack = piglin.getStackInHand(crossbowHand);
+        ItemStack crossbowStack = mob.getStackInHand(crossbowHand);
         int pullTime = Math.max(10, CrossbowItem.getPullTime(crossbowStack));
 
         if (input.attackPressed && comp.getAbilityCooldownTicks() <= 0) {
             if (comp.getAbilityStateTicks() > 0) {
-                piglin.clearActiveItem();
-                piglin.setCharging(false);
+                mob.clearActiveItem();
+                shooter.setCharging(false);
                 comp.setAbilityStateTicks(0);
             }
             comp.setAbilityCooldownTicks(14);
-            performMeleeStrike(player, piglin, 2.1, 1.25, 0.42, SoundEvents.ENTITY_PIGLIN_ANGRY);
+            performMeleeStrike(player, mob, 2.1, 1.25, 0.42, meleeHurtSound);
             return;
         }
 
@@ -1675,19 +1846,19 @@ public final class MobControlExecutor {
             if (drawTicks == 0 && comp.getAbilityCooldownTicks() > 0) {
                 return;
             }
-            if (!piglin.isUsingItem() || piglin.getActiveHand() != crossbowHand) {
-                piglin.setCurrentHand(crossbowHand);
+            if (!mob.isUsingItem() || mob.getActiveHand() != crossbowHand) {
+                mob.setCurrentHand(crossbowHand);
             }
-            piglin.setCharging(true);
-            if (piglin.getWorld() instanceof ServerWorld sw) {
+            shooter.setCharging(true);
+            if (mob.getWorld() instanceof ServerWorld sw) {
                 if (drawTicks == 0) {
-                    sw.playSound(null, piglin.getBlockPos(), SoundEvents.ITEM_CROSSBOW_LOADING_START,
+                    sw.playSound(null, mob.getBlockPos(), SoundEvents.ITEM_CROSSBOW_LOADING_START,
                             SoundCategory.HOSTILE, 0.9f, 1.0f);
                 } else if (drawTicks == pullTime / 2) {
-                    sw.playSound(null, piglin.getBlockPos(), SoundEvents.ITEM_CROSSBOW_LOADING_MIDDLE,
+                    sw.playSound(null, mob.getBlockPos(), SoundEvents.ITEM_CROSSBOW_LOADING_MIDDLE,
                             SoundCategory.HOSTILE, 0.9f, 1.0f);
                 } else if (drawTicks == pullTime) {
-                    sw.playSound(null, piglin.getBlockPos(), SoundEvents.ITEM_CROSSBOW_LOADING_END,
+                    sw.playSound(null, mob.getBlockPos(), SoundEvents.ITEM_CROSSBOW_LOADING_END,
                             SoundCategory.HOSTILE, 1.0f, 1.0f);
                 }
             }
@@ -1697,38 +1868,38 @@ public final class MobControlExecutor {
 
         if (drawTicks > 0) {
             float pull = MobFirstPersonHandMath.computeCrossbowPullProgress(drawTicks, 0.0f, pullTime);
-            piglin.clearActiveItem();
-            piglin.setCharging(false);
+            mob.clearActiveItem();
+            shooter.setCharging(false);
             comp.setAbilityStateTicks(0);
             if (pull >= MobFirstPersonHandMath.CROSSBOW_MIN_RELEASE_PROGRESS) {
-                performPiglinCrossbowShot(piglin, input, pull);
+                performCrossbowBoltShot(mob, input, pull);
                 comp.setAbilityCooldownTicks(8);
             }
         }
     }
 
-    private static void performPiglinCrossbowShot(
-            PiglinEntity piglin,
+    private static void performCrossbowBoltShot(
+            MobEntity mob,
             ControlInput input,
             float pullProgress
     ) {
-        if (!(piglin.getWorld() instanceof ServerWorld sw)) {
+        if (!(mob.getWorld() instanceof ServerWorld sw)) {
             return;
         }
-        piglin.swingHand(Hand.MAIN_HAND);
+        mob.swingHand(Hand.MAIN_HAND);
         Vec3d look = Vec3d.fromPolar(input.pitch, input.yaw).normalize();
-        ArrowEntity bolt = new ArrowEntity(sw, piglin);
+        ArrowEntity bolt = new ArrowEntity(sw, mob);
         bolt.pickupType = PersistentProjectileEntity.PickupPermission.DISALLOWED;
         bolt.setDamage(MobFirstPersonHandMath.computeCrossbowArrowDamage(pullProgress));
         bolt.setCritical(pullProgress >= 1.0f);
         bolt.setPosition(
-                piglin.getX() + look.x * 0.65,
-                piglin.getEyeY() - 0.1,
-                piglin.getZ() + look.z * 0.65
+                mob.getX() + look.x * 0.65,
+                mob.getEyeY() - 0.1,
+                mob.getZ() + look.z * 0.65
         );
         bolt.setVelocity(look.x, look.y + 0.02, look.z, MobFirstPersonHandMath.computeCrossbowArrowSpeed(pullProgress), 0.75f);
         sw.spawnEntity(bolt);
-        sw.playSound(null, piglin.getBlockPos(), SoundEvents.ITEM_CROSSBOW_SHOOT,
+        sw.playSound(null, mob.getBlockPos(), SoundEvents.ITEM_CROSSBOW_SHOOT,
                 SoundCategory.HOSTILE, 1.0f, 1.0f);
     }
 
@@ -1871,34 +2042,408 @@ public final class MobControlExecutor {
                 SoundCategory.HOSTILE, 1.0f, 0.9f);
     }
 
-    private static void performBruteCleave(
+    private static void performAxeBreakerDash(
             ServerPlayerEntity player,
-            PiglinBruteEntity brute,
-            ControlInput input
+            MobEntity mob,
+            ControlInput input,
+            SoundEvent sound
     ) {
-        brute.swingHand(Hand.MAIN_HAND);
+        mob.swingHand(Hand.MAIN_HAND);
         Vec3d look = Vec3d.fromPolar(0.0f, input.yaw).normalize();
-        brute.setVelocity(look.x * 0.86, brute.isOnGround() ? 0.26 : brute.getVelocity().y, look.z * 0.86);
-        brute.velocityDirty = true;
+        mob.setVelocity(look.x * 0.86, mob.isOnGround() ? 0.26 : mob.getVelocity().y, look.z * 0.86);
+        mob.velocityDirty = true;
 
-        if (!(brute.getWorld() instanceof ServerWorld sw)) {
+        if (!(mob.getWorld() instanceof ServerWorld sw)) {
             return;
         }
-        Vec3d impactCenter = brute.getEyePos().add(look.multiply(1.65));
+        Vec3d impactCenter = mob.getEyePos().add(look.multiply(1.65));
         Box slamBox = new Box(impactCenter, impactCenter).expand(1.6);
         for (LivingEntity target : sw.getEntitiesByClass(LivingEntity.class, slamBox,
-                e -> isValidCombatTarget(player, brute, e))) {
+                e -> isValidCombatTarget(player, mob, e))) {
             if (target instanceof PlayerEntity playerTarget && playerTarget.isBlocking()) {
                 playerTarget.disableShield(true);
             }
-            brute.tryAttack(target);
+            mob.tryAttack(target);
             target.addVelocity(look.x * 0.72, 0.30, look.z * 0.72);
             target.velocityDirty = true;
         }
         sw.spawnParticles(ParticleTypes.CRIT, impactCenter.x, impactCenter.y - 0.2, impactCenter.z,
                 12, 0.5, 0.35, 0.5, 0.08);
-        sw.playSound(null, brute.getBlockPos(), SoundEvents.ENTITY_PIGLIN_BRUTE_ANGRY,
-                SoundCategory.HOSTILE, 1.0f, 0.95f);
+        sw.playSound(null, mob.getBlockPos(), sound, SoundCategory.HOSTILE, 1.0f, 0.95f);
+    }
+
+    private static void performEvokerFangsLine(EvokerEntity evoker, ControlInput input) {
+        if (!(evoker.getWorld() instanceof ServerWorld sw)) {
+            return;
+        }
+        setEvokerFangsSpell(evoker, 16);
+        float yawRad = input.yaw * ((float) Math.PI / 180.0f);
+        Vec3d dir = Vec3d.fromPolar(0.0f, input.yaw).normalize();
+        for (int i = 1; i <= 5; i++) {
+            double dist = 1.4 * i;
+            spawnFangsAt(sw, evoker, evoker.getX() + dir.x * dist, evoker.getY(), evoker.getZ() + dir.z * dist, yawRad, (i - 1) * 2);
+        }
+        sw.playSound(null, evoker.getBlockPos(), SoundEvents.ENTITY_EVOKER_PREPARE_ATTACK, SoundCategory.HOSTILE, 1.0f, 1.0f);
+    }
+
+    private static void performEvokerFangsFan(EvokerEntity evoker, ControlInput input) {
+        if (!(evoker.getWorld() instanceof ServerWorld sw)) {
+            return;
+        }
+        setEvokerFangsSpell(evoker, 20);
+        for (int angleOffset : new int[]{-28, 0, 28}) {
+            float yawDeg = input.yaw + angleOffset;
+            float yawRad = yawDeg * ((float) Math.PI / 180.0f);
+            Vec3d dir = Vec3d.fromPolar(0.0f, yawDeg).normalize();
+            for (int step = 1; step <= 4; step++) {
+                double dist = 1.5 * step;
+                spawnFangsAt(sw, evoker, evoker.getX() + dir.x * dist, evoker.getY(), evoker.getZ() + dir.z * dist, yawRad, (step - 1) * 2);
+            }
+        }
+        for (int i = 0; i < 6; i++) {
+            double angle = i * (Math.PI * 2.0 / 6.0);
+            spawnFangsAt(sw, evoker, evoker.getX() + Math.cos(angle) * 2.2, evoker.getY(), evoker.getZ() + Math.sin(angle) * 2.2, (float) angle, 3);
+        }
+        sw.playSound(null, evoker.getBlockPos(), SoundEvents.ENTITY_EVOKER_CAST_SPELL, SoundCategory.HOSTILE, 1.0f, 1.0f);
+    }
+
+    private static void setEvokerFangsSpell(EvokerEntity evoker, int durationTicks) {
+        boolean active = durationTicks > 0;
+        evoker.getDataTracker().set(SpellcastingIllagerEntityAccessor.neurolink$getSpellData(), active ? (byte) 2 : (byte) 0);
+        ((SpellcastingIllagerEntityAccessor) evoker).neurolink$setSpellTicks(Math.max(0, durationTicks));
+    }
+
+    private static void spawnFangsAt(
+            ServerWorld sw,
+            EvokerEntity owner,
+            double x,
+            double refY,
+            double z,
+            float yawRad,
+            int warmupTicks
+    ) {
+        double groundY = refY;
+        BlockPos base = BlockPos.ofFloored(x, refY + 1.0, z);
+        for (int dy = 2; dy >= -3; dy--) {
+            BlockPos check = base.up(dy);
+            BlockPos below = check.down();
+            if (sw.getBlockState(below).isSideSolidFullSquare(sw, below, Direction.UP)
+                    && sw.getBlockState(check).getCollisionShape(sw, check).isEmpty()) {
+                groundY = check.getY();
+                break;
+            }
+        }
+        sw.spawnEntity(new EvokerFangsEntity(sw, x, groundY, z, yawRad, warmupTicks, owner));
+    }
+
+    private static void performVexPhaseDash(ServerPlayerEntity player, VexEntity vex, ControlInput input) {
+        vex.swingHand(Hand.MAIN_HAND);
+        Vec3d look = Vec3d.fromPolar(input.pitch, input.yaw).normalize();
+        vex.setVelocity(look.multiply(1.12));
+        vex.velocityDirty = true;
+
+        LivingEntity hit = findClosestTargetInReach(player, vex, 2.3, 1.35);
+        if (hit != null) {
+            vex.tryAttack(hit);
+            hit.addVelocity(look.x * 0.45, 0.20, look.z * 0.45);
+            hit.velocityDirty = true;
+        }
+        if (vex.getWorld() instanceof ServerWorld sw) {
+            sw.spawnParticles(ParticleTypes.SOUL_FIRE_FLAME, vex.getX(), vex.getBodyY(0.5), vex.getZ(),
+                    10, 0.25, 0.25, 0.25, 0.03);
+            sw.playSound(null, vex.getBlockPos(), SoundEvents.ENTITY_VEX_CHARGE, SoundCategory.HOSTILE, 1.0f, 1.05f);
+        }
+    }
+
+    private static void performWitchThrowPotion(WitchEntity witch, ControlInput input) {
+        if (!(witch.getWorld() instanceof ServerWorld sw)) {
+            return;
+        }
+        int idx = WITCH_POTION_CYCLE.compute(witch.getUuid(), (id, prev) -> prev == null ? 0 : (prev + 1) % WITCH_ATTACK_POTIONS.length);
+        Potion chosen = WITCH_ATTACK_POTIONS[idx];
+
+        witch.swingHand(Hand.MAIN_HAND);
+        Vec3d look = Vec3d.fromPolar(input.pitch, input.yaw).normalize();
+        PotionEntity potionEntity = new PotionEntity(sw, witch);
+        potionEntity.setItem(PotionUtil.setPotion(new ItemStack(Items.SPLASH_POTION), chosen));
+        potionEntity.setPosition(witch.getX() + look.x * 0.6, witch.getEyeY() - 0.1, witch.getZ() + look.z * 0.6);
+        potionEntity.setVelocity(look.x, look.y + 0.16, look.z, 0.85f, 2.0f);
+        sw.spawnEntity(potionEntity);
+        sw.playSound(null, witch.getBlockPos(), SoundEvents.ENTITY_WITCH_THROW, SoundCategory.HOSTILE, 1.0f, 1.0f);
+    }
+
+    private static void performWitchSelfPotion(WitchEntity witch) {
+        witch.setDrinking(true);
+        witch.heal(6.0f);
+        witch.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 160, 1));
+        witch.addStatusEffect(new StatusEffectInstance(StatusEffects.FIRE_RESISTANCE, 160, 0));
+        if (witch.getWorld() instanceof ServerWorld sw) {
+            sw.spawnParticles(ParticleTypes.WITCH, witch.getX(), witch.getBodyY(0.6), witch.getZ(),
+                    12, 0.35, 0.45, 0.35, 0.05);
+            sw.playSound(null, witch.getBlockPos(), SoundEvents.ENTITY_WITCH_DRINK, SoundCategory.HOSTILE, 1.0f, 1.0f);
+        }
+    }
+
+    private static void performRavagerRoar(ServerPlayerEntity player, RavagerEntity ravager, ControlInput input) {
+        ravager.swingHand(Hand.MAIN_HAND);
+        Vec3d look = Vec3d.fromPolar(0.0f, input.yaw).normalize();
+        ravager.setVelocity(look.x * 0.62, ravager.getVelocity().y, look.z * 0.62);
+        ravager.velocityDirty = true;
+
+        if (!(ravager.getWorld() instanceof ServerWorld sw)) {
+            return;
+        }
+        sw.sendEntityStatus(ravager, (byte) 4);
+        Box roarBox = ravager.getBoundingBox().expand(4.2, 2.0, 4.2);
+        for (LivingEntity target : sw.getEntitiesByClass(LivingEntity.class, roarBox,
+                e -> isValidCombatTarget(player, ravager, e))) {
+            target.damage(ravager.getDamageSources().mobAttack(ravager), 8.0f);
+            Vec3d push = target.getPos().subtract(ravager.getPos());
+            Vec3d dir = push.lengthSquared() > 1.0E-4 ? push.normalize() : look;
+            target.addVelocity(dir.x * 1.15, 0.48, dir.z * 1.15);
+            target.velocityDirty = true;
+        }
+        sw.spawnParticles(ParticleTypes.EXPLOSION, ravager.getX(), ravager.getBodyY(0.5), ravager.getZ(),
+                4, 1.4, 0.6, 1.4, 0.05);
+        sw.playSound(null, ravager.getBlockPos(), SoundEvents.ENTITY_RAVAGER_ROAR, SoundCategory.HOSTILE, 1.2f, 1.0f);
+    }
+
+    private static void handleGuardianAbility(
+            ServerPlayerEntity player,
+            PlayerNeuralComponent comp,
+            GuardianEntity guardian,
+            MobProfile profile,
+            ControlInput input
+    ) {
+        GuardianEntityAccessor acc = (GuardianEntityAccessor) guardian;
+        int remaining = comp.getAbilityStateTicks();
+        if (remaining > 0) {
+            int next = remaining - 1;
+            comp.setAbilityStateTicks(next);
+            acc.neurolink$setSpikesRetracted(false);
+
+            LivingEntity beamTarget = findTargetAlongSight(player, guardian, 18.0, 1.6);
+            acc.neurolink$setBeamTarget(beamTarget != null && next > 0 ? beamTarget.getId() : 0);
+
+            if (next == 0) {
+                fireGuardianLaser(player, guardian, beamTarget);
+                acc.neurolink$setSpikesRetracted(true);
+            }
+            return;
+        }
+
+        if (comp.getAbilityCooldownTicks() > 0) {
+            return;
+        }
+        if (input.abilityHeld) {
+            comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+            comp.setAbilityStateTicks(28);
+            acc.neurolink$setSpikesRetracted(false);
+            LivingEntity beamTarget = findTargetAlongSight(player, guardian, 18.0, 1.6);
+            if (beamTarget != null) {
+                acc.neurolink$setBeamTarget(beamTarget.getId());
+            }
+            if (guardian.getWorld() instanceof ServerWorld sw) {
+                sw.playSound(null, guardian.getBlockPos(), SoundEvents.ENTITY_GUARDIAN_ATTACK, SoundCategory.HOSTILE, 1.0f, 0.9f);
+            }
+        } else if (input.attackPressed) {
+            comp.setAbilityCooldownTicks(14);
+            acc.neurolink$setSpikesRetracted(false);
+            performMeleeStrike(player, guardian, 2.2, 1.35, 0.48, SoundEvents.ENTITY_GUARDIAN_HURT);
+        }
+    }
+
+    private static void fireGuardianLaser(ServerPlayerEntity player, GuardianEntity guardian, LivingEntity lockedTarget) {
+        if (!(guardian.getWorld() instanceof ServerWorld sw)) {
+            return;
+        }
+        boolean elder = guardian instanceof ElderGuardianEntity;
+        float beamDmg = elder ? 11.0f : 8.0f;
+
+        if (lockedTarget != null) {
+            lockedTarget.damage(guardian.getDamageSources().indirectMagic(guardian, guardian), beamDmg);
+            lockedTarget.damage(guardian.getDamageSources().mobAttack(guardian), 2.0f);
+            sw.spawnParticles(ParticleTypes.BUBBLE_POP, lockedTarget.getX(), lockedTarget.getBodyY(0.5), lockedTarget.getZ(),
+                    16, 0.4, 0.4, 0.4, 0.06);
+        } else {
+            Vec3d start = guardian.getEyePos();
+            Vec3d look = Vec3d.fromPolar(guardian.getPitch(), guardian.getYaw()).normalize();
+            for (int d = 2; d <= 16; d += 2) {
+                Vec3d pt = start.add(look.multiply(d));
+                sw.spawnParticles(ParticleTypes.CRIT, pt.x, pt.y, pt.z, 2, 0.1, 0.1, 0.1, 0.01);
+            }
+        }
+        if (elder) {
+            Box curseBox = guardian.getBoundingBox().expand(6.5);
+            for (LivingEntity nearby : sw.getEntitiesByClass(LivingEntity.class, curseBox,
+                    e -> isValidCombatTarget(player, guardian, e))) {
+                nearby.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 100, 1));
+                nearby.addStatusEffect(new StatusEffectInstance(StatusEffects.MINING_FATIGUE, 160, 1));
+            }
+            sw.playSound(null, guardian.getBlockPos(), SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE, SoundCategory.HOSTILE, 0.9f, 1.1f);
+        } else {
+            sw.playSound(null, guardian.getBlockPos(), SoundEvents.ENTITY_GUARDIAN_ATTACK, SoundCategory.HOSTILE, 1.1f, 1.25f);
+        }
+    }
+
+    private static void handleShulkerAbility(
+            ServerPlayerEntity player,
+            PlayerNeuralComponent comp,
+            ShulkerEntity shulker,
+            MobProfile profile,
+            ControlInput input
+    ) {
+        ShulkerEntityAccessor acc = (ShulkerEntityAccessor) shulker;
+        int remaining = comp.getAbilityStateTicks();
+        if (remaining > 0) {
+            int next = remaining - 1;
+            comp.setAbilityStateTicks(next);
+            acc.neurolink$setPeekAmount(next > 0 ? 100 : 0);
+        }
+
+        if (comp.getAbilityCooldownTicks() > 0) {
+            return;
+        }
+        if (input.attackPressed) {
+            comp.setAbilityCooldownTicks(24);
+            comp.setAbilityStateTicks(14);
+            acc.neurolink$setPeekAmount(100);
+            fireShulkerBullet(player, shulker, input);
+        } else if (input.abilityHeld) {
+            boolean teleported = acc.neurolink$tryTeleport();
+            if (teleported) {
+                player.requestTeleport(shulker.getX(), shulker.getY(), shulker.getZ());
+                if (shulker.getWorld() instanceof ServerWorld sw) {
+                    sw.spawnParticles(ParticleTypes.PORTAL, shulker.getX(), shulker.getBodyY(0.5), shulker.getZ(),
+                            18, 0.45, 0.45, 0.45, 0.1);
+                    sw.playSound(null, shulker.getBlockPos(), SoundEvents.ENTITY_SHULKER_TELEPORT, SoundCategory.HOSTILE, 1.0f, 1.0f);
+                }
+                comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+            } else {
+                comp.setAbilityCooldownTicks(8);
+            }
+        }
+    }
+
+    private static void fireShulkerBullet(ServerPlayerEntity player, ShulkerEntity shulker, ControlInput input) {
+        if (!(shulker.getWorld() instanceof ServerWorld sw)) {
+            return;
+        }
+        Vec3d look = Vec3d.fromPolar(input.pitch, input.yaw).normalize();
+        LivingEntity locked = findTargetAlongSight(player, shulker, 22.0, 2.4);
+        Direction.Axis axis = shulker.getAttachedFace() != null ? shulker.getAttachedFace().getAxis() : Direction.Axis.Y;
+        ShulkerBulletEntity bullet = new ShulkerBulletEntity(sw, shulker, locked, axis);
+        bullet.setPosition(
+                shulker.getX() + look.x * 0.85,
+                shulker.getBodyY(0.5) + look.y * 0.85,
+                shulker.getZ() + look.z * 0.85
+        );
+        if (locked == null) {
+            bullet.setNoGravity(true);
+            bullet.setVelocity(look.multiply(0.58));
+        }
+        sw.spawnEntity(bullet);
+        sw.playSound(null, shulker.getBlockPos(), SoundEvents.ENTITY_SHULKER_SHOOT, SoundCategory.HOSTILE, 1.1f, 1.0f);
+    }
+
+    private static void handleWardenAbility(
+            ServerPlayerEntity player,
+            PlayerNeuralComponent comp,
+            WardenEntity warden,
+            MobProfile profile,
+            ControlInput input
+    ) {
+        int remaining = comp.getAbilityStateTicks();
+        if (remaining > 0) {
+            int next = remaining - 1;
+            comp.setAbilityStateTicks(next);
+            if (next == 0) {
+                performWardenSonicBoom(player, warden, input);
+            }
+            return;
+        }
+
+        if (comp.getAbilityCooldownTicks() > 0) {
+            return;
+        }
+        if (input.abilityHeld) {
+            comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+            comp.setAbilityStateTicks(22);
+            if (warden.getWorld() instanceof ServerWorld sw) {
+                sw.sendEntityStatus(warden, (byte) 62);
+                sw.playSound(null, warden.getBlockPos(), SoundEvents.ENTITY_WARDEN_SONIC_CHARGE, SoundCategory.HOSTILE, 1.5f, 1.0f);
+            }
+        } else if (input.attackPressed) {
+            comp.setAbilityCooldownTicks(18);
+            if (warden.getWorld() instanceof ServerWorld sw) {
+                sw.sendEntityStatus(warden, (byte) 4);
+            }
+            performMeleeStrike(player, warden, 2.8, 1.5, 0.85, SoundEvents.ENTITY_WARDEN_ATTACK_IMPACT);
+        }
+    }
+
+    private static void performWardenSonicBoom(ServerPlayerEntity player, WardenEntity warden, ControlInput input) {
+        if (!(warden.getWorld() instanceof ServerWorld sw)) {
+            return;
+        }
+        warden.swingHand(Hand.MAIN_HAND);
+        Vec3d start = warden.getEyePos();
+        Vec3d look = Vec3d.fromPolar(input.pitch, input.yaw).normalize();
+        for (int step = 1; step <= 18; step++) {
+            Vec3d pt = start.add(look.multiply(step));
+            sw.spawnParticles(ParticleTypes.SONIC_BOOM, pt.x, pt.y, pt.z, 1, 0.0, 0.0, 0.0, 0.0);
+        }
+
+        Box searchBox = new Box(start, start.add(look.multiply(18.0))).expand(1.8);
+        for (LivingEntity candidate : sw.getEntitiesByClass(LivingEntity.class, searchBox,
+                e -> isValidCombatTarget(player, warden, e))) {
+            Vec3d bodyCenter = new Vec3d(candidate.getX(), candidate.getBodyY(0.5), candidate.getZ());
+            Vec3d toTarget = bodyCenter.subtract(start);
+            double proj = toTarget.dotProduct(look);
+            if (proj >= -0.5 && proj <= 18.5) {
+                double perpSq = toTarget.subtract(look.multiply(proj)).lengthSquared();
+                if (perpSq <= 2.25) {
+                    candidate.damage(warden.getDamageSources().sonicBoom(warden), 10.0f);
+                    candidate.addVelocity(look.x * 1.15, 0.45, look.z * 1.15);
+                    candidate.velocityDirty = true;
+                }
+            }
+        }
+        sw.playSound(null, warden.getBlockPos(), SoundEvents.ENTITY_WARDEN_SONIC_BOOM, SoundCategory.HOSTILE, 2.0f, 1.0f);
+    }
+
+    private static LivingEntity findTargetAlongSight(
+            ServerPlayerEntity player,
+            MobEntity mob,
+            double maxRange,
+            double coneRadius
+    ) {
+        if (!(mob.getWorld() instanceof ServerWorld sw)) {
+            return null;
+        }
+        Vec3d start = mob.getEyePos();
+        Vec3d look = Vec3d.fromPolar(mob.getPitch(), mob.getYaw()).normalize();
+        Box searchBox = new Box(start, start.add(look.multiply(maxRange))).expand(coneRadius);
+        LivingEntity best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (LivingEntity candidate : sw.getEntitiesByClass(LivingEntity.class, searchBox,
+                e -> isValidCombatTarget(player, mob, e))) {
+            Vec3d bodyCenter = new Vec3d(candidate.getX(), candidate.getBodyY(0.5), candidate.getZ());
+            Vec3d delta = bodyCenter.subtract(start);
+            double forward = delta.dotProduct(look);
+            if (forward <= 0.5 || forward > maxRange) {
+                continue;
+            }
+            double perpSq = delta.subtract(look.multiply(forward)).lengthSquared();
+            if (perpSq <= coneRadius * coneRadius) {
+                double score = perpSq * 4.0 + forward * 0.2;
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = candidate;
+                }
+            }
+        }
+        return best;
     }
 
     private static void performTuskCharge(

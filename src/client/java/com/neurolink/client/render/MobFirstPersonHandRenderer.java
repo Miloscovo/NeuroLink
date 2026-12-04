@@ -12,21 +12,30 @@ import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.LivingEntityRenderer;
 import net.minecraft.client.render.entity.model.BipedEntityModel;
+import net.minecraft.client.render.entity.model.SinglePartEntityModel;
 import net.minecraft.client.render.model.json.ModelTransformationMode;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.CrossbowUser;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.AbstractSkeletonEntity;
 import net.minecraft.entity.mob.DrownedEntity;
 import net.minecraft.entity.mob.EndermanEntity;
+import net.minecraft.entity.mob.EvokerEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.PiglinBruteEntity;
 import net.minecraft.entity.mob.PiglinEntity;
+import net.minecraft.entity.mob.PillagerEntity;
 import net.minecraft.entity.mob.SkeletonEntity;
 import net.minecraft.entity.mob.StrayEntity;
+import net.minecraft.entity.mob.VexEntity;
+import net.minecraft.entity.mob.VindicatorEntity;
+import net.minecraft.entity.mob.WardenEntity;
 import net.minecraft.entity.mob.WitherSkeletonEntity;
 import net.minecraft.entity.mob.ZombieEntity;
 import net.minecraft.entity.mob.ZombifiedPiglinEntity;
+import net.minecraft.entity.passive.IronGolemEntity;
+import net.minecraft.entity.passive.SnowGolemEntity;
 import net.minecraft.item.BowItem;
 import net.minecraft.item.CrossbowItem;
 import net.minecraft.item.ItemStack;
@@ -38,8 +47,8 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 
 /**
- * Renders first-person possessed mob arms when empty-handed and player-equivalent
- * arm-free item/weapon views (mainhand & offhand, bows, crossbows, tridents, swords, axes)
+ * Renders first-person possessed mob arms when empty-handed, attack/cast-only arms for heavy golems,
+ * Wardens, Evokers, unarmed Illagers/Vexes, and Snow Golems, and player-equivalent arm-free weapon views
  * whenever the possessed mob holds any weapon or item.
  */
 public final class MobFirstPersonHandRenderer {
@@ -47,15 +56,25 @@ public final class MobFirstPersonHandRenderer {
     private static final Identifier STRAY_OUTER_TEXTURE = new Identifier("textures/entity/skeleton/stray_overlay.png");
 
     private static float smoothedBowFovOffset = 0.0f;
+    private static float evokerCastBlend = 0.0f;
+    private static int lastRenderedEntityId = -1;
+    private static long lastRenderFrameMs = 0L;
 
     private MobFirstPersonHandRenderer() {
     }
 
     public static void reset() {
         smoothedBowFovOffset = 0.0f;
+        evokerCastBlend = 0.0f;
+        lastRenderedEntityId = -1;
+        lastRenderFrameMs = 0L;
     }
 
     public static FirstPersonHandMode resolveMode(MobEntity mob) {
+        return resolveMode(mob, 1.0f);
+    }
+
+    public static FirstPersonHandMode resolveMode(MobEntity mob, float tickDelta) {
         if (mob == null) {
             return FirstPersonHandMode.NONE;
         }
@@ -71,16 +90,32 @@ public final class MobFirstPersonHandRenderer {
                 || mob instanceof PiglinBruteEntity
                 || (mob instanceof PiglinEntity && !isPiglinCrossbow);
 
-        boolean supportsHumanoidFirstPerson = isDrowned || isZombieVariant || isEnderman
-                || isSkeletonVariant || isPiglinCrossbow || isNetherMelee;
-        if (!supportsHumanoidFirstPerson) {
+        boolean isIronGolem = mob instanceof IronGolemEntity;
+        boolean isWarden = mob instanceof WardenEntity;
+        boolean isEvoker = mob instanceof EvokerEntity;
+        boolean isIllagerMelee = mob instanceof VindicatorEntity || mob instanceof PillagerEntity || mob instanceof VexEntity;
+        boolean isSnowGolem = mob instanceof SnowGolemEntity;
+
+        boolean supportsAnyFirstPerson = isDrowned || isZombieVariant || isEnderman
+                || isSkeletonVariant || isPiglinCrossbow || isNetherMelee
+                || isIronGolem || isWarden || isEvoker || isIllagerMelee || isSnowGolem;
+        if (!supportsAnyFirstPerson) {
             return FirstPersonHandMode.NONE;
         }
 
         boolean hasHeldItem = !mob.getMainHandStack().isEmpty() || !mob.getOffHandStack().isEmpty();
+        float swing = mob.getHandSwingProgress(tickDelta);
+        boolean hasAttackOrCastMotion = (isIronGolem && ((IronGolemEntity) mob).getAttackTicksLeft() > 0)
+                || (isWarden && (swing > 0.0f || ClientProjectionState.getAbilityStateTicks() > 0))
+                || (isEvoker && (((EvokerEntity) mob).isSpellcasting() || evokerCastBlend > 0.002f))
+                || (isIllagerMelee && swing > 0.0f)
+                || (isSnowGolem && swing > 0.0f);
+
         return MobFirstPersonHandMath.classifyHandMode(
                 isDrowned, isZombieVariant, isEnderman, isSkeletonVariant,
-                isPiglinCrossbow, isNetherMelee, hasHeldItem
+                isPiglinCrossbow, isNetherMelee,
+                isIronGolem, isWarden, isEvoker, isIllagerMelee, isSnowGolem,
+                hasHeldItem, hasAttackOrCastMotion
         );
     }
 
@@ -113,8 +148,8 @@ public final class MobFirstPersonHandRenderer {
             float pull = MobFirstPersonHandMath.computeBowPullProgress(drawTicks, partial);
             return MobFirstPersonHandMath.computeBowDrawFovOffset(pull);
         }
-        if (mob instanceof PiglinEntity piglin) {
-            ItemStack cb = findHandStack(piglin, stack -> stack.getItem() instanceof CrossbowItem);
+        if (mob instanceof CrossbowUser) {
+            ItemStack cb = findHandStack(mob, stack -> stack.getItem() instanceof CrossbowItem);
             if (!cb.isEmpty()) {
                 int pullTime = Math.max(10, CrossbowItem.getPullTime(cb));
                 float pull = MobFirstPersonHandMath.computeCrossbowPullProgress(drawTicks, partial, pullTime);
@@ -142,7 +177,8 @@ public final class MobFirstPersonHandRenderer {
         if (!(target instanceof MobEntity mob)) {
             return;
         }
-        FirstPersonHandMode mode = resolveMode(mob);
+        updateMotionBlends(mob);
+        FirstPersonHandMode mode = resolveMode(mob, tickDelta);
         if (mode == FirstPersonHandMode.NONE) {
             return;
         }
@@ -161,8 +197,7 @@ public final class MobFirstPersonHandRenderer {
         }
 
         EntityRenderer<? super MobEntity> renderer = client.getEntityRenderDispatcher().getRenderer(mob);
-        if (!(renderer instanceof LivingEntityRenderer<?, ?> livingRenderer)
-                || !(livingRenderer.getModel() instanceof BipedEntityModel<?> biped)) {
+        if (!(renderer instanceof LivingEntityRenderer<?, ?> livingRenderer)) {
             return;
         }
 
@@ -174,18 +209,66 @@ public final class MobFirstPersonHandRenderer {
         float walkPos = mob.limbAnimator.getPos(tickDelta);
         float breathY = MobFirstPersonHandMath.computeBreathingSwayY(System.currentTimeMillis());
 
-        switch (mode) {
-            case ZOMBIE_REACH, DROWNED_REACH -> renderBareUndeadHands(
-                    mob, biped, baseTexture, overlayTexture, matrices, consumers, light, swing, walkSpeed, walkPos, breathY
-            );
-            case ENDERMAN_REACH -> renderEndermanHands(
-                    client, (EndermanEntity) mob, biped, baseTexture, matrices, consumers, light, swing, walkSpeed, walkPos, breathY
-            );
-            case NETHER_MELEE -> renderBareSingleArm(
-                    biped, baseTexture, overlayTexture, matrices, consumers, light, swing, walkSpeed, walkPos, breathY
-            );
-            case PLAYER_HELD_ITEMS, SKELETON_BOW, PIGLIN_CROSSBOW, NONE -> {
+        if (livingRenderer.getModel() instanceof BipedEntityModel<?> biped) {
+            switch (mode) {
+                case ZOMBIE_REACH, DROWNED_REACH -> renderBareUndeadHands(
+                        biped, baseTexture, overlayTexture, matrices, consumers, light, swing, walkSpeed, walkPos, breathY
+                );
+                case ENDERMAN_REACH -> renderEndermanHands(
+                        client, (EndermanEntity) mob, biped, baseTexture, matrices, consumers, light, swing, walkSpeed, walkPos, breathY
+                );
+                case NETHER_MELEE -> renderBareSingleArm(
+                        biped, baseTexture, overlayTexture, matrices, consumers, light, swing, walkSpeed, walkPos, breathY
+                );
+                default -> {
+                }
             }
+            return;
+        }
+
+        if (livingRenderer.getModel() instanceof SinglePartEntityModel<?> singleModel) {
+            ModelPart root = singleModel.getPart();
+            switch (mode) {
+                case IRON_GOLEM_ATTACK -> renderIronGolemAttackArms(
+                        (IronGolemEntity) mob, root, baseTexture, matrices, consumers, light, tickDelta
+                );
+                case WARDEN_ATTACK -> renderWardenAttackArms(
+                        mob, root, baseTexture, matrices, consumers, light, tickDelta, swing
+                );
+                case EVOKER_CAST -> renderEvokerCastArms(
+                        mob, root, baseTexture, matrices, consumers, light, tickDelta
+                );
+                case ILLAGER_MELEE -> renderIllagerMeleeArm(
+                        mob, root, baseTexture, matrices, consumers, light, swing
+                );
+                case SNOW_GOLEM_THROW -> renderSnowGolemThrowArm(
+                        root, baseTexture, matrices, consumers, light, swing
+                );
+                default -> {
+                }
+            }
+        }
+    }
+
+    private static void updateMotionBlends(MobEntity mob) {
+        long now = System.currentTimeMillis();
+        if (mob.getId() != lastRenderedEntityId) {
+            lastRenderedEntityId = mob.getId();
+            evokerCastBlend = 0.0f;
+            lastRenderFrameMs = now;
+        }
+        float dtSec = lastRenderFrameMs == 0L ? 0.016f : MathHelper.clamp((now - lastRenderFrameMs) / 1000.0f, 0.0f, 0.1f);
+        lastRenderFrameMs = now;
+
+        if (mob instanceof EvokerEntity evoker) {
+            float targetBlend = evoker.isSpellcasting() ? 1.0f : 0.0f;
+            float rate = MathHelper.clamp(dtSec * 8.5f, 0.0f, 1.0f);
+            evokerCastBlend = MathHelper.lerp(rate, evokerCastBlend, targetBlend);
+            if (targetBlend == 0.0f && evokerCastBlend < 0.002f) {
+                evokerCastBlend = 0.0f;
+            }
+        } else {
+            evokerCastBlend = 0.0f;
         }
     }
 
@@ -354,7 +437,6 @@ public final class MobFirstPersonHandRenderer {
     }
 
     private static void renderBareUndeadHands(
-            MobEntity mob,
             BipedEntityModel<?> model,
             Identifier baseTex,
             Identifier overlayTex,
@@ -469,6 +551,170 @@ public final class MobFirstPersonHandRenderer {
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * -45.0f));
     }
 
+    private static void renderIronGolemAttackArms(
+            IronGolemEntity golem,
+            ModelPart root,
+            Identifier baseTex,
+            MatrixStack matrices,
+            VertexConsumerProvider consumers,
+            int light,
+            float tickDelta
+    ) {
+        float slamProg = MobFirstPersonHandMath.computeIronGolemSlamProgress(golem.getAttackTicksLeft(), tickDelta);
+        float lift = MobFirstPersonHandMath.computeIronGolemSlamLift(slamProg);
+        if (lift <= 0.001f) {
+            return;
+        }
+        ModelPart rightArm = findChildPath(root, "right_arm");
+        ModelPart leftArm = findChildPath(root, "left_arm");
+
+        // Sweeps both heavy iron forearms upward from screen bottom into a two-handed uppercut slam.
+        float ty = MathHelper.lerp(lift, -1.10f, -0.42f);
+        float tz = -0.22f - lift * 0.28f;
+        float pitchDeg = MathHelper.lerp(slamProg, -95.0f, -52.0f);
+        float inward = lift * 0.08f;
+
+        renderEntityArmPart(leftArm, baseTex, null, matrices, consumers, light,
+                -0.60f + inward, ty, tz, pitchDeg, -14.0f, -8.0f,
+                0.72f, 0.42f, 0.6875f, 0.0f, 0.0f, 0.0f);
+        renderEntityArmPart(rightArm, baseTex, null, matrices, consumers, light,
+                0.60f - inward, ty, tz, pitchDeg, 14.0f, 8.0f,
+                0.72f, 0.42f, -0.6875f, 0.0f, 0.0f, 0.0f);
+    }
+
+    private static void renderWardenAttackArms(
+            MobEntity mob,
+            ModelPart root,
+            Identifier baseTex,
+            MatrixStack matrices,
+            VertexConsumerProvider consumers,
+            int light,
+            float tickDelta,
+            float swing
+    ) {
+        ModelPart rightArm = findChildPath(root, "bone", "body", "right_arm");
+        ModelPart leftArm = findChildPath(root, "bone", "body", "left_arm");
+
+        int sonicTicks = ClientProjectionState.getAbilityStateTicks();
+        if (sonicTicks > 0) {
+            float charge = MobFirstPersonHandMath.computeWardenSonicChargeProgress(sonicTicks, tickDelta);
+            float raise = MobFirstPersonHandMath.computeWardenSonicRaiseFactor(charge);
+            float jitter = (0.012f + charge * 0.024f) * MathHelper.sin(charge * 48.0f);
+            float ty = MathHelper.lerp(raise, -1.08f, -0.40f) + jitter * 0.6f;
+            float tz = -0.30f - raise * 0.14f;
+            float pitchDeg = -64.0f - charge * 14.0f;
+
+            renderEntityArmPart(leftArm, baseTex, null, matrices, consumers, light,
+                    -0.56f + charge * 0.06f - jitter, ty, tz, pitchDeg, -20.0f, -14.0f,
+                    0.56f, 0.46f, 0.0f, 0.0f, 0.0f, 0.0f);
+            renderEntityArmPart(rightArm, baseTex, null, matrices, consumers, light,
+                    0.56f - charge * 0.06f + jitter, ty, tz, pitchDeg, 20.0f, 14.0f,
+                    0.56f, 0.46f, 0.0f, 0.0f, 0.0f, 0.0f);
+            return;
+        }
+
+        if (swing <= 0.0f) {
+            return;
+        }
+        float swingSin = MathHelper.sin(MathHelper.sqrt(swing) * (float) Math.PI);
+        float rightY = MathHelper.lerp(swingSin, -1.04f, -0.40f);
+        float rightZ = -0.24f - swingSin * 0.34f;
+        renderEntityArmPart(rightArm, baseTex, null, matrices, consumers, light,
+                0.56f - swingSin * 0.18f, rightY, rightZ,
+                -72.0f - swingSin * 30.0f, 16.0f + swingSin * 18.0f, 10.0f,
+                0.56f, 0.46f, 0.0f, 0.0f, 0.0f, 0.0f);
+
+        float leftLift = swingSin * 0.65f;
+        renderEntityArmPart(leftArm, baseTex, null, matrices, consumers, light,
+                -0.62f, MathHelper.lerp(leftLift, -1.08f, -0.62f), -0.30f - leftLift * 0.12f,
+                -68.0f, -14.0f, -10.0f,
+                0.56f, 0.46f, 0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    private static void renderEvokerCastArms(
+            MobEntity mob,
+            ModelPart root,
+            Identifier baseTex,
+            MatrixStack matrices,
+            VertexConsumerProvider consumers,
+            int light,
+            float tickDelta
+    ) {
+        if (evokerCastBlend <= 0.002f) {
+            return;
+        }
+        ModelPart rightArm = findChildPath(root, "right_arm");
+        ModelPart leftArm = findChildPath(root, "left_arm");
+
+        float chantWave = MathHelper.cos((mob.age + tickDelta) * 0.666f) * 10.0f * evokerCastBlend;
+        float ty = MathHelper.lerp(evokerCastBlend, -1.04f, -0.42f);
+        float tz = -0.30f - evokerCastBlend * 0.06f;
+
+        renderEntityArmPart(leftArm, baseTex, null, matrices, consumers, light,
+                -0.54f, ty, tz, -68.0f + chantWave, -16.0f, -14.0f,
+                1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+        renderEntityArmPart(rightArm, baseTex, null, matrices, consumers, light,
+                0.54f, ty, tz, -68.0f - chantWave, 16.0f, 14.0f,
+                1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    private static void renderIllagerMeleeArm(
+            MobEntity mob,
+            ModelPart root,
+            Identifier baseTex,
+            MatrixStack matrices,
+            VertexConsumerProvider consumers,
+            int light,
+            float swing
+    ) {
+        if (swing <= 0.0f) {
+            return;
+        }
+        boolean isVex = mob instanceof VexEntity;
+        ModelPart rightArm = isVex
+                ? findChildPath(root, "body", "right_arm")
+                : findChildPath(root, "right_arm");
+
+        float swingSin = MathHelper.sin(MathHelper.sqrt(swing) * (float) Math.PI);
+        float thick = isVex ? 1.85f : 1.0f;
+        float len = isVex ? 2.4f : 1.0f;
+        renderEntityArmPart(rightArm, baseTex, null, matrices, consumers, light,
+                0.54f - swingSin * 0.16f, MathHelper.lerp(swingSin, -0.96f, -0.42f), -0.24f - swingSin * 0.28f,
+                -72.0f - swingSin * 30.0f, 12.0f + swingSin * 20.0f, 8.0f,
+                thick, len, 0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    private static void renderSnowGolemThrowArm(
+            ModelPart root,
+            Identifier baseTex,
+            MatrixStack matrices,
+            VertexConsumerProvider consumers,
+            int light,
+            float swing
+    ) {
+        if (swing <= 0.0f) {
+            return;
+        }
+        ModelPart rightArm = findChildPath(root, "right_arm");
+        float swingSin = MathHelper.sin(MathHelper.sqrt(swing) * (float) Math.PI);
+        // Snow Golem stick arm cuboid extends along +X; +90° Z-alignment maps it along +Y cleanly.
+        renderEntityArmPart(rightArm, baseTex, null, matrices, consumers, light,
+                0.52f - swingSin * 0.18f, MathHelper.lerp(swingSin, -0.92f, -0.44f), -0.26f - swingSin * 0.26f,
+                -68.0f - swingSin * 34.0f, 14.0f + swingSin * 18.0f, 4.0f,
+                1.25f, 0.95f, 0.0f, 0.0f, 0.0f, 90.0f);
+    }
+
+    private static ModelPart findChildPath(ModelPart root, String... path) {
+        ModelPart current = root;
+        for (String name : path) {
+            if (current == null || !current.hasChild(name)) {
+                return null;
+            }
+            current = current.getChild(name);
+        }
+        return current;
+    }
+
     private static void renderReachArm(
             ModelPart arm,
             Identifier baseTex,
@@ -485,6 +731,34 @@ public final class MobFirstPersonHandRenderer {
             float thicknessScale,
             float lengthScale
     ) {
+        renderEntityArmPart(
+                arm, baseTex, overlayTex, matrices, consumers, light,
+                tx, ty, tz, pitchDeg, yawDeg, rollDeg,
+                thicknessScale, lengthScale,
+                0.0f, 0.0f, 0.0f, 0.0f
+        );
+    }
+
+    private static void renderEntityArmPart(
+            ModelPart arm,
+            Identifier baseTex,
+            Identifier overlayTex,
+            MatrixStack matrices,
+            VertexConsumerProvider consumers,
+            int light,
+            float tx,
+            float ty,
+            float tz,
+            float pitchDeg,
+            float yawDeg,
+            float rollDeg,
+            float thicknessScale,
+            float lengthScale,
+            float localCenterBlocksX,
+            float localCenterBlocksY,
+            float localCenterBlocksZ,
+            float alignZDeg
+    ) {
         if (arm == null) {
             return;
         }
@@ -494,6 +768,11 @@ public final class MobFirstPersonHandRenderer {
         float oldPitch = arm.pitch;
         float oldYaw = arm.yaw;
         float oldRoll = arm.roll;
+        float oldXScale = arm.xScale;
+        float oldYScale = arm.yScale;
+        float oldZScale = arm.zScale;
+        boolean oldVisible = arm.visible;
+        boolean oldHidden = arm.hidden;
 
         try {
             arm.pivotX = 0.0f;
@@ -502,6 +781,11 @@ public final class MobFirstPersonHandRenderer {
             arm.pitch = 0.0f;
             arm.yaw = 0.0f;
             arm.roll = 0.0f;
+            arm.xScale = 1.0f;
+            arm.yScale = 1.0f;
+            arm.zScale = 1.0f;
+            arm.visible = true;
+            arm.hidden = false;
 
             matrices.push();
             matrices.translate(tx, ty, tz);
@@ -509,6 +793,12 @@ public final class MobFirstPersonHandRenderer {
             matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(pitchDeg));
             matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(rollDeg));
             matrices.scale(thicknessScale, lengthScale, thicknessScale);
+            if (alignZDeg != 0.0f) {
+                matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(alignZDeg));
+            }
+            if (localCenterBlocksX != 0.0f || localCenterBlocksY != 0.0f || localCenterBlocksZ != 0.0f) {
+                matrices.translate(-localCenterBlocksX, -localCenterBlocksY, -localCenterBlocksZ);
+            }
 
             arm.render(matrices, consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(baseTex)),
                     light, OverlayTexture.DEFAULT_UV);
@@ -527,6 +817,11 @@ public final class MobFirstPersonHandRenderer {
             arm.pitch = oldPitch;
             arm.yaw = oldYaw;
             arm.roll = oldRoll;
+            arm.xScale = oldXScale;
+            arm.yScale = oldYScale;
+            arm.zScale = oldZScale;
+            arm.visible = oldVisible;
+            arm.hidden = oldHidden;
         }
     }
 }

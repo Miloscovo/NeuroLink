@@ -14,6 +14,7 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.PhantomEntity;
 import net.minecraft.entity.mob.SpiderEntity;
+import net.minecraft.entity.mob.WardenEntity;
 import net.minecraft.entity.passive.BatEntity;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.sound.SoundCategory;
@@ -102,7 +103,8 @@ public final class ClientProjectionState {
         Entity possessed = client.world.getEntityById(possessedEntityId);
         return possessed instanceof BatEntity
                 || possessed instanceof SpiderEntity
-                || possessed instanceof PhantomEntity;
+                || possessed instanceof PhantomEntity
+                || possessed instanceof WardenEntity;
     }
 
     public static float getSignalRatio() {

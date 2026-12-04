@@ -1,25 +1,40 @@
 package com.neurolink.logic;
 
 import com.neurolink.logic.ProjectionMobRegistry.MobProfile;
+import net.minecraft.entity.boss.WitherEntity;
+import net.minecraft.entity.boss.dragon.EnderDragonEntity;
 import net.minecraft.entity.mob.BlazeEntity;
 import net.minecraft.entity.mob.CaveSpiderEntity;
 import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.DrownedEntity;
+import net.minecraft.entity.mob.ElderGuardianEntity;
 import net.minecraft.entity.mob.EndermanEntity;
+import net.minecraft.entity.mob.EndermiteEntity;
+import net.minecraft.entity.mob.EvokerEntity;
 import net.minecraft.entity.mob.GhastEntity;
+import net.minecraft.entity.mob.GiantEntity;
+import net.minecraft.entity.mob.GuardianEntity;
 import net.minecraft.entity.mob.HoglinEntity;
 import net.minecraft.entity.mob.HuskEntity;
+import net.minecraft.entity.mob.IllusionerEntity;
 import net.minecraft.entity.mob.MagmaCubeEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.PhantomEntity;
 import net.minecraft.entity.mob.PiglinBruteEntity;
 import net.minecraft.entity.mob.PiglinEntity;
+import net.minecraft.entity.mob.PillagerEntity;
 import net.minecraft.entity.mob.RavagerEntity;
+import net.minecraft.entity.mob.ShulkerEntity;
+import net.minecraft.entity.mob.SilverfishEntity;
 import net.minecraft.entity.mob.SkeletonEntity;
 import net.minecraft.entity.mob.SkeletonHorseEntity;
 import net.minecraft.entity.mob.SlimeEntity;
 import net.minecraft.entity.mob.SpiderEntity;
 import net.minecraft.entity.mob.StrayEntity;
+import net.minecraft.entity.mob.VexEntity;
+import net.minecraft.entity.mob.VindicatorEntity;
+import net.minecraft.entity.mob.WardenEntity;
+import net.minecraft.entity.mob.WitchEntity;
 import net.minecraft.entity.mob.WitherSkeletonEntity;
 import net.minecraft.entity.mob.ZoglinEntity;
 import net.minecraft.entity.mob.ZombieEntity;
@@ -85,44 +100,32 @@ class NeuralProjectionRulesTest {
     }
 
     @Test
-    void creeperHijackRequiresHalfHealthOrWeakeningStatus() {
-        assertFalse(NeuralProjectionRules.canHijackCreeper(20.0f, 20.0f, false));
-        assertFalse(NeuralProjectionRules.canHijackCreeper(10.1f, 20.0f, false));
-        assertTrue(NeuralProjectionRules.canHijackCreeper(10.0f, 20.0f, false));
-        assertTrue(NeuralProjectionRules.canHijackCreeper(20.0f, 20.0f, true));
-        assertFalse(NeuralProjectionRules.canHijackCreeper(0.0f, 0.0f, true));
-    }
-
-    @Test
-    void targetEligibilityEnforcesPowerTierChipControlAndWeakenedCreeper() {
+    void targetEligibilityEnforcesPowerTierChipAndControlAcrossAllCreeperStates() {
         assertEquals(
                 NeuralProjectionRules.TargetCheckResult.NO_INTERFACE_OR_POWER,
-                NeuralProjectionRules.evaluateEligibility(false, 3, 2, true, false, false, true)
+                NeuralProjectionRules.evaluateEligibility(false, 3, 2, true, false)
         );
         assertEquals(
                 NeuralProjectionRules.TargetCheckResult.NEED_HIGHER_TIER,
-                NeuralProjectionRules.evaluateEligibility(true, 2, 3, false, false, false, true)
+                NeuralProjectionRules.evaluateEligibility(true, 2, 3, false, false)
         );
         assertEquals(
                 NeuralProjectionRules.TargetCheckResult.MISSING_CHIP,
-                NeuralProjectionRules.evaluateEligibility(true, 3, 2, false, false, false, true)
+                NeuralProjectionRules.evaluateEligibility(true, 3, 2, false, false)
         );
         assertEquals(
                 NeuralProjectionRules.TargetCheckResult.ALREADY_CONTROLLED,
-                NeuralProjectionRules.evaluateEligibility(true, 3, 2, true, true, false, true)
-        );
-        assertEquals(
-                NeuralProjectionRules.TargetCheckResult.CREEPER_NOT_WEAKENED,
-                NeuralProjectionRules.evaluateEligibility(true, 3, 3, true, false, true, false)
+                NeuralProjectionRules.evaluateEligibility(true, 3, 2, true, true)
         );
         assertEquals(
                 NeuralProjectionRules.TargetCheckResult.VALID,
-                NeuralProjectionRules.evaluateEligibility(true, 3, 3, true, false, true, true)
+                NeuralProjectionRules.evaluateEligibility(true, 3, 3, true, false)
         );
         assertEquals(
                 NeuralProjectionRules.TargetCheckResult.VALID,
-                NeuralProjectionRules.evaluateEligibility(true, 2, 2, true, false, false, false)
+                NeuralProjectionRules.evaluateEligibility(true, 2, 2, true, false)
         );
+        assertEquals(NeuralChipType.ASSAULT_HIJACK, ProjectionMobRegistry.findByClass(CreeperEntity.class).orElseThrow().requiredChip());
     }
 
     @Test
@@ -177,15 +180,15 @@ class NeuralProjectionRulesTest {
             // T2 and T3 unlock the exact same Light Link roster; T1 stays blocked
             assertEquals(
                     NeuralProjectionRules.TargetCheckResult.NEED_HIGHER_TIER,
-                    NeuralProjectionRules.evaluateEligibility(true, 1, profile.requiredChip().tier(), true, false, false, false)
+                    NeuralProjectionRules.evaluateEligibility(true, 1, profile.requiredChip().tier(), true, false)
             );
             assertEquals(
                     NeuralProjectionRules.TargetCheckResult.VALID,
-                    NeuralProjectionRules.evaluateEligibility(true, 2, profile.requiredChip().tier(), true, false, false, false)
+                    NeuralProjectionRules.evaluateEligibility(true, 2, profile.requiredChip().tier(), true, false)
             );
             assertEquals(
                     NeuralProjectionRules.TargetCheckResult.VALID,
-                    NeuralProjectionRules.evaluateEligibility(true, 3, profile.requiredChip().tier(), true, false, false, false)
+                    NeuralProjectionRules.evaluateEligibility(true, 3, profile.requiredChip().tier(), true, false)
             );
         }
 
@@ -226,10 +229,22 @@ class NeuralProjectionRulesTest {
         assertEquals(ProjectionMobRegistry.MovementKind.LAVA_STRIDER,
                 ProjectionMobRegistry.findByClass(StriderEntity.class).orElseThrow().movementKind());
 
-        // Assault Hijack Stage 1 & Stage 2 (Nether) + legacy roster checks
+        // Assault Hijack Stages 1-3 (Overworld, Nether, Illagers/Elites/Deep Dark) + legacy roster checks
         List<Class<? extends MobEntity>> expectedAssaultProfiles = List.of(
                 IronGolemEntity.class,
                 CreeperEntity.class,
+                SilverfishEntity.class,
+                EndermiteEntity.class,
+                PillagerEntity.class,
+                VindicatorEntity.class,
+                WitchEntity.class,
+                VexEntity.class,
+                EvokerEntity.class,
+                ElderGuardianEntity.class,
+                GuardianEntity.class,
+                ShulkerEntity.class,
+                RavagerEntity.class,
+                WardenEntity.class,
                 ZombifiedPiglinEntity.class,
                 WitherSkeletonEntity.class,
                 PiglinBruteEntity.class,
@@ -253,22 +268,46 @@ class NeuralProjectionRulesTest {
         for (Class<? extends MobEntity> mobClass : expectedAssaultProfiles) {
             MobProfile profile = ProjectionMobRegistry.findByClass(mobClass).orElseThrow();
             assertEquals(NeuralChipType.ASSAULT_HIJACK, profile.requiredChip());
-            assertTrue(profile.energyCostPerSecond() >= 8 && profile.energyCostPerSecond() <= 25,
+            assertTrue(profile.energyCostPerSecond() >= 8 && profile.energyCostPerSecond() <= 40,
                     "Unexpected Assault Hijack cost for " + profile.id());
             assertNotNull(profile.abilityKey());
 
             // T2 stays blocked; T3 unlocks all Assault Hijack profiles
             assertEquals(
                     NeuralProjectionRules.TargetCheckResult.NEED_HIGHER_TIER,
-                    NeuralProjectionRules.evaluateEligibility(true, 2, profile.requiredChip().tier(), true, false, false, false)
+                    NeuralProjectionRules.evaluateEligibility(true, 2, profile.requiredChip().tier(), true, false)
             );
             assertEquals(
                     NeuralProjectionRules.TargetCheckResult.VALID,
-                    NeuralProjectionRules.evaluateEligibility(true, 3, profile.requiredChip().tier(), true, false, false, false)
+                    NeuralProjectionRules.evaluateEligibility(true, 3, profile.requiredChip().tier(), true, false)
             );
         }
 
-        // Subclass inheritance & Nether Stage 2 / Stage 3 isolation
+        // Subclass inheritance & Stage 3 elite profiles / Boss exclusions
+        assertEquals("elder_guardian", ProjectionMobRegistry.findByClass(ElderGuardianEntity.class).orElseThrow().id());
+        assertEquals("guardian", ProjectionMobRegistry.findByClass(GuardianEntity.class).orElseThrow().id());
+        assertEquals("warden", ProjectionMobRegistry.findByClass(WardenEntity.class).orElseThrow().id());
+        assertEquals("shulker", ProjectionMobRegistry.findByClass(ShulkerEntity.class).orElseThrow().id());
+        assertEquals("vex", ProjectionMobRegistry.findByClass(VexEntity.class).orElseThrow().id());
+        assertEquals("evoker", ProjectionMobRegistry.findByClass(EvokerEntity.class).orElseThrow().id());
+        assertEquals("pillager", ProjectionMobRegistry.findByClass(PillagerEntity.class).orElseThrow().id());
+        assertEquals("vindicator", ProjectionMobRegistry.findByClass(VindicatorEntity.class).orElseThrow().id());
+        assertEquals("witch", ProjectionMobRegistry.findByClass(WitchEntity.class).orElseThrow().id());
+        assertEquals("ravager", ProjectionMobRegistry.findByClass(RavagerEntity.class).orElseThrow().id());
+        assertEquals("silverfish", ProjectionMobRegistry.findByClass(SilverfishEntity.class).orElseThrow().id());
+        assertEquals("endermite", ProjectionMobRegistry.findByClass(EndermiteEntity.class).orElseThrow().id());
+        assertEquals(32, ProjectionMobRegistry.findByClass(ElderGuardianEntity.class).orElseThrow().energyCostPerSecond());
+        assertEquals(40, ProjectionMobRegistry.findByClass(WardenEntity.class).orElseThrow().energyCostPerSecond());
+        assertEquals(ProjectionMobRegistry.MovementKind.AQUATIC_3D,
+                ProjectionMobRegistry.findByClass(ElderGuardianEntity.class).orElseThrow().movementKind());
+        assertEquals(ProjectionMobRegistry.MovementKind.AQUATIC_3D,
+                ProjectionMobRegistry.findByClass(GuardianEntity.class).orElseThrow().movementKind());
+        assertEquals(ProjectionMobRegistry.MovementKind.AERIAL_3D,
+                ProjectionMobRegistry.findByClass(VexEntity.class).orElseThrow().movementKind());
+        assertEquals(ProjectionMobRegistry.MovementKind.GROUND_HEAVY,
+                ProjectionMobRegistry.findByClass(ShulkerEntity.class).orElseThrow().movementKind());
+        assertTrue(ProjectionMobRegistry.findByClass(VexEntity.class).orElseThrow().immuneToFallDamage());
+
         assertEquals("zombified_piglin", ProjectionMobRegistry.findByClass(ZombifiedPiglinEntity.class).orElseThrow().id());
         assertEquals("wither_skeleton", ProjectionMobRegistry.findByClass(WitherSkeletonEntity.class).orElseThrow().id());
         assertEquals("piglin_brute", ProjectionMobRegistry.findByClass(PiglinBruteEntity.class).orElseThrow().id());
@@ -298,11 +337,30 @@ class NeuralProjectionRulesTest {
         assertTrue(ProjectionMobRegistry.findByClass(BlazeEntity.class).orElseThrow().immuneToFallDamage());
         assertTrue(ProjectionMobRegistry.findByClass(GhastEntity.class).orElseThrow().immuneToFallDamage());
 
-        assertTrue(ProjectionMobRegistry.findByClass(RavagerEntity.class).isEmpty());
+        assertTrue(ProjectionMobRegistry.findByClass(WitherEntity.class).isEmpty());
+        assertTrue(ProjectionMobRegistry.findByClass(EnderDragonEntity.class).isEmpty());
+        assertTrue(ProjectionMobRegistry.findByClass(GiantEntity.class).isEmpty());
+        assertTrue(ProjectionMobRegistry.findByClass(IllusionerEntity.class).isEmpty());
 
         Set<String> uniqueIds = new HashSet<>();
         for (MobProfile p : ProjectionMobRegistry.getAllProfiles()) {
             assertTrue(uniqueIds.add(p.id()), "Duplicate profile id: " + p.id());
         }
+    }
+
+    @Test
+    void creativeOrSpectatorBodyGrantsMobImmunityWhilePreservingAdminCleanup() {
+        assertFalse(NeuralProjectionRules.shouldOwnerHaveImmunity(false, false, false));
+        assertTrue(NeuralProjectionRules.shouldOwnerHaveImmunity(true, false, true));
+        assertTrue(NeuralProjectionRules.shouldOwnerHaveImmunity(false, true, true));
+        assertTrue(NeuralProjectionRules.shouldOwnerHaveImmunity(false, false, true));
+
+        // Unprotected bodies take all valid incoming damage normally
+        assertTrue(NeuralProjectionRules.shouldAllowBodyDamage(false, false, false));
+
+        // Protected bodies block mob/environmental damage while preserving /kill, void, and Creative cleanup
+        assertFalse(NeuralProjectionRules.shouldAllowBodyDamage(true, false, false));
+        assertTrue(NeuralProjectionRules.shouldAllowBodyDamage(true, true, false));
+        assertTrue(NeuralProjectionRules.shouldAllowBodyDamage(true, false, true));
     }
 }
