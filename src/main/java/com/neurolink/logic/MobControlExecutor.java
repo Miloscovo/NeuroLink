@@ -14,11 +14,21 @@ import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.entity.mob.AbstractSkeletonEntity;
+import net.minecraft.entity.mob.CaveSpiderEntity;
 import net.minecraft.entity.mob.CreeperEntity;
+import net.minecraft.entity.mob.DrownedEntity;
+import net.minecraft.entity.mob.EndermanEntity;
 import net.minecraft.entity.mob.HostileEntity;
+import net.minecraft.entity.mob.MagmaCubeEntity;
 import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.mob.PhantomEntity;
+import net.minecraft.entity.mob.SkeletonEntity;
 import net.minecraft.entity.mob.SkeletonHorseEntity;
 import net.minecraft.entity.mob.SlimeEntity;
+import net.minecraft.entity.mob.SpiderEntity;
+import net.minecraft.entity.mob.StrayEntity;
+import net.minecraft.entity.mob.ZombieEntity;
 import net.minecraft.entity.passive.AbstractHorseEntity;
 import net.minecraft.entity.passive.AllayEntity;
 import net.minecraft.entity.passive.AxolotlEntity;
@@ -55,8 +65,12 @@ import net.minecraft.entity.passive.TurtleEntity;
 import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.entity.passive.WanderingTraderEntity;
 import net.minecraft.entity.passive.WolfEntity;
+import net.minecraft.entity.projectile.ArrowEntity;
 import net.minecraft.entity.projectile.LlamaSpitEntity;
+import net.minecraft.entity.projectile.PersistentProjectileEntity;
+import net.minecraft.entity.projectile.TridentEntity;
 import net.minecraft.entity.projectile.thrown.SnowballEntity;
+import net.minecraft.item.BowItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.particle.BlockStateParticleEffect;
@@ -68,10 +82,14 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
 
 import java.util.List;
 import java.util.Map;
@@ -201,6 +219,11 @@ public final class MobControlExecutor {
             panda.setPlaying(false);
         } else if (mob instanceof PolarBearEntity polarBear) {
             polarBear.setWarning(false);
+        } else if (mob instanceof SpiderEntity spider) {
+            spider.setClimbingWall(false);
+        } else if (mob instanceof AbstractSkeletonEntity skeleton) {
+            skeleton.clearActiveItem();
+            skeleton.setAttacking(false);
         }
     }
 
@@ -389,7 +412,13 @@ public final class MobControlExecutor {
             mob.fallDistance *= 0.4f;
         } else if (mob instanceof FrogEntity) {
             mob.fallDistance *= 0.35f;
+        } else if (mob instanceof SpiderEntity) {
+            mob.fallDistance *= 0.55f;
         }
+
+        double slimeScale = (mob instanceof SlimeEntity slime)
+                ? (0.80 + 0.12 * MathHelper.clamp(slime.getSize(), 1, 4))
+                : 1.0;
 
         switch (profile.movementKind()) {
             case AERIAL_3D -> {
@@ -402,7 +431,12 @@ public final class MobControlExecutor {
                         vertical,
                         moveDir.z * profile.moveSpeed()
                 );
-                mob.setVelocity(mob.getVelocity().lerp(targetVel, 0.45));
+                // Preserve momentum briefly during Phantom dive swoops so dives punch cleanly through the air.
+                double lerpFactor = (mob instanceof PhantomEntity
+                        && mob.getVelocity().lengthSquared() > profile.moveSpeed() * profile.moveSpeed() * 1.8)
+                        ? 0.14
+                        : 0.45;
+                mob.setVelocity(mob.getVelocity().lerp(targetVel, lerpFactor));
             }
             case AQUATIC_3D -> {
                 if (mob.isTouchingWater()) {
@@ -433,7 +467,8 @@ public final class MobControlExecutor {
                     mob.fallDistance = 0.0f;
                     double vertical = (input.jump ? profile.verticalSpeed() : 0.0)
                             - (input.sneak ? profile.verticalSpeed() : 0.0);
-                    if (input.jump && !mob.isSubmergedInWater() && (mob instanceof FrogEntity || mob instanceof PolarBearEntity)) {
+                    if (input.jump && !mob.isSubmergedInWater()
+                            && (mob instanceof FrogEntity || mob instanceof PolarBearEntity || mob instanceof DrownedEntity)) {
                         vertical = Math.max(vertical, profile.jumpVelocity() * 0.85);
                     }
                     Vec3d targetVel = new Vec3d(
@@ -448,14 +483,30 @@ public final class MobControlExecutor {
                             : (mob instanceof FrogEntity ? 0.25
                             : (mob instanceof PolarBearEntity ? 0.28 : 0.22))) * shellScale;
                     applyGroundVelocity(mob, moveDir, landSpeed, profile.jumpVelocity(), 0.0, input.jump,
-                            mob instanceof FrogEntity || mob instanceof PolarBearEntity);
+                            mob instanceof FrogEntity || mob instanceof PolarBearEntity || mob instanceof DrownedEntity);
                 }
             }
             case LAVA_STRIDER -> {
                 mob.setNoGravity(false);
-                boolean warm = mob instanceof StriderEntity strider && !strider.isCold();
-                double striderSpeed = warm ? profile.moveSpeed() : 0.16;
-                applyGroundVelocity(mob, moveDir, striderSpeed, profile.jumpVelocity(), 0.0, input.jump, true);
+                if (mob instanceof MagmaCubeEntity magmaCube) {
+                    boolean inLava = magmaCube.isInLava();
+                    double speed = profile.moveSpeed() * slimeScale;
+                    double jumpVel = (inLava ? 0.58 : profile.jumpVelocity()) * slimeScale;
+                    boolean hasMove = Math.abs(input.forward) > 0.1f || Math.abs(input.strafe) > 0.1f;
+                    boolean autoHop = magmaCube.isOnGround() && hasMove;
+                    applyGroundVelocity(mob, moveDir, speed, jumpVel, 0.0, input.jump || autoHop, true);
+                    if (inLava && input.jump) {
+                        Vec3d vel = magmaCube.getVelocity();
+                        magmaCube.setVelocity(vel.x, Math.max(vel.y, 0.36), vel.z);
+                    }
+                    if (autoHop) {
+                        magmaCube.targetStretch = -0.35f;
+                    }
+                } else {
+                    boolean warm = mob instanceof StriderEntity strider && !strider.isCold();
+                    double striderSpeed = warm ? profile.moveSpeed() : 0.16;
+                    applyGroundVelocity(mob, moveDir, striderSpeed, profile.jumpVelocity(), 0.0, input.jump, true);
+                }
             }
             case GROUND_GLIDE -> {
                 mob.setNoGravity(false);
@@ -464,7 +515,26 @@ public final class MobControlExecutor {
             }
             case GROUND_AGILE -> {
                 mob.setNoGravity(false);
-                applyGroundVelocity(mob, moveDir, profile.moveSpeed(), profile.jumpVelocity(), 0.0, input.jump, true);
+                if (mob instanceof SlimeEntity slime) {
+                    boolean hasMove = Math.abs(input.forward) > 0.1f || Math.abs(input.strafe) > 0.1f;
+                    boolean autoHop = slime.isOnGround() && hasMove;
+                    applyGroundVelocity(mob, moveDir, profile.moveSpeed() * slimeScale,
+                            profile.jumpVelocity() * slimeScale, 0.0, input.jump || autoHop, true);
+                    if (autoHop) {
+                        slime.targetStretch = -0.35f;
+                    }
+                } else if (mob instanceof SpiderEntity spider) {
+                    applyGroundVelocity(mob, moveDir, profile.moveSpeed(), profile.jumpVelocity(), 0.0, input.jump, true);
+                    boolean pushingWall = spider.horizontalCollision && (Math.abs(input.forward) > 0.1f || input.jump);
+                    spider.setClimbingWall(pushingWall);
+                    if (pushingWall) {
+                        Vec3d vel = spider.getVelocity();
+                        spider.setVelocity(vel.x, input.sneak ? -0.15 : 0.28, vel.z);
+                    }
+                } else {
+                    double drawSlow = (mob instanceof AbstractSkeletonEntity && comp.getAbilityStateTicks() > 0) ? 0.45 : 1.0;
+                    applyGroundVelocity(mob, moveDir, profile.moveSpeed() * drawSlow, profile.jumpVelocity(), 0.0, input.jump, true);
+                }
             }
             case GROUND_HEAVY -> {
                 mob.setNoGravity(false);
@@ -541,6 +611,13 @@ public final class MobControlExecutor {
                 comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
                 performGolemSlam(player, golem);
             }
+            return;
+        }
+        if (mob instanceof AbstractSkeletonEntity skeleton
+                && (skeleton instanceof SkeletonEntity || skeleton instanceof StrayEntity)
+                && (skeleton.getMainHandStack().getItem() instanceof BowItem
+                || skeleton.getOffHandStack().getItem() instanceof BowItem)) {
+            handleSkeletonBowControl(player, comp, skeleton, input);
             return;
         }
 
@@ -668,6 +745,70 @@ public final class MobControlExecutor {
         } else if (mob instanceof MerchantEntity merchant && rmbTriggered) {
             comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
             performVillagerGreet(merchant);
+        } else if (mob instanceof DrownedEntity drowned) {
+            if (rmbTriggered) {
+                if (drowned.getMainHandStack().isOf(Items.TRIDENT)) {
+                    comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+                    performDrownedTrident(drowned, input);
+                } else {
+                    comp.setAbilityCooldownTicks(30);
+                    performAquaRush(player, drowned, input);
+                }
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(14);
+                performMeleeStrike(player, drowned, 2.1, 1.2, 0.34, SoundEvents.ENTITY_DROWNED_HURT);
+            }
+        } else if (mob instanceof ZombieEntity zombie) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+                performLungeAttack(player, zombie, input, 0.72, 0.22, 2.2, SoundEvents.ENTITY_ZOMBIE_AMBIENT);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(15);
+                performMeleeStrike(player, zombie, 2.1, 1.25, 0.36, SoundEvents.ENTITY_ZOMBIE_AMBIENT);
+            }
+        } else if (mob instanceof AbstractSkeletonEntity skeleton
+                && (skeleton instanceof SkeletonEntity || skeleton instanceof StrayEntity)) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(24);
+                performLungeAttack(player, skeleton, input, 0.68, 0.22, 2.1, SoundEvents.ENTITY_SKELETON_AMBIENT);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(14);
+                performMeleeStrike(player, skeleton, 2.1, 1.25, 0.45, SoundEvents.ENTITY_SKELETON_HURT);
+            }
+        } else if (mob instanceof SpiderEntity spider) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+                performLungeAttack(player, spider, input, 0.86, 0.34, 2.2, SoundEvents.ENTITY_SPIDER_AMBIENT);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(12);
+                performMeleeStrike(player, spider, 2.0, 1.2, 0.32, SoundEvents.ENTITY_SPIDER_AMBIENT);
+            }
+        } else if (mob instanceof SlimeEntity slime) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+                performSlimeHeavyStomp(player, slime, input);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(15);
+                double sizeReach = 1.8 + slime.getSize() * 0.25;
+                performSlimeCrush(player, slime, sizeReach, 1.1 + slime.getSize() * 0.22, false);
+            }
+        } else if (mob instanceof EndermanEntity enderman) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(performEndermanBlink(player, enderman, input)
+                        ? profile.abilityCooldownTicks()
+                        : 4);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(16);
+                performMeleeStrike(player, enderman, 2.4, 1.35, 0.44, SoundEvents.ENTITY_ENDERMAN_AMBIENT);
+            }
+        } else if (mob instanceof PhantomEntity phantom) {
+            if (rmbTriggered) {
+                comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+                performPhantomSwoop(player, phantom, input);
+            } else if (input.attackPressed) {
+                comp.setAbilityCooldownTicks(14);
+                performMeleeStrike(player, phantom, 2.2, 1.3, 0.35, SoundEvents.ENTITY_PHANTOM_BITE);
+            }
         }
     }
 
@@ -1081,6 +1222,291 @@ public final class MobControlExecutor {
                 3, 0.22, 0.12, 0.22, 0.05);
     }
 
+    private static void performMeleeStrike(
+            ServerPlayerEntity player,
+            MobEntity mob,
+            double reach,
+            double boxHalf,
+            double knockback,
+            SoundEvent sound
+    ) {
+        mob.swingHand(Hand.MAIN_HAND);
+        LivingEntity target = findClosestTargetInReach(player, mob, reach, boxHalf);
+        if (target != null) {
+            mob.tryAttack(target);
+            Vec3d look = Vec3d.fromPolar(mob.getPitch(), mob.getYaw()).normalize();
+            target.addVelocity(look.x * knockback, 0.18, look.z * knockback);
+            target.velocityDirty = true;
+        }
+        if (mob.getWorld() instanceof ServerWorld sw) {
+            sw.playSound(null, mob.getBlockPos(), sound, SoundCategory.HOSTILE, 0.85f, 1.0f);
+        }
+    }
+
+    private static void performLungeAttack(
+            ServerPlayerEntity player,
+            MobEntity mob,
+            ControlInput input,
+            double horizSpeed,
+            double vertLift,
+            double reach,
+            SoundEvent sound
+    ) {
+        mob.swingHand(Hand.MAIN_HAND);
+        Vec3d look = Vec3d.fromPolar(0.0f, input.yaw).normalize();
+        Vec3d vel = mob.getVelocity();
+        double nextY = mob.isOnGround() ? vertLift : Math.max(vel.y, vertLift * 0.6);
+        mob.setVelocity(look.x * horizSpeed, nextY, look.z * horizSpeed);
+        mob.velocityDirty = true;
+
+        LivingEntity target = findClosestTargetInReach(player, mob, reach, 1.35);
+        if (target != null) {
+            mob.tryAttack(target);
+            target.addVelocity(look.x * 0.48, 0.24, look.z * 0.48);
+            target.velocityDirty = true;
+        }
+        if (mob.getWorld() instanceof ServerWorld sw) {
+            sw.playSound(null, mob.getBlockPos(), sound, SoundCategory.HOSTILE, 0.95f, 1.0f);
+            sw.spawnParticles(ParticleTypes.CLOUD, mob.getX(), mob.getY() + 0.3, mob.getZ(),
+                    6, 0.25, 0.12, 0.25, 0.03);
+        }
+    }
+
+    private static void performDrownedTrident(DrownedEntity drowned, ControlInput input) {
+        if (!(drowned.getWorld() instanceof ServerWorld sw)) {
+            return;
+        }
+        drowned.swingHand(Hand.MAIN_HAND);
+        Vec3d look = Vec3d.fromPolar(input.pitch, input.yaw).normalize();
+        TridentEntity trident = new TridentEntity(sw, drowned, drowned.getMainHandStack().copy());
+        trident.pickupType = PersistentProjectileEntity.PickupPermission.CREATIVE_ONLY;
+        trident.setPosition(
+                drowned.getX() + look.x * 0.6,
+                drowned.getEyeY() - 0.1,
+                drowned.getZ() + look.z * 0.6
+        );
+        trident.setVelocity(look.x, look.y + 0.02, look.z, 2.2f, 1.0f);
+        sw.spawnEntity(trident);
+        sw.playSound(null, drowned.getBlockPos(), SoundEvents.ENTITY_DROWNED_SHOOT,
+                SoundCategory.HOSTILE, 1.0f, 1.0f);
+    }
+
+    private static void performAquaRush(ServerPlayerEntity player, DrownedEntity drowned, ControlInput input) {
+        drowned.swingHand(Hand.MAIN_HAND);
+        Vec3d look = drowned.isTouchingWater()
+                ? Vec3d.fromPolar(input.pitch, input.yaw).normalize()
+                : Vec3d.fromPolar(0.0f, input.yaw).normalize();
+        double speed = drowned.isTouchingWater() ? 0.95 : 0.72;
+        double vy = drowned.isTouchingWater() ? look.y * speed : (drowned.isOnGround() ? 0.24 : Math.max(drowned.getVelocity().y, 0.14));
+        drowned.setVelocity(look.x * speed, vy, look.z * speed);
+        drowned.velocityDirty = true;
+
+        LivingEntity target = findClosestTargetInReach(player, drowned, 2.2, 1.3);
+        if (target != null) {
+            drowned.tryAttack(target);
+            target.addVelocity(look.x * 0.45, 0.22, look.z * 0.45);
+            target.velocityDirty = true;
+        }
+        if (drowned.getWorld() instanceof ServerWorld sw) {
+            ParticleEffect particle = drowned.isTouchingWater() ? ParticleTypes.BUBBLE : ParticleTypes.SPLASH;
+            sw.spawnParticles(particle, drowned.getX(), drowned.getEyeY() * 0.5 + drowned.getY() * 0.5, drowned.getZ(),
+                    10, 0.35, 0.25, 0.35, 0.05);
+            sw.playSound(null, drowned.getBlockPos(), SoundEvents.ENTITY_DROWNED_AMBIENT_WATER,
+                    SoundCategory.HOSTILE, 0.95f, 1.15f);
+        }
+    }
+
+    private static void handleSkeletonBowControl(
+            ServerPlayerEntity player,
+            PlayerNeuralComponent comp,
+            AbstractSkeletonEntity skeleton,
+            ControlInput input
+    ) {
+        Hand bowHand = skeleton.getMainHandStack().getItem() instanceof BowItem ? Hand.MAIN_HAND : Hand.OFF_HAND;
+
+        if (input.attackPressed && comp.getAbilityCooldownTicks() <= 0) {
+            if (comp.getAbilityStateTicks() > 0) {
+                skeleton.clearActiveItem();
+                skeleton.setAttacking(false);
+                comp.setAbilityStateTicks(0);
+            }
+            comp.setAbilityCooldownTicks(14);
+            performMeleeStrike(player, skeleton, 2.1, 1.25, 0.48, SoundEvents.ENTITY_SKELETON_HURT);
+            return;
+        }
+
+        int drawTicks = comp.getAbilityStateTicks();
+        if (input.abilityHeld) {
+            if (drawTicks == 0 && comp.getAbilityCooldownTicks() > 0) {
+                return;
+            }
+            if (!skeleton.isUsingItem() || skeleton.getActiveHand() != bowHand) {
+                skeleton.setCurrentHand(bowHand);
+            }
+            skeleton.setAttacking(true);
+            comp.setAbilityStateTicks(Math.min(200, drawTicks + 1));
+            return;
+        }
+
+        if (drawTicks > 0) {
+            float pull = MobFirstPersonHandMath.computeBowPullProgress(drawTicks, 0.0f);
+            skeleton.clearActiveItem();
+            skeleton.setAttacking(false);
+            comp.setAbilityStateTicks(0);
+            if (pull >= MobFirstPersonHandMath.BOW_MIN_RELEASE_PROGRESS) {
+                performSkeletonBowShot(skeleton, input, pull);
+                comp.setAbilityCooldownTicks(7);
+            }
+        }
+    }
+
+    private static void performSkeletonBowShot(
+            AbstractSkeletonEntity skeleton,
+            ControlInput input,
+            float pullProgress
+    ) {
+        if (!(skeleton.getWorld() instanceof ServerWorld sw)) {
+            return;
+        }
+        skeleton.swingHand(Hand.MAIN_HAND);
+        Vec3d look = Vec3d.fromPolar(input.pitch, input.yaw).normalize();
+        ArrowEntity arrow = new ArrowEntity(sw, skeleton);
+        arrow.pickupType = PersistentProjectileEntity.PickupPermission.DISALLOWED;
+        arrow.setDamage(MobFirstPersonHandMath.computeBowArrowDamage(pullProgress));
+        arrow.setCritical(pullProgress >= 1.0f);
+        if (skeleton instanceof StrayEntity) {
+            arrow.addEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 600, 0));
+        }
+        arrow.setPosition(
+                skeleton.getX() + look.x * 0.6,
+                skeleton.getEyeY() - 0.1,
+                skeleton.getZ() + look.z * 0.6
+        );
+        float speed = MobFirstPersonHandMath.computeBowArrowSpeed(pullProgress);
+        arrow.setVelocity(look.x, look.y + 0.03, look.z, speed, 1.0f);
+        sw.spawnEntity(arrow);
+        float pitch = 1.0f / (sw.getRandom().nextFloat() * 0.4f + 1.2f) + pullProgress * 0.5f;
+        sw.playSound(null, skeleton.getBlockPos(), SoundEvents.ENTITY_SKELETON_SHOOT,
+                SoundCategory.HOSTILE, 1.0f, pitch);
+    }
+
+    private static void performSlimeCrush(
+            ServerPlayerEntity player,
+            SlimeEntity slime,
+            double reach,
+            double boxHalf,
+            boolean heavyAoe
+    ) {
+        if (!(slime.getWorld() instanceof ServerWorld sw)) {
+            return;
+        }
+        int size = MathHelper.clamp(slime.getSize(), 1, 4);
+        float dmg = (slime instanceof MagmaCubeEntity ? (size + 2.0f) : Math.max(1.5f, size + 1.0f)) * (heavyAoe ? 1.35f : 1.0f);
+        Vec3d look = Vec3d.fromPolar(0.0f, slime.getYaw()).normalize();
+
+        if (heavyAoe) {
+            Box aoeBox = slime.getBoundingBox().expand(0.9 + size * 0.35);
+            for (LivingEntity target : sw.getEntitiesByClass(LivingEntity.class, aoeBox,
+                    e -> isValidCombatTarget(player, slime, e))) {
+                target.damage(slime.getDamageSources().mobAttack(slime), dmg);
+                Vec3d push = target.getPos().subtract(slime.getPos());
+                Vec3d dir = push.lengthSquared() > 1.0E-4 ? push.normalize() : look;
+                target.addVelocity(dir.x * (0.42 + size * 0.08), 0.28 + size * 0.04, dir.z * (0.42 + size * 0.08));
+                target.velocityDirty = true;
+            }
+        } else {
+            LivingEntity target = findClosestTargetInReach(player, slime, reach, boxHalf);
+            if (target != null) {
+                target.damage(slime.getDamageSources().mobAttack(slime), dmg);
+                target.addVelocity(look.x * (0.35 + size * 0.06), 0.22, look.z * (0.35 + size * 0.06));
+                target.velocityDirty = true;
+            }
+        }
+
+        boolean magma = slime instanceof MagmaCubeEntity;
+        SoundEvent sound = magma ? SoundEvents.ENTITY_MAGMA_CUBE_SQUISH : SoundEvents.ENTITY_SLIME_ATTACK;
+        ParticleEffect particle = magma ? ParticleTypes.FLAME : ParticleTypes.ITEM_SLIME;
+        sw.playSound(null, slime.getBlockPos(), sound, SoundCategory.HOSTILE, 0.95f, 1.0f);
+        sw.spawnParticles(particle, slime.getX(), slime.getY() + 0.25, slime.getZ(),
+                heavyAoe ? 12 : 6, 0.35 + size * 0.1, 0.15, 0.35 + size * 0.1, 0.04);
+    }
+
+    private static void performSlimeHeavyStomp(ServerPlayerEntity player, SlimeEntity slime, ControlInput input) {
+        int size = MathHelper.clamp(slime.getSize(), 1, 4);
+        Vec3d look = Vec3d.fromPolar(0.0f, input.yaw).normalize();
+        double boost = 0.56 + size * 0.08;
+        slime.setVelocity(look.x * boost, slime.isOnGround() || slime.isInLava() ? 0.52 + size * 0.06 : slime.getVelocity().y, look.z * boost);
+        slime.targetStretch = 1.0f;
+        slime.velocityDirty = true;
+        performSlimeCrush(player, slime, 2.0, 1.2, true);
+    }
+
+    private static boolean performEndermanBlink(ServerPlayerEntity player, EndermanEntity enderman, ControlInput input) {
+        if (!(enderman.getWorld() instanceof ServerWorld sw)) {
+            return false;
+        }
+        Vec3d start = enderman.getEyePos();
+        Vec3d look = Vec3d.fromPolar(input.pitch, input.yaw).normalize();
+        Vec3d end = start.add(look.multiply(16.0));
+        BlockHitResult hit = sw.raycast(new RaycastContext(
+                start, end, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.ANY, enderman
+        ));
+        Vec3d base = hit.getType() == HitResult.Type.MISS ? end : hit.getPos().subtract(look.multiply(0.65));
+
+        int[] verticalOffsets = {0, 1, -1, 2, -2};
+        for (int dy : verticalOffsets) {
+            double tx = base.x;
+            double ty = Math.floor(base.y) + dy;
+            double tz = base.z;
+            Box destBox = enderman.getType().createSimpleBoundingBox(tx, ty, tz);
+            if (sw.isSpaceEmpty(enderman, destBox) && !sw.containsFluid(destBox)) {
+                sw.spawnParticles(ParticleTypes.PORTAL, enderman.getX(), enderman.getY() + 1.2, enderman.getZ(),
+                        18, 0.4, 0.8, 0.4, 0.15);
+                sw.playSound(null, enderman.getBlockPos(), SoundEvents.ENTITY_ENDERMAN_TELEPORT,
+                        SoundCategory.HOSTILE, 1.0f, 1.0f);
+
+                enderman.teleport(tx, ty, tz, false);
+                player.requestTeleport(tx, ty, tz);
+                enderman.fallDistance = 0.0f;
+                enderman.swingHand(Hand.MAIN_HAND);
+
+                sw.spawnParticles(ParticleTypes.PORTAL, tx, ty + 1.2, tz,
+                        22, 0.45, 0.85, 0.45, 0.15);
+                sw.playSound(null, BlockPos.ofFloored(tx, ty, tz), SoundEvents.ENTITY_ENDERMAN_TELEPORT,
+                        SoundCategory.HOSTILE, 1.0f, 1.05f);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void performPhantomSwoop(ServerPlayerEntity player, PhantomEntity phantom, ControlInput input) {
+        Vec3d look = Vec3d.fromPolar(input.pitch, input.yaw).normalize();
+        phantom.setVelocity(look.multiply(1.18));
+        phantom.velocityDirty = true;
+
+        LivingEntity target = findClosestTargetInReach(player, phantom, 2.5, 1.45);
+        if (target != null) {
+            phantom.tryAttack(target);
+            target.addVelocity(look.x * 0.55, 0.30, look.z * 0.55);
+            target.velocityDirty = true;
+        }
+        if (phantom.getWorld() instanceof ServerWorld sw) {
+            sw.spawnParticles(ParticleTypes.CLOUD, phantom.getX(), phantom.getY() + 0.25, phantom.getZ(),
+                    8, 0.3, 0.2, 0.3, 0.04);
+            sw.playSound(null, phantom.getBlockPos(), SoundEvents.ENTITY_PHANTOM_SWOOP,
+                    SoundCategory.HOSTILE, 1.0f, 1.0f);
+        }
+    }
+
+    private static boolean isValidCombatTarget(ServerPlayerEntity player, MobEntity mob, LivingEntity candidate) {
+        if (!candidate.isAlive() || candidate == mob || candidate == player) {
+            return false;
+        }
+        return !(candidate instanceof NeuralBodyEntity body
+                && body.getOwnerUuid().map(u -> u.equals(player.getUuid())).orElse(false));
+    }
+
     private static LivingEntity findClosestTargetInReach(
             ServerPlayerEntity player,
             MobEntity mob,
@@ -1098,13 +1524,8 @@ public final class MobControlExecutor {
         );
         LivingEntity bestTarget = null;
         double bestDistSq = Double.MAX_VALUE;
-        for (LivingEntity candidate : serverWorld.getEntitiesByClass(LivingEntity.class, hitBox, Entity::isAlive)) {
-            if (candidate == mob || candidate == player) {
-                continue;
-            }
-            if (candidate instanceof NeuralBodyEntity body && body.getOwnerUuid().map(u -> u.equals(player.getUuid())).orElse(false)) {
-                continue;
-            }
+        for (LivingEntity candidate : serverWorld.getEntitiesByClass(LivingEntity.class, hitBox,
+                e -> isValidCombatTarget(player, mob, e))) {
             double distSq = candidate.squaredDistanceTo(reachCenter);
             if (distSq < bestDistSq) {
                 bestDistSq = distSq;

@@ -1,11 +1,24 @@
 package com.neurolink.logic;
 
 import com.neurolink.logic.ProjectionMobRegistry.MobProfile;
+import net.minecraft.entity.mob.CaveSpiderEntity;
 import net.minecraft.entity.mob.CreeperEntity;
+import net.minecraft.entity.mob.DrownedEntity;
+import net.minecraft.entity.mob.EndermanEntity;
+import net.minecraft.entity.mob.HuskEntity;
+import net.minecraft.entity.mob.MagmaCubeEntity;
 import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.mob.PhantomEntity;
+import net.minecraft.entity.mob.SkeletonEntity;
 import net.minecraft.entity.mob.SkeletonHorseEntity;
+import net.minecraft.entity.mob.SlimeEntity;
+import net.minecraft.entity.mob.SpiderEntity;
+import net.minecraft.entity.mob.StrayEntity;
+import net.minecraft.entity.mob.WitherSkeletonEntity;
 import net.minecraft.entity.mob.ZombieEntity;
 import net.minecraft.entity.mob.ZombieHorseEntity;
+import net.minecraft.entity.mob.ZombieVillagerEntity;
+import net.minecraft.entity.mob.ZombifiedPiglinEntity;
 import net.minecraft.entity.passive.AbstractHorseEntity;
 import net.minecraft.entity.passive.AllayEntity;
 import net.minecraft.entity.passive.AxolotlEntity;
@@ -206,10 +219,58 @@ class NeuralProjectionRulesTest {
         assertEquals(ProjectionMobRegistry.MovementKind.LAVA_STRIDER,
                 ProjectionMobRegistry.findByClass(StriderEntity.class).orElseThrow().movementKind());
 
-        // Assault Hijack mobs remain separated from Light Link
-        assertEquals(NeuralChipType.ASSAULT_HIJACK, ProjectionMobRegistry.findByClass(IronGolemEntity.class).orElseThrow().requiredChip());
-        assertEquals(NeuralChipType.ASSAULT_HIJACK, ProjectionMobRegistry.findByClass(CreeperEntity.class).orElseThrow().requiredChip());
-        assertTrue(ProjectionMobRegistry.findByClass(ZombieEntity.class).isEmpty());
+        // Assault Hijack Stage 1 & legacy roster checks
+        List<Class<? extends MobEntity>> expectedAssaultProfiles = List.of(
+                IronGolemEntity.class,
+                CreeperEntity.class,
+                DrownedEntity.class,
+                ZombieEntity.class,
+                StrayEntity.class,
+                SkeletonEntity.class,
+                CaveSpiderEntity.class,
+                SpiderEntity.class,
+                MagmaCubeEntity.class,
+                SlimeEntity.class,
+                EndermanEntity.class,
+                PhantomEntity.class
+        );
+        assertEquals(expectedAssaultProfiles.size(), ProjectionMobRegistry.getAssaultHijackProfiles().size());
+        for (Class<? extends MobEntity> mobClass : expectedAssaultProfiles) {
+            MobProfile profile = ProjectionMobRegistry.findByClass(mobClass).orElseThrow();
+            assertEquals(NeuralChipType.ASSAULT_HIJACK, profile.requiredChip());
+            assertTrue(profile.energyCostPerSecond() >= 8 && profile.energyCostPerSecond() <= 25,
+                    "Unexpected Assault Hijack cost for " + profile.id());
+            assertNotNull(profile.abilityKey());
+
+            // T2 stays blocked; T3 unlocks all Assault Hijack profiles
+            assertEquals(
+                    NeuralProjectionRules.TargetCheckResult.NEED_HIGHER_TIER,
+                    NeuralProjectionRules.evaluateEligibility(true, 2, profile.requiredChip().tier(), true, false, false, false)
+            );
+            assertEquals(
+                    NeuralProjectionRules.TargetCheckResult.VALID,
+                    NeuralProjectionRules.evaluateEligibility(true, 3, profile.requiredChip().tier(), true, false, false, false)
+            );
+        }
+
+        // Subclass inheritance & deferred Nether isolation
+        assertEquals("drowned", ProjectionMobRegistry.findByClass(DrownedEntity.class).orElseThrow().id());
+        assertEquals("zombie", ProjectionMobRegistry.findByClass(ZombieEntity.class).orElseThrow().id());
+        assertEquals("zombie", ProjectionMobRegistry.findByClass(HuskEntity.class).orElseThrow().id());
+        assertEquals("zombie", ProjectionMobRegistry.findByClass(ZombieVillagerEntity.class).orElseThrow().id());
+        assertEquals("cave_spider", ProjectionMobRegistry.findByClass(CaveSpiderEntity.class).orElseThrow().id());
+        assertEquals("spider", ProjectionMobRegistry.findByClass(SpiderEntity.class).orElseThrow().id());
+        assertEquals("magma_cube", ProjectionMobRegistry.findByClass(MagmaCubeEntity.class).orElseThrow().id());
+        assertEquals("slime", ProjectionMobRegistry.findByClass(SlimeEntity.class).orElseThrow().id());
+        assertEquals(ProjectionMobRegistry.MovementKind.AMPHIBIOUS_3D,
+                ProjectionMobRegistry.findByClass(DrownedEntity.class).orElseThrow().movementKind());
+        assertEquals(ProjectionMobRegistry.MovementKind.LAVA_STRIDER,
+                ProjectionMobRegistry.findByClass(MagmaCubeEntity.class).orElseThrow().movementKind());
+        assertEquals(ProjectionMobRegistry.MovementKind.AERIAL_3D,
+                ProjectionMobRegistry.findByClass(PhantomEntity.class).orElseThrow().movementKind());
+
+        assertTrue(ProjectionMobRegistry.findByClass(ZombifiedPiglinEntity.class).isEmpty());
+        assertTrue(ProjectionMobRegistry.findByClass(WitherSkeletonEntity.class).isEmpty());
 
         Set<String> uniqueIds = new HashSet<>();
         for (MobProfile p : ProjectionMobRegistry.getAllProfiles()) {

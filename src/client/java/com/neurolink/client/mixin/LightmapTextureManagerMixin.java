@@ -10,7 +10,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * Enables mild cave night vision in lightmap computation exclusively while projecting a BatEntity.
+ * Enables mild cave/nocturnal night vision in lightmap computation while projecting
+ * bats, spiders/cave spiders, or phantoms.
  */
 @Mixin(LightmapTextureManager.class)
 public abstract class LightmapTextureManagerMixin {
@@ -21,8 +22,8 @@ public abstract class LightmapTextureManagerMixin {
                     target = "Lnet/minecraft/client/network/ClientPlayerEntity;hasStatusEffect(Lnet/minecraft/entity/effect/StatusEffect;)Z"
             )
     )
-    private boolean neurolink$enableBatCaveVision(ClientPlayerEntity player, StatusEffect effect) {
-        if (effect == StatusEffects.NIGHT_VISION && ClientProjectionState.isPossessingBat()) {
+    private boolean neurolink$enableMobNightVision(ClientPlayerEntity player, StatusEffect effect) {
+        if (effect == StatusEffects.NIGHT_VISION && ClientProjectionState.hasMobNightVision()) {
             return true;
         }
         return player.hasStatusEffect(effect);

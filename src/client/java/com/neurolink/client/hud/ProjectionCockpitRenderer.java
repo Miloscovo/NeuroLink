@@ -4,6 +4,7 @@ import com.neurolink.client.ClientProjectionState;
 import com.neurolink.client.NeuroLinkClient;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.MobControlExecutor;
+import com.neurolink.logic.MobFirstPersonHandMath;
 import com.neurolink.logic.NeuralEnergyRules;
 import com.neurolink.logic.NeuralHudMath;
 import com.neurolink.logic.NeuralHudMath.SignalQuality;
@@ -14,6 +15,7 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.mob.AbstractSkeletonEntity;
 import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.passive.AllayEntity;
@@ -278,6 +280,20 @@ public final class ProjectionCockpitRenderer {
                     context, x, y + 11, w, 4,
                     8, NeuralHudMath.computeActiveSegments(ratio, 8),
                     ArDrawHelper.COLOR_RED_ALERT, ArDrawHelper.COLOR_SEG_EMPTY
+            );
+            return;
+        }
+
+        if (mob instanceof AbstractSkeletonEntity && ClientProjectionState.getAbilityStateTicks() > 0) {
+            float pull = MobFirstPersonHandMath.computeBowPullProgress(ClientProjectionState.getAbilityStateTicks(), 0.0f);
+            int pct = Math.round(pull * 100.0f);
+            Text text = Text.translatable("hud.neurolink.cockpit.bow_draw", pct);
+            int col = pull >= 1.0f ? ArDrawHelper.COLOR_GREEN_OK : ArDrawHelper.COLOR_CYAN;
+            ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, col);
+            ArDrawHelper.drawSegmentedBar(
+                    context, x, y + 11, w, 4,
+                    8, NeuralHudMath.computeActiveSegments(pull, 8),
+                    col, ArDrawHelper.COLOR_SEG_EMPTY
             );
             return;
         }

@@ -1,7 +1,18 @@
 package com.neurolink.logic;
 
+import net.minecraft.entity.mob.CaveSpiderEntity;
 import net.minecraft.entity.mob.CreeperEntity;
+import net.minecraft.entity.mob.DrownedEntity;
+import net.minecraft.entity.mob.EndermanEntity;
+import net.minecraft.entity.mob.MagmaCubeEntity;
 import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.mob.PhantomEntity;
+import net.minecraft.entity.mob.SkeletonEntity;
+import net.minecraft.entity.mob.SlimeEntity;
+import net.minecraft.entity.mob.SpiderEntity;
+import net.minecraft.entity.mob.StrayEntity;
+import net.minecraft.entity.mob.ZombieEntity;
+import net.minecraft.entity.mob.ZombifiedPiglinEntity;
 import net.minecraft.entity.passive.AllayEntity;
 import net.minecraft.entity.passive.AxolotlEntity;
 import net.minecraft.entity.passive.BatEntity;
@@ -262,6 +273,57 @@ public final class ProjectionMobRegistry {
                     "creeper", CreeperEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     NeuralEnergyRules.PROJECTION_CREEPER_COST, MovementKind.GROUND_AGILE,
                     0.23, 0.14, 0.42, false, 0, "hud.neurolink.creeper_fuse"
+            ),
+            // Assault Hijack Stage 1: Overworld hostiles (Drowned precedes Zombie; CaveSpider precedes Spider; MagmaCube precedes Slime)
+            new MobProfile(
+                    "drowned", DrownedEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    12, MovementKind.AMPHIBIOUS_3D,
+                    0.36, 0.28, 0.42, false, 40, "hud.neurolink.cockpit.skill_drowned"
+            ),
+            new MobProfile(
+                    "zombie", ZombieEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    8, MovementKind.GROUND_AGILE,
+                    0.24, 0.14, 0.42, false, 50, "hud.neurolink.cockpit.skill_zombie"
+            ),
+            new MobProfile(
+                    "stray", StrayEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    12, MovementKind.GROUND_AGILE,
+                    0.25, 0.14, 0.42, false, 7, "hud.neurolink.cockpit.skill_stray"
+            ),
+            new MobProfile(
+                    "skeleton", SkeletonEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    10, MovementKind.GROUND_AGILE,
+                    0.25, 0.14, 0.42, false, 7, "hud.neurolink.cockpit.skill_skeleton"
+            ),
+            new MobProfile(
+                    "cave_spider", CaveSpiderEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    12, MovementKind.GROUND_AGILE,
+                    0.33, 0.24, 0.44, false, 36, "hud.neurolink.cockpit.skill_cave_spider"
+            ),
+            new MobProfile(
+                    "spider", SpiderEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    10, MovementKind.GROUND_AGILE,
+                    0.31, 0.24, 0.44, false, 36, "hud.neurolink.cockpit.skill_spider"
+            ),
+            new MobProfile(
+                    "magma_cube", MagmaCubeEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    14, MovementKind.LAVA_STRIDER,
+                    0.32, 0.24, 0.54, true, 40, "hud.neurolink.cockpit.skill_magma_cube"
+            ),
+            new MobProfile(
+                    "slime", SlimeEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    9, MovementKind.GROUND_AGILE,
+                    0.28, 0.20, 0.48, true, 40, "hud.neurolink.cockpit.skill_slime"
+            ),
+            new MobProfile(
+                    "enderman", EndermanEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    18, MovementKind.GROUND_AGILE,
+                    0.34, 0.16, 0.46, false, 60, "hud.neurolink.cockpit.skill_enderman"
+            ),
+            new MobProfile(
+                    "phantom", PhantomEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    16, MovementKind.AERIAL_3D,
+                    0.52, 0.36, 0.0, true, 40, "hud.neurolink.cockpit.skill_phantom"
             )
     );
 
@@ -277,6 +339,10 @@ public final class ProjectionMobRegistry {
 
     public static Optional<MobProfile> findByClass(Class<? extends MobEntity> mobClass) {
         if (mobClass == null) {
+            return Optional.empty();
+        }
+        // ZombifiedPiglinEntity extends ZombieEntity but stays deferred until the Nether Assault Hijack stage.
+        if (ZombifiedPiglinEntity.class.isAssignableFrom(mobClass)) {
             return Optional.empty();
         }
         for (MobProfile profile : PROFILES) {
@@ -306,6 +372,12 @@ public final class ProjectionMobRegistry {
     public static List<MobProfile> getLightLinkProfiles() {
         return PROFILES.stream()
                 .filter(profile -> profile.requiredChip() == NeuralChipType.LIGHT_LINK)
+                .toList();
+    }
+
+    public static List<MobProfile> getAssaultHijackProfiles() {
+        return PROFILES.stream()
+                .filter(profile -> profile.requiredChip() == NeuralChipType.ASSAULT_HIJACK)
                 .toList();
     }
 

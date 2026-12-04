@@ -1,12 +1,17 @@
 package com.neurolink.client.mixin;
 
 import com.neurolink.client.ClientProjectionState;
+import com.neurolink.client.render.MobFirstPersonHandRenderer;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.PostEffectProcessor;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.util.math.RotationAxis;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,19 +20,31 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Hides first-person player hand while viewing from a possessed mob's eyes, and injects
- * projection connect/disconnect FOV pulses and backlash camera roll shake.
+ * Prevents vanilla spectator camera post-processing filters (Creeper/Spider/Enderman) while
+ * projecting, and applies bow draw FOV zoom, transition FOV pulses, backlash shake, and mob night vision.
  */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {
     @Shadow
+    @Final
+    private MinecraftClient client;
+
+    @Shadow
     private boolean renderingPanorama;
 
-    @Inject(method = "renderHand", at = @At("HEAD"), cancellable = true)
-    private void neurolink$hideHandWhileProjecting(MatrixStack matrices, Camera camera, float tickDelta, CallbackInfo ci) {
-        if (ClientProjectionState.isProjecting()) {
-            ci.cancel();
+    @Shadow
+    private PostEffectProcessor postProcessor;
+
+    @Inject(method = "onCameraEntitySet", at = @At("HEAD"), cancellable = true)
+    private void neurolink$disableEntityCameraShader(Entity entity, CallbackInfo ci) {
+        if (!ClientProjectionState.isProjecting()) {
+            return;
         }
+        if (this.postProcessor != null) {
+            this.postProcessor.close();
+            this.postProcessor = null;
+        }
+        ci.cancel();
     }
 
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
@@ -40,7 +57,8 @@ public abstract class GameRendererMixin {
         if (!changingFov || this.renderingPanorama) {
             return;
         }
-        double offset = ClientProjectionState.getTransitionFovOffset();
+        double offset = ClientProjectionState.getTransitionFovOffset()
+                + MobFirstPersonHandRenderer.getBowDrawFovOffset(this.client, tickDelta);
         if (Math.abs(offset) > 1.0E-4) {
             double adjusted = Math.max(30.0, Math.min(150.0, cir.getReturnValue() + offset));
             cir.setReturnValue(adjusted);
@@ -56,12 +74,12 @@ public abstract class GameRendererMixin {
     }
 
     @Inject(method = "getNightVisionStrength", at = @At("HEAD"), cancellable = true)
-    private static void neurolink$applyBatNightVisionStrength(
+    private static void neurolink$applyMobNightVisionStrength(
             LivingEntity entity,
             float tickDelta,
             CallbackInfoReturnable<Float> cir
     ) {
-        if (ClientProjectionState.isPossessingBat()
+        if (ClientProjectionState.hasMobNightVision()
                 && (entity == null || !entity.hasStatusEffect(StatusEffects.NIGHT_VISION))) {
             cir.setReturnValue(0.55f);
         }

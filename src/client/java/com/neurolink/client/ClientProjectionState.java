@@ -1,5 +1,6 @@
 package com.neurolink.client;
 
+import com.neurolink.client.render.MobFirstPersonHandRenderer;
 import com.neurolink.logic.ProjectionTransitionMath;
 import com.neurolink.logic.ProjectionTransitionMath.TransitionKind;
 import com.neurolink.network.ModNetworking;
@@ -11,6 +12,8 @@ import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.mob.PhantomEntity;
+import net.minecraft.entity.mob.SpiderEntity;
 import net.minecraft.entity.passive.BatEntity;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.sound.SoundCategory;
@@ -89,6 +92,17 @@ public final class ClientProjectionState {
         MinecraftClient client = MinecraftClient.getInstance();
         return projecting && client != null && client.world != null
                 && client.world.getEntityById(possessedEntityId) instanceof BatEntity;
+    }
+
+    public static boolean hasMobNightVision() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (!projecting || client == null || client.world == null) {
+            return false;
+        }
+        Entity possessed = client.world.getEntityById(possessedEntityId);
+        return possessed instanceof BatEntity
+                || possessed instanceof SpiderEntity
+                || possessed instanceof PhantomEntity;
     }
 
     public static float getSignalRatio() {
@@ -172,6 +186,7 @@ public final class ClientProjectionState {
             golemCooldownTicks = 0;
             signalRatio = 0.0f;
             bodyAttackAlertTicks = 0;
+            MobFirstPersonHandRenderer.reset();
             if (client.player != null) {
                 client.player.setNoGravity(false);
                 client.setCameraEntity(client.player);
@@ -241,6 +256,7 @@ public final class ClientProjectionState {
         syncedInitialLook = false;
         transitionKind = TransitionKind.NONE;
         transitionStartMs = 0L;
+        MobFirstPersonHandRenderer.reset();
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player != null) {
             client.setCameraEntity(client.player);
