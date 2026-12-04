@@ -1,16 +1,23 @@
 package com.neurolink.logic;
 
+import net.minecraft.entity.mob.BlazeEntity;
 import net.minecraft.entity.mob.CaveSpiderEntity;
 import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.DrownedEntity;
 import net.minecraft.entity.mob.EndermanEntity;
+import net.minecraft.entity.mob.GhastEntity;
+import net.minecraft.entity.mob.HoglinEntity;
 import net.minecraft.entity.mob.MagmaCubeEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.PhantomEntity;
+import net.minecraft.entity.mob.PiglinBruteEntity;
+import net.minecraft.entity.mob.PiglinEntity;
 import net.minecraft.entity.mob.SkeletonEntity;
 import net.minecraft.entity.mob.SlimeEntity;
 import net.minecraft.entity.mob.SpiderEntity;
 import net.minecraft.entity.mob.StrayEntity;
+import net.minecraft.entity.mob.WitherSkeletonEntity;
+import net.minecraft.entity.mob.ZoglinEntity;
 import net.minecraft.entity.mob.ZombieEntity;
 import net.minecraft.entity.mob.ZombifiedPiglinEntity;
 import net.minecraft.entity.passive.AllayEntity;
@@ -274,6 +281,47 @@ public final class ProjectionMobRegistry {
                     NeuralEnergyRules.PROJECTION_CREEPER_COST, MovementKind.GROUND_AGILE,
                     0.23, 0.14, 0.42, false, 0, "hud.neurolink.creeper_fuse"
             ),
+            // Assault Hijack Stage 2: Nether hostiles (ZombifiedPiglin precedes Zombie; WitherSkeleton precedes Skeleton)
+            new MobProfile(
+                    "zombified_piglin", ZombifiedPiglinEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    11, MovementKind.GROUND_AGILE,
+                    0.26, 0.14, 0.42, false, 44, "hud.neurolink.cockpit.skill_zombified_piglin"
+            ),
+            new MobProfile(
+                    "wither_skeleton", WitherSkeletonEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    15, MovementKind.GROUND_AGILE,
+                    0.27, 0.14, 0.42, false, 36, "hud.neurolink.cockpit.skill_wither_skeleton"
+            ),
+            new MobProfile(
+                    "piglin_brute", PiglinBruteEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    17, MovementKind.GROUND_AGILE,
+                    0.28, 0.14, 0.44, false, 44, "hud.neurolink.cockpit.skill_piglin_brute"
+            ),
+            new MobProfile(
+                    "piglin", PiglinEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    12, MovementKind.GROUND_AGILE,
+                    0.26, 0.14, 0.42, false, 8, "hud.neurolink.cockpit.skill_piglin"
+            ),
+            new MobProfile(
+                    "hoglin", HoglinEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    14, MovementKind.GROUND_AGILE,
+                    0.30, 0.16, 0.48, false, 42, "hud.neurolink.cockpit.skill_hoglin"
+            ),
+            new MobProfile(
+                    "zoglin", ZoglinEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    16, MovementKind.GROUND_AGILE,
+                    0.31, 0.16, 0.48, false, 40, "hud.neurolink.cockpit.skill_zoglin"
+            ),
+            new MobProfile(
+                    "blaze", BlazeEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    18, MovementKind.AERIAL_3D,
+                    0.42, 0.30, 0.0, true, 44, "hud.neurolink.cockpit.skill_blaze"
+            ),
+            new MobProfile(
+                    "ghast", GhastEntity.class, NeuralChipType.ASSAULT_HIJACK,
+                    22, MovementKind.AERIAL_3D,
+                    0.36, 0.26, 0.0, true, 50, "hud.neurolink.cockpit.skill_ghast"
+            ),
             // Assault Hijack Stage 1: Overworld hostiles (Drowned precedes Zombie; CaveSpider precedes Spider; MagmaCube precedes Slime)
             new MobProfile(
                     "drowned", DrownedEntity.class, NeuralChipType.ASSAULT_HIJACK,
@@ -339,10 +387,6 @@ public final class ProjectionMobRegistry {
 
     public static Optional<MobProfile> findByClass(Class<? extends MobEntity> mobClass) {
         if (mobClass == null) {
-            return Optional.empty();
-        }
-        // ZombifiedPiglinEntity extends ZombieEntity but stays deferred until the Nether Assault Hijack stage.
-        if (ZombifiedPiglinEntity.class.isAssignableFrom(mobClass)) {
             return Optional.empty();
         }
         for (MobProfile profile : PROFILES) {

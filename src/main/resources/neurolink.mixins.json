@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "ActiveTargetGoalMixin",
+    "BlazeEntityAccessor",
     "CreeperEntityAccessor",
     "EntityIsolationMixin",
     "ForgingScreenHandlerCanUseMixin",

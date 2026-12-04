@@ -12,6 +12,14 @@ class MobFirstPersonHandMathTest {
         assertEquals(FirstPersonHandMode.ZOMBIE_REACH, MobFirstPersonHandMath.classifyHandMode(false, true, false, false));
         assertEquals(FirstPersonHandMode.ENDERMAN_REACH, MobFirstPersonHandMath.classifyHandMode(false, false, true, false));
         assertEquals(FirstPersonHandMode.SKELETON_BOW, MobFirstPersonHandMath.classifyHandMode(false, false, false, true));
+        assertEquals(FirstPersonHandMode.PIGLIN_CROSSBOW,
+                MobFirstPersonHandMath.classifyHandMode(false, false, false, false, true, false));
+        assertEquals(FirstPersonHandMode.NETHER_MELEE,
+                MobFirstPersonHandMath.classifyHandMode(false, false, false, false, false, true));
+        assertEquals(FirstPersonHandMode.PLAYER_HELD_ITEMS,
+                MobFirstPersonHandMath.classifyHandMode(true, true, false, false, false, false, true));
+        assertEquals(FirstPersonHandMode.PLAYER_HELD_ITEMS,
+                MobFirstPersonHandMath.classifyHandMode(false, false, false, false, false, true, true));
         assertEquals(FirstPersonHandMode.NONE, MobFirstPersonHandMath.classifyHandMode(false, false, false, false));
     }
 
@@ -47,5 +55,33 @@ class MobFirstPersonHandMathTest {
             float sway = MobFirstPersonHandMath.computeBreathingSwayY(t);
             assertTrue(Math.abs(sway) <= 0.012f);
         }
+    }
+
+    @Test
+    void crossbowPullAndBallisticsStayWithinVanillaBounds() {
+        assertEquals(0.0f, MobFirstPersonHandMath.computeCrossbowPullProgress(0, 0.0f, 25), 1e-6f);
+        float half = MobFirstPersonHandMath.computeCrossbowPullProgress(13, 0.0f, 25);
+        float full = MobFirstPersonHandMath.computeCrossbowPullProgress(25, 0.0f, 25);
+        assertTrue(half > MobFirstPersonHandMath.CROSSBOW_MIN_RELEASE_PROGRESS && half < 1.0f);
+        assertEquals(1.0f, full, 1e-6f);
+        assertEquals(1.0f, MobFirstPersonHandMath.computeCrossbowPullProgress(40, 0.5f, 25), 1e-6f);
+
+        assertEquals(1.6f, MobFirstPersonHandMath.computeCrossbowArrowSpeed(0.0f), 1e-6f);
+        assertEquals(3.15f, MobFirstPersonHandMath.computeCrossbowArrowSpeed(1.0f), 1e-6f);
+        assertEquals(4.5, MobFirstPersonHandMath.computeCrossbowArrowDamage(0.0f), 1e-6);
+        assertEquals(9.0, MobFirstPersonHandMath.computeCrossbowArrowDamage(1.0f), 1e-6);
+        assertEquals(MobFirstPersonHandMath.CROSSBOW_MAX_FOV_ZOOM_OFFSET,
+                MobFirstPersonHandMath.computeCrossbowDrawFovOffset(1.0f), 1e-6f);
+    }
+
+    @Test
+    void tridentPullCurveAndFovStayWithinBounds() {
+        assertEquals(0.0f, MobFirstPersonHandMath.computeTridentPullProgress(0, 0.0f), 1e-6f);
+        assertEquals(0.5f, MobFirstPersonHandMath.computeTridentPullProgress(5, 0.0f), 1e-6f);
+        assertEquals(1.0f, MobFirstPersonHandMath.computeTridentPullProgress(MobFirstPersonHandMath.TRIDENT_FULL_CHARGE_TICKS, 0.0f), 1e-6f);
+        assertEquals(1.0f, MobFirstPersonHandMath.computeTridentPullProgress(25, 0.5f), 1e-6f);
+        assertEquals(0.0f, MobFirstPersonHandMath.computeTridentDrawFovOffset(0.0f), 1e-6f);
+        assertEquals(MobFirstPersonHandMath.TRIDENT_MAX_FOV_ZOOM_OFFSET,
+                MobFirstPersonHandMath.computeTridentDrawFovOffset(1.0f), 1e-6f);
     }
 }

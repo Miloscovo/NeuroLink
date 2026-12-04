@@ -10,6 +10,11 @@ public final class MobFirstPersonHandMath {
     public static final int BOW_FULL_CHARGE_TICKS = 20;
     public static final float BOW_MIN_RELEASE_PROGRESS = 0.15f;
     public static final float BOW_MAX_FOV_ZOOM_OFFSET = -10.5f;
+    public static final int CROSSBOW_DEFAULT_PULL_TICKS = 25;
+    public static final float CROSSBOW_MIN_RELEASE_PROGRESS = 0.30f;
+    public static final float CROSSBOW_MAX_FOV_ZOOM_OFFSET = -7.5f;
+    public static final int TRIDENT_FULL_CHARGE_TICKS = 10;
+    public static final float TRIDENT_MAX_FOV_ZOOM_OFFSET = -5.5f;
     public static final long SHOT_RECOIL_DURATION_MS = 180L;
 
     public enum FirstPersonHandMode {
@@ -17,14 +22,17 @@ public final class MobFirstPersonHandMath {
         ZOMBIE_REACH,
         DROWNED_REACH,
         ENDERMAN_REACH,
-        SKELETON_BOW
+        SKELETON_BOW,
+        NETHER_MELEE,
+        PIGLIN_CROSSBOW,
+        PLAYER_HELD_ITEMS
     }
 
     private MobFirstPersonHandMath() {
     }
 
     /**
-     * Classifies possessed mob variants into their first-person hand/weapon presentation mode.
+     * Classifies Stage 1 possessed mob variants into their first-person hand/weapon presentation mode.
      */
     public static FirstPersonHandMode classifyHandMode(
             boolean isDrowned,
@@ -32,6 +40,42 @@ public final class MobFirstPersonHandMath {
             boolean isEnderman,
             boolean isSkeletonVariant
     ) {
+        return classifyHandMode(isDrowned, isZombieVariant, isEnderman, isSkeletonVariant, false, false, false);
+    }
+
+    /**
+     * Classifies Stage 1 & Stage 2 possessed mob variants into first-person hand/weapon presentation modes.
+     */
+    public static FirstPersonHandMode classifyHandMode(
+            boolean isDrowned,
+            boolean isZombieVariant,
+            boolean isEnderman,
+            boolean isSkeletonVariant,
+            boolean isPiglinCrossbow,
+            boolean isNetherMelee
+    ) {
+        return classifyHandMode(
+                isDrowned, isZombieVariant, isEnderman, isSkeletonVariant,
+                isPiglinCrossbow, isNetherMelee, false
+        );
+    }
+
+    /**
+     * Classifies possessed mob variants into arm-free player-style held-item rendering when holding
+     * any mainhand/offhand weapon or item, or mob-specific bare-hand modes when empty-handed.
+     */
+    public static FirstPersonHandMode classifyHandMode(
+            boolean isDrowned,
+            boolean isZombieVariant,
+            boolean isEnderman,
+            boolean isSkeletonVariant,
+            boolean isPiglinCrossbow,
+            boolean isNetherMelee,
+            boolean hasHeldItem
+    ) {
+        if (hasHeldItem) {
+            return FirstPersonHandMode.PLAYER_HELD_ITEMS;
+        }
         if (isDrowned) {
             return FirstPersonHandMode.DROWNED_REACH;
         }
@@ -43,6 +87,12 @@ public final class MobFirstPersonHandMath {
         }
         if (isSkeletonVariant) {
             return FirstPersonHandMode.SKELETON_BOW;
+        }
+        if (isPiglinCrossbow) {
+            return FirstPersonHandMode.PIGLIN_CROSSBOW;
+        }
+        if (isNetherMelee) {
+            return FirstPersonHandMode.NETHER_MELEE;
         }
         return FirstPersonHandMode.NONE;
     }
@@ -79,6 +129,61 @@ public final class MobFirstPersonHandMath {
     public static float computeBowDrawFovOffset(float pullProgress) {
         float clamped = MathHelper.clamp(pullProgress, 0.0f, 1.0f);
         return clamped * clamped * BOW_MAX_FOV_ZOOM_OFFSET;
+    }
+
+    /**
+     * Linear Piglin crossbow charging progress in [0, 1] matching {@code CrossbowItem.getPullTime}.
+     */
+    public static float computeCrossbowPullProgress(int chargeTicks, float partialTicks, int pullTimeTicks) {
+        if (chargeTicks <= 0) {
+            return 0.0f;
+        }
+        int denom = Math.max(1, pullTimeTicks);
+        return MathHelper.clamp((chargeTicks + Math.max(0.0f, partialTicks)) / (float) denom, 0.0f, 1.0f);
+    }
+
+    /**
+     * Maps normalized crossbow pull progress [0, 1] to bolt speed [1.6, 3.15].
+     */
+    public static float computeCrossbowArrowSpeed(float pullProgress) {
+        return 1.6f + MathHelper.clamp(pullProgress, 0.0f, 1.0f) * 1.55f;
+    }
+
+    /**
+     * Maps normalized crossbow pull progress [0, 1] to base bolt damage [4.5, 9.0].
+     */
+    public static double computeCrossbowArrowDamage(float pullProgress) {
+        return 4.5 + MathHelper.clamp(pullProgress, 0.0f, 1.0f) * 4.5;
+    }
+
+    /**
+     * Mild quadratic FOV zoom while charging a Piglin crossbow.
+     */
+    public static float computeCrossbowDrawFovOffset(float pullProgress) {
+        float clamped = MathHelper.clamp(pullProgress, 0.0f, 1.0f);
+        return clamped * clamped * CROSSBOW_MAX_FOV_ZOOM_OFFSET;
+    }
+
+    /**
+     * Linear Drowned trident spear-raise progress in [0, 1] matching vanilla 10-tick throw threshold.
+     */
+    public static float computeTridentPullProgress(int chargeTicks, float partialTicks) {
+        if (chargeTicks <= 0) {
+            return 0.0f;
+        }
+        return MathHelper.clamp(
+                (chargeTicks + Math.max(0.0f, partialTicks)) / (float) TRIDENT_FULL_CHARGE_TICKS,
+                0.0f,
+                1.0f
+        );
+    }
+
+    /**
+     * Subtle quadratic FOV zoom while raising a trident to throw.
+     */
+    public static float computeTridentDrawFovOffset(float pullProgress) {
+        float clamped = MathHelper.clamp(pullProgress, 0.0f, 1.0f);
+        return clamped * clamped * TRIDENT_MAX_FOV_ZOOM_OFFSET;
     }
 
     /**

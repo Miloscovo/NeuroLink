@@ -15,9 +15,14 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.mob.AbstractSkeletonEntity;
+import net.minecraft.entity.mob.BlazeEntity;
 import net.minecraft.entity.mob.CreeperEntity;
+import net.minecraft.entity.mob.DrownedEntity;
+import net.minecraft.entity.mob.GhastEntity;
 import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.mob.PiglinEntity;
+import net.minecraft.entity.mob.SkeletonEntity;
+import net.minecraft.entity.mob.StrayEntity;
 import net.minecraft.entity.passive.AllayEntity;
 import net.minecraft.entity.passive.AxolotlEntity;
 import net.minecraft.entity.passive.BatEntity;
@@ -26,7 +31,9 @@ import net.minecraft.entity.passive.PolarBearEntity;
 import net.minecraft.entity.passive.PufferfishEntity;
 import net.minecraft.entity.passive.SnifferEntity;
 import net.minecraft.entity.passive.TurtleEntity;
+import net.minecraft.item.CrossbowItem;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
@@ -284,17 +291,31 @@ public final class ProjectionCockpitRenderer {
             return;
         }
 
-        if (mob instanceof AbstractSkeletonEntity && ClientProjectionState.getAbilityStateTicks() > 0) {
+        if ((mob instanceof SkeletonEntity || mob instanceof StrayEntity)
+                && ClientProjectionState.getAbilityStateTicks() > 0) {
             float pull = MobFirstPersonHandMath.computeBowPullProgress(ClientProjectionState.getAbilityStateTicks(), 0.0f);
-            int pct = Math.round(pull * 100.0f);
-            Text text = Text.translatable("hud.neurolink.cockpit.bow_draw", pct);
-            int col = pull >= 1.0f ? ArDrawHelper.COLOR_GREEN_OK : ArDrawHelper.COLOR_CYAN;
-            ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, col);
-            ArDrawHelper.drawSegmentedBar(
-                    context, x, y + 11, w, 4,
-                    8, NeuralHudMath.computeActiveSegments(pull, 8),
-                    col, ArDrawHelper.COLOR_SEG_EMPTY
-            );
+            drawChargeSegmentedBar(context, tr, x, y, w, "hud.neurolink.cockpit.bow_draw", pull, ArDrawHelper.COLOR_CYAN);
+            return;
+        }
+
+        if (mob instanceof PiglinEntity piglin && ClientProjectionState.getAbilityStateTicks() > 0) {
+            ItemStack main = piglin.getMainHandStack();
+            ItemStack off = piglin.getOffHandStack();
+            ItemStack cb = main.getItem() instanceof CrossbowItem ? main : (off.getItem() instanceof CrossbowItem ? off : ItemStack.EMPTY);
+            if (!cb.isEmpty()) {
+                int pullTime = Math.max(10, CrossbowItem.getPullTime(cb));
+                float pull = MobFirstPersonHandMath.computeCrossbowPullProgress(
+                        ClientProjectionState.getAbilityStateTicks(), 0.0f, pullTime
+                );
+                drawChargeSegmentedBar(context, tr, x, y, w, "hud.neurolink.cockpit.crossbow_draw", pull, ArDrawHelper.COLOR_AMBER);
+                return;
+            }
+        }
+
+        if (mob instanceof DrownedEntity drowned && ClientProjectionState.getAbilityStateTicks() > 0
+                && (drowned.getMainHandStack().isOf(Items.TRIDENT) || drowned.getOffHandStack().isOf(Items.TRIDENT))) {
+            float pull = MobFirstPersonHandMath.computeTridentPullProgress(ClientProjectionState.getAbilityStateTicks(), 0.0f);
+            drawChargeSegmentedBar(context, tr, x, y, w, "hud.neurolink.cockpit.trident_charge", pull, ArDrawHelper.COLOR_CYAN);
             return;
         }
 
@@ -348,6 +369,27 @@ public final class ProjectionCockpitRenderer {
         }
     }
 
+    private static void drawChargeSegmentedBar(
+            DrawContext context,
+            TextRenderer tr,
+            int x,
+            int y,
+            int w,
+            String key,
+            float pull,
+            int chargingColor
+    ) {
+        int pct = Math.round(pull * 100.0f);
+        Text text = Text.translatable(key, pct);
+        int col = pull >= 1.0f ? ArDrawHelper.COLOR_GREEN_OK : chargingColor;
+        ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, col);
+        ArDrawHelper.drawSegmentedBar(
+                context, x, y + 11, w, 4,
+                8, NeuralHudMath.computeActiveSegments(pull, 8),
+                col, ArDrawHelper.COLOR_SEG_EMPTY
+        );
+    }
+
     private static String resolveActiveStateTranslationKey(MobEntity mob) {
         if (mob instanceof AxolotlEntity) {
             return "hud.neurolink.cockpit.axolotl_healing";
@@ -366,6 +408,12 @@ public final class ProjectionCockpitRenderer {
         }
         if (mob instanceof PolarBearEntity) {
             return "hud.neurolink.cockpit.polar_bear_warning";
+        }
+        if (mob instanceof BlazeEntity) {
+            return "hud.neurolink.cockpit.blaze_burst";
+        }
+        if (mob instanceof GhastEntity) {
+            return "hud.neurolink.cockpit.ghast_charging";
         }
         return null;
     }

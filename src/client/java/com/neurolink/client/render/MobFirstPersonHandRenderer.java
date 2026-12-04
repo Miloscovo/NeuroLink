@@ -15,16 +15,22 @@ import net.minecraft.client.render.entity.model.BipedEntityModel;
 import net.minecraft.client.render.model.json.ModelTransformationMode;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.AbstractSkeletonEntity;
 import net.minecraft.entity.mob.DrownedEntity;
 import net.minecraft.entity.mob.EndermanEntity;
 import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.mob.PiglinBruteEntity;
+import net.minecraft.entity.mob.PiglinEntity;
 import net.minecraft.entity.mob.SkeletonEntity;
 import net.minecraft.entity.mob.StrayEntity;
+import net.minecraft.entity.mob.WitherSkeletonEntity;
 import net.minecraft.entity.mob.ZombieEntity;
 import net.minecraft.entity.mob.ZombifiedPiglinEntity;
 import net.minecraft.item.BowItem;
+import net.minecraft.item.CrossbowItem;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
@@ -32,8 +38,9 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 
 /**
- * Renders first-person possessed mob arms, held weapons (bows/tridents/swords), and Enderman carried blocks
- * from {@code HeldItemRenderer.renderItem}, reusing vanilla mob renderers and textures cleanly.
+ * Renders first-person possessed mob arms when empty-handed and player-equivalent
+ * arm-free item/weapon views (mainhand & offhand, bows, crossbows, tridents, swords, axes)
+ * whenever the possessed mob holds any weapon or item.
  */
 public final class MobFirstPersonHandRenderer {
     private static final Identifier DROWNED_OUTER_TEXTURE = new Identifier("textures/entity/zombie/drowned_outer_layer.png");
@@ -56,24 +63,36 @@ public final class MobFirstPersonHandRenderer {
         boolean isZombieVariant = mob instanceof ZombieEntity && !(mob instanceof ZombifiedPiglinEntity);
         boolean isEnderman = mob instanceof EndermanEntity;
         boolean isSkeletonVariant = mob instanceof SkeletonEntity || mob instanceof StrayEntity;
-        return MobFirstPersonHandMath.classifyHandMode(isDrowned, isZombieVariant, isEnderman, isSkeletonVariant);
+        boolean isPiglinCrossbow = mob instanceof PiglinEntity piglin
+                && (piglin.getMainHandStack().getItem() instanceof CrossbowItem
+                || piglin.getOffHandStack().getItem() instanceof CrossbowItem);
+        boolean isNetherMelee = mob instanceof ZombifiedPiglinEntity
+                || mob instanceof WitherSkeletonEntity
+                || mob instanceof PiglinBruteEntity
+                || (mob instanceof PiglinEntity && !isPiglinCrossbow);
+
+        boolean supportsHumanoidFirstPerson = isDrowned || isZombieVariant || isEnderman
+                || isSkeletonVariant || isPiglinCrossbow || isNetherMelee;
+        if (!supportsHumanoidFirstPerson) {
+            return FirstPersonHandMode.NONE;
+        }
+
+        boolean hasHeldItem = !mob.getMainHandStack().isEmpty() || !mob.getOffHandStack().isEmpty();
+        return MobFirstPersonHandMath.classifyHandMode(
+                isDrowned, isZombieVariant, isEnderman, isSkeletonVariant,
+                isPiglinCrossbow, isNetherMelee, hasHeldItem
+        );
     }
 
     /**
-     * Computes smooth first-person FOV zoom offset while drawing a Skeleton/Stray bow.
+     * Computes smooth first-person FOV zoom offset while drawing a bow, crossbow, or trident.
      */
     public static float getBowDrawFovOffset(MinecraftClient client, float tickDelta) {
         float targetOffset = 0.0f;
         if (ClientProjectionState.isProjecting() && client != null && client.world != null) {
             Entity possessed = client.world.getEntityById(ClientProjectionState.getPossessedEntityId());
-            if (possessed instanceof AbstractSkeletonEntity skeleton
-                    && (skeleton instanceof SkeletonEntity || skeleton instanceof StrayEntity)) {
-                int drawTicks = resolveDrawTicks(skeleton);
-                if (drawTicks > 0) {
-                    float partial = skeleton.isUsingItem() ? tickDelta : 0.0f;
-                    float pull = MobFirstPersonHandMath.computeBowPullProgress(drawTicks, partial);
-                    targetOffset = MobFirstPersonHandMath.computeBowDrawFovOffset(pull);
-                }
+            if (possessed instanceof MobEntity mob) {
+                targetOffset = computeAimDrawFovTarget(mob, tickDelta);
             }
         }
         smoothedBowFovOffset = MathHelper.lerp(0.28f, smoothedBowFovOffset, targetOffset);
@@ -81,6 +100,32 @@ public final class MobFirstPersonHandRenderer {
             smoothedBowFovOffset = 0.0f;
         }
         return smoothedBowFovOffset;
+    }
+
+    private static float computeAimDrawFovTarget(MobEntity mob, float tickDelta) {
+        int drawTicks = resolveDrawTicks(mob);
+        if (drawTicks <= 0) {
+            return 0.0f;
+        }
+        float partial = mob.isUsingItem() ? tickDelta : 0.0f;
+        if (mob instanceof AbstractSkeletonEntity skeleton
+                && (skeleton instanceof SkeletonEntity || skeleton instanceof StrayEntity)) {
+            float pull = MobFirstPersonHandMath.computeBowPullProgress(drawTicks, partial);
+            return MobFirstPersonHandMath.computeBowDrawFovOffset(pull);
+        }
+        if (mob instanceof PiglinEntity piglin) {
+            ItemStack cb = findHandStack(piglin, stack -> stack.getItem() instanceof CrossbowItem);
+            if (!cb.isEmpty()) {
+                int pullTime = Math.max(10, CrossbowItem.getPullTime(cb));
+                float pull = MobFirstPersonHandMath.computeCrossbowPullProgress(drawTicks, partial, pullTime);
+                return MobFirstPersonHandMath.computeCrossbowDrawFovOffset(pull);
+            }
+        }
+        if (mob instanceof DrownedEntity drowned && !findHandStack(drowned, s -> s.isOf(Items.TRIDENT)).isEmpty()) {
+            float pull = MobFirstPersonHandMath.computeTridentPullProgress(drawTicks, partial);
+            return MobFirstPersonHandMath.computeTridentDrawFovOffset(pull);
+        }
+        return 0.0f;
     }
 
     public static void render(
@@ -102,6 +147,19 @@ public final class MobFirstPersonHandRenderer {
             return;
         }
 
+        int light = client.getEntityRenderDispatcher().getLight(mob, tickDelta);
+        if (light <= 0) {
+            light = fallbackLight;
+        }
+        float swing = mob.getHandSwingProgress(tickDelta);
+
+        if (mode == FirstPersonHandMode.PLAYER_HELD_ITEMS
+                || mode == FirstPersonHandMode.SKELETON_BOW
+                || mode == FirstPersonHandMode.PIGLIN_CROSSBOW) {
+            renderPlayerHeldItems(client, mob, matrices, consumers, light, tickDelta, swing);
+            return;
+        }
+
         EntityRenderer<? super MobEntity> renderer = client.getEntityRenderDispatcher().getRenderer(mob);
         if (!(renderer instanceof LivingEntityRenderer<?, ?> livingRenderer)
                 || !(livingRenderer.getModel() instanceof BipedEntityModel<?> biped)) {
@@ -112,33 +170,190 @@ public final class MobFirstPersonHandRenderer {
         Identifier overlayTexture = mob instanceof DrownedEntity
                 ? DROWNED_OUTER_TEXTURE
                 : (mob instanceof StrayEntity ? STRAY_OUTER_TEXTURE : null);
-        int light = client.getEntityRenderDispatcher().getLight(mob, tickDelta);
-        if (light <= 0) {
-            light = fallbackLight;
-        }
-
-        float swing = mob.getHandSwingProgress(tickDelta);
         float walkSpeed = mob.limbAnimator.getSpeed(tickDelta);
         float walkPos = mob.limbAnimator.getPos(tickDelta);
         float breathY = MobFirstPersonHandMath.computeBreathingSwayY(System.currentTimeMillis());
 
         switch (mode) {
-            case ZOMBIE_REACH, DROWNED_REACH -> renderZombieOrDrownedHands(
-                    client, mob, biped, baseTexture, overlayTexture, matrices, consumers, light, swing, walkSpeed, walkPos, breathY
+            case ZOMBIE_REACH, DROWNED_REACH -> renderBareUndeadHands(
+                    mob, biped, baseTexture, overlayTexture, matrices, consumers, light, swing, walkSpeed, walkPos, breathY
             );
             case ENDERMAN_REACH -> renderEndermanHands(
                     client, (EndermanEntity) mob, biped, baseTexture, matrices, consumers, light, swing, walkSpeed, walkPos, breathY
             );
-            case SKELETON_BOW -> renderSkeletonBowView(
-                    client, (AbstractSkeletonEntity) mob, biped, baseTexture, overlayTexture, matrices, consumers, light, tickDelta, swing, walkSpeed, walkPos, breathY
+            case NETHER_MELEE -> renderBareSingleArm(
+                    biped, baseTexture, overlayTexture, matrices, consumers, light, swing, walkSpeed, walkPos, breathY
             );
-            case NONE -> {
+            case PLAYER_HELD_ITEMS, SKELETON_BOW, PIGLIN_CROSSBOW, NONE -> {
             }
         }
     }
 
-    private static void renderZombieOrDrownedHands(
+    private static void renderPlayerHeldItems(
             MinecraftClient client,
+            MobEntity mob,
+            MatrixStack matrices,
+            VertexConsumerProvider consumers,
+            int light,
+            float tickDelta,
+            float swing
+    ) {
+        ItemStack mainStack = mob.getMainHandStack();
+        ItemStack offStack = mob.getOffHandStack();
+        Hand preferredSwingHand = mob.preferredHand != null ? mob.preferredHand : Hand.MAIN_HAND;
+
+        int drawTicks = resolveDrawTicks(mob);
+        Hand activeAimHand = resolveActiveAimHand(mob, mainStack, offStack, drawTicks);
+        boolean activelyUsing = activeAimHand != null && drawTicks > 0;
+        boolean chargedCrossbowMain = mainStack.getItem() instanceof CrossbowItem && CrossbowItem.isCharged(mainStack);
+
+        boolean renderMain = !mainStack.isEmpty() && (!activelyUsing || activeAimHand == Hand.MAIN_HAND);
+        boolean renderOff = !offStack.isEmpty()
+                && !chargedCrossbowMain
+                && (!activelyUsing || activeAimHand == Hand.OFF_HAND);
+
+        if (renderMain) {
+            float handSwing = preferredSwingHand == Hand.MAIN_HAND ? swing : 0.0f;
+            renderPlayerSingleHandItem(client, mob, mainStack, Arm.RIGHT, ModelTransformationMode.FIRST_PERSON_RIGHT_HAND,
+                    false, matrices, consumers, light, tickDelta, handSwing, activelyUsing && activeAimHand == Hand.MAIN_HAND, drawTicks);
+        }
+        if (renderOff) {
+            float handSwing = preferredSwingHand == Hand.OFF_HAND ? swing : 0.0f;
+            renderPlayerSingleHandItem(client, mob, offStack, Arm.LEFT, ModelTransformationMode.FIRST_PERSON_LEFT_HAND,
+                    true, matrices, consumers, light, tickDelta, handSwing, activelyUsing && activeAimHand == Hand.OFF_HAND, drawTicks);
+        }
+    }
+
+    private static void renderPlayerSingleHandItem(
+            MinecraftClient client,
+            MobEntity mob,
+            ItemStack stack,
+            Arm arm,
+            ModelTransformationMode mode,
+            boolean leftHanded,
+            MatrixStack matrices,
+            VertexConsumerProvider consumers,
+            int light,
+            float tickDelta,
+            float handSwing,
+            boolean isAiming,
+            int drawTicks
+    ) {
+        int side = arm == Arm.RIGHT ? 1 : -1;
+        float partial = mob.isUsingItem() ? tickDelta : 0.0f;
+
+        matrices.push();
+        if (isAiming && stack.getItem() instanceof BowItem) {
+            applyEquipOffset(matrices, arm);
+            matrices.translate(side * -0.2785682f, 0.18344387f, 0.15731531f);
+            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-13.935f));
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * 35.3f));
+            matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * -9.785f));
+            float rawTicks = Math.max(0.0f, drawTicks + partial - 1.0f);
+            float pull = MobFirstPersonHandMath.computeBowPullProgress(drawTicks, partial);
+            applyPullWobbleAndScale(matrices, side, rawTicks, pull, 0.04f);
+        } else if (isAiming && stack.getItem() instanceof CrossbowItem && !CrossbowItem.isCharged(stack)) {
+            applyEquipOffset(matrices, arm);
+            matrices.translate(side * -0.4785682f, -0.094387f, 0.05731531f);
+            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-11.935f));
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * 65.3f));
+            matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * -9.785f));
+            int pullTime = Math.max(10, CrossbowItem.getPullTime(stack));
+            float rawTicks = Math.max(0.0f, drawTicks + partial - 1.0f);
+            float pull = MobFirstPersonHandMath.computeCrossbowPullProgress(drawTicks, partial, pullTime);
+            applyPullWobbleAndScale(matrices, side, rawTicks, pull, 0.04f);
+        } else if (isAiming && stack.isOf(Items.TRIDENT)) {
+            applyEquipOffset(matrices, arm);
+            matrices.translate(side * -0.5f, 0.7f, 0.1f);
+            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-55.0f));
+            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * 35.3f));
+            matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * -9.785f));
+            float rawTicks = Math.max(0.0f, drawTicks + partial - 1.0f);
+            float pull = MobFirstPersonHandMath.computeTridentPullProgress(drawTicks, partial);
+            applyPullWobbleAndScale(matrices, side, rawTicks, pull, 0.2f);
+        } else {
+            applySwingTranslate(matrices, arm, handSwing);
+            applyEquipOffset(matrices, arm);
+            applySwingOffset(matrices, arm, handSwing);
+        }
+
+        client.getItemRenderer().renderItem(
+                mob,
+                stack,
+                mode,
+                leftHanded,
+                matrices,
+                consumers,
+                mob.getWorld(),
+                light,
+                OverlayTexture.DEFAULT_UV,
+                mob.getId() + mode.ordinal()
+        );
+        matrices.pop();
+    }
+
+    private static void applyPullWobbleAndScale(
+            MatrixStack matrices,
+            int side,
+            float rawTicks,
+            float pull,
+            float zOffsetFactor
+    ) {
+        if (pull > 0.1f) {
+            float wobble = MathHelper.sin((rawTicks - 0.1f) * 1.3f) * (pull - 0.1f);
+            matrices.translate(0.0f, wobble * 0.004f, 0.0f);
+        }
+        matrices.translate(0.0f, 0.0f, pull * zOffsetFactor);
+        matrices.scale(1.0f, 1.0f, 1.0f + pull * 0.2f);
+        matrices.multiply(RotationAxis.NEGATIVE_Y.rotationDegrees(side * 45.0f));
+    }
+
+    private static Hand resolveActiveAimHand(MobEntity mob, ItemStack mainStack, ItemStack offStack, int drawTicks) {
+        if (drawTicks <= 0) {
+            return null;
+        }
+        if (mob.isUsingItem()) {
+            Hand active = mob.getActiveHand();
+            ItemStack activeStack = mob.getStackInHand(active);
+            if (isAimUseItem(activeStack)) {
+                return active;
+            }
+        }
+        if (isAimUseItem(mainStack)) {
+            return Hand.MAIN_HAND;
+        }
+        if (isAimUseItem(offStack)) {
+            return Hand.OFF_HAND;
+        }
+        return null;
+    }
+
+    private static boolean isAimUseItem(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        if (stack.getItem() instanceof CrossbowItem) {
+            return !CrossbowItem.isCharged(stack);
+        }
+        return stack.getItem() instanceof BowItem || stack.isOf(Items.TRIDENT);
+    }
+
+    private static ItemStack findHandStack(LivingEntity entity, java.util.function.Predicate<ItemStack> matcher) {
+        ItemStack mainStack = entity.getMainHandStack();
+        if (matcher.test(mainStack)) {
+            return mainStack;
+        }
+        ItemStack offStack = entity.getOffHandStack();
+        return matcher.test(offStack) ? offStack : ItemStack.EMPTY;
+    }
+
+    private static int resolveDrawTicks(LivingEntity entity) {
+        int synced = ClientProjectionState.getAbilityStateTicks();
+        int vanillaUse = entity.isUsingItem() ? entity.getItemUseTime() : 0;
+        return Math.max(synced, vanillaUse);
+    }
+
+    private static void renderBareUndeadHands(
             MobEntity mob,
             BipedEntityModel<?> model,
             Identifier baseTex,
@@ -151,24 +366,35 @@ public final class MobFirstPersonHandRenderer {
             float walkPos,
             float breathY
     ) {
-        ItemStack mainStack = mob.getMainHandStack();
         float walkBob = MathHelper.sin(walkPos * 0.6f) * walkSpeed * 0.045f;
         float swingSin = MathHelper.sin(MathHelper.sqrt(swing) * (float) Math.PI);
 
-        // Left forward-reaching undead arm
         renderReachArm(model.leftArm, baseTex, overlayTex, matrices, consumers, light,
                 -0.52f, -0.45f + breathY - walkBob, -0.34f,
                 -78.0f, -12.0f, -6.0f, 1.0f, 1.0f);
 
-        // Right forward-reaching undead arm (punches ahead on swing)
         renderReachArm(model.rightArm, baseTex, overlayTex, matrices, consumers, light,
                 0.52f - swingSin * 0.10f, -0.44f + breathY + walkBob + swingSin * 0.06f, -0.34f - swingSin * 0.24f,
                 -78.0f - swingSin * 26.0f, 12.0f + swingSin * 16.0f, 6.0f, 1.0f, 1.0f);
+    }
 
-        if (!mainStack.isEmpty()) {
-            renderHeldItemFirstPerson(client, mob, mainStack, ModelTransformationMode.FIRST_PERSON_RIGHT_HAND,
-                    false, matrices, consumers, light, swing, Arm.RIGHT);
-        }
+    private static void renderBareSingleArm(
+            BipedEntityModel<?> model,
+            Identifier baseTex,
+            Identifier overlayTex,
+            MatrixStack matrices,
+            VertexConsumerProvider consumers,
+            int light,
+            float swing,
+            float walkSpeed,
+            float walkPos,
+            float breathY
+    ) {
+        float walkBob = MathHelper.sin(walkPos * 0.6f) * walkSpeed * 0.04f;
+        float swingSin = MathHelper.sin(MathHelper.sqrt(swing) * (float) Math.PI);
+        renderReachArm(model.rightArm, baseTex, overlayTex, matrices, consumers, light,
+                0.52f - swingSin * 0.12f, -0.45f + breathY + walkBob, -0.34f - swingSin * 0.24f,
+                -78.0f - swingSin * 26.0f, 12.0f + swingSin * 16.0f, 6.0f, 1.0f, 1.0f);
     }
 
     private static void renderEndermanHands(
@@ -212,128 +438,6 @@ public final class MobFirstPersonHandRenderer {
             client.getBlockRenderManager().renderBlockAsEntity(carried, matrices, consumers, light, OverlayTexture.DEFAULT_UV);
             matrices.pop();
         }
-    }
-
-    private static void renderSkeletonBowView(
-            MinecraftClient client,
-            AbstractSkeletonEntity skeleton,
-            BipedEntityModel<?> model,
-            Identifier baseTex,
-            Identifier overlayTex,
-            MatrixStack matrices,
-            VertexConsumerProvider consumers,
-            int light,
-            float tickDelta,
-            float swing,
-            float walkSpeed,
-            float walkPos,
-            float breathY
-    ) {
-        ItemStack mainStack = skeleton.getMainHandStack();
-        ItemStack offStack = skeleton.getOffHandStack();
-        boolean bowInMain = mainStack.getItem() instanceof BowItem;
-        boolean bowInOff = !bowInMain && offStack.getItem() instanceof BowItem;
-        ItemStack bowStack = bowInMain ? mainStack : (bowInOff ? offStack : ItemStack.EMPTY);
-
-        if (bowStack.isEmpty()) {
-            // Unarmed or melee-weapon skeleton renders bony right arm cleanly.
-            float walkBob = MathHelper.sin(walkPos * 0.6f) * walkSpeed * 0.04f;
-            float swingSin = MathHelper.sin(MathHelper.sqrt(swing) * (float) Math.PI);
-            renderReachArm(model.rightArm, baseTex, overlayTex, matrices, consumers, light,
-                    0.52f - swingSin * 0.12f, -0.45f + breathY + walkBob, -0.34f - swingSin * 0.24f,
-                    -78.0f - swingSin * 26.0f, 12.0f + swingSin * 16.0f, 6.0f, 1.0f, 1.0f);
-            if (!mainStack.isEmpty()) {
-                renderHeldItemFirstPerson(client, skeleton, mainStack, ModelTransformationMode.FIRST_PERSON_RIGHT_HAND,
-                        false, matrices, consumers, light, swing, Arm.RIGHT);
-            }
-            return;
-        }
-
-        // Player-equivalent bow rendering: hide skeletal arms in both idle hold and draw states,
-        // and apply vanilla HeldItemRenderer equip, swing, and UseAction.BOW transforms directly.
-        Arm bowArm = bowInMain ? Arm.RIGHT : Arm.LEFT;
-        int side = bowArm == Arm.RIGHT ? 1 : -1;
-        ModelTransformationMode mode = bowInMain
-                ? ModelTransformationMode.FIRST_PERSON_RIGHT_HAND
-                : ModelTransformationMode.FIRST_PERSON_LEFT_HAND;
-        boolean leftHanded = !bowInMain;
-
-        int drawTicks = resolveDrawTicks(skeleton);
-        float partial = skeleton.isUsingItem() ? tickDelta : 0.0f;
-
-        matrices.push();
-        if (drawTicks > 0) {
-            applyEquipOffset(matrices, bowArm);
-            matrices.translate(side * -0.2785682f, 0.18344387f, 0.15731531f);
-            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-13.935f));
-            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(side * 35.3f));
-            matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(side * -9.785f));
-
-            float rawTicks = Math.max(0.0f, drawTicks + partial - 1.0f);
-            float pull = MobFirstPersonHandMath.computeBowPullProgress(drawTicks, partial);
-            if (pull > 0.1f) {
-                float wobble = MathHelper.sin((rawTicks - 0.1f) * 1.3f) * (pull - 0.1f);
-                matrices.translate(0.0f, wobble * 0.004f, 0.0f);
-            }
-            matrices.translate(0.0f, 0.0f, pull * 0.04f);
-            matrices.scale(1.0f, 1.0f, 1.0f + pull * 0.2f);
-            matrices.multiply(RotationAxis.NEGATIVE_Y.rotationDegrees(side * 45.0f));
-        } else {
-            applySwingTranslate(matrices, bowArm, swing);
-            applyEquipOffset(matrices, bowArm);
-            applySwingOffset(matrices, bowArm, swing);
-        }
-
-        client.getItemRenderer().renderItem(
-                skeleton,
-                bowStack,
-                mode,
-                leftHanded,
-                matrices,
-                consumers,
-                skeleton.getWorld(),
-                light,
-                OverlayTexture.DEFAULT_UV,
-                skeleton.getId()
-        );
-        matrices.pop();
-    }
-
-    private static int resolveDrawTicks(AbstractSkeletonEntity skeleton) {
-        int synced = ClientProjectionState.getAbilityStateTicks();
-        int vanillaUse = skeleton.isUsingItem() ? skeleton.getItemUseTime() : 0;
-        return Math.max(synced, vanillaUse);
-    }
-
-    private static void renderHeldItemFirstPerson(
-            MinecraftClient client,
-            MobEntity mob,
-            ItemStack stack,
-            ModelTransformationMode mode,
-            boolean leftHanded,
-            MatrixStack matrices,
-            VertexConsumerProvider consumers,
-            int light,
-            float swing,
-            Arm arm
-    ) {
-        matrices.push();
-        applySwingTranslate(matrices, arm, swing);
-        applyEquipOffset(matrices, arm);
-        applySwingOffset(matrices, arm, swing);
-        client.getItemRenderer().renderItem(
-                mob,
-                stack,
-                mode,
-                leftHanded,
-                matrices,
-                consumers,
-                mob.getWorld(),
-                light,
-                OverlayTexture.DEFAULT_UV,
-                mob.getId() + mode.ordinal()
-        );
-        matrices.pop();
     }
 
     private static void applyEquipOffset(MatrixStack matrices, Arm arm) {
