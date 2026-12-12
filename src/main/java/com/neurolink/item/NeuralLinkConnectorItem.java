@@ -1,6 +1,7 @@
 package com.neurolink.item;
 
 import com.neurolink.component.ModComponents;
+import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.RemoteInteractManager;
 import com.neurolink.logic.RemoteInteractRules;
@@ -66,7 +67,10 @@ public class NeuralLinkConnectorItem extends Item {
 
     @Override
     public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
-        tooltip.add(Text.translatable("tooltip.neurolink.neural_link_connector").formatted(Formatting.GRAY));
+        tooltip.add(Text.translatable(
+                "tooltip.neurolink.neural_link_connector",
+                KeybindLabelFormatter.getSneakUseComboLabel()
+        ).formatted(Formatting.GRAY));
         tooltip.add(Text.translatable("tooltip.neurolink.neural_link_connector_req").formatted(Formatting.DARK_AQUA));
     }
 }

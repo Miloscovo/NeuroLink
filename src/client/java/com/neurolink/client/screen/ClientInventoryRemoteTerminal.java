@@ -4,6 +4,7 @@ import com.neurolink.client.ClientProjectionState;
 import com.neurolink.component.ModComponents;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.InventoryTerminalLayout;
+import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.RemoteInteractBindings;
 import com.neurolink.logic.RemoteInteractRules;
@@ -277,7 +278,10 @@ public final class ClientInventoryRemoteTerminal {
         context.fill(boxX, boxY, boxX + boxW, boxY + boxH, 0xFF122029);
         context.fill(boxX + 1, boxY + 1, boxX + boxW - 1, boxY + boxH - 1, 0xFF0C151B);
 
-        Text emptyText = Text.translatable("gui.neurolink.remote_terminal_empty");
+        Text emptyText = Text.translatable(
+                "gui.neurolink.remote_terminal_empty",
+                KeybindLabelFormatter.getSneakUseComboLabel()
+        );
         List<OrderedText> lines = textRenderer.wrapLines(emptyText, boxW - 20);
         int totalH = lines.size() * 11;
         int startY = boxY + Math.max(10, (boxH - totalH) / 2);

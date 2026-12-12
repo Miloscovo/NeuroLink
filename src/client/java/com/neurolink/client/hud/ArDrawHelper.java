@@ -396,6 +396,32 @@ public final class ArDrawHelper {
         matrices.pop();
     }
 
+    public static float computeFittedScale(TextRenderer tr, Text text, float maxWidth, float baseScale) {
+        if (tr == null || text == null || maxWidth <= 1.0f) {
+            return baseScale;
+        }
+        int rawW = tr.getWidth(text);
+        if (rawW <= 0) {
+            return baseScale;
+        }
+        return Math.min(baseScale, Math.max(0.45f, maxWidth / (float) rawW));
+    }
+
+    public static void drawScaledTextFitted(
+            DrawContext context,
+            TextRenderer tr,
+            Text text,
+            float x,
+            float y,
+            float maxWidth,
+            float baseScale,
+            int color
+    ) {
+        float scale = computeFittedScale(tr, text, maxWidth, baseScale);
+        float yAdjust = (baseScale - scale) * 4.0f;
+        drawScaledText(context, tr, text, x, y + yAdjust, scale, color);
+    }
+
     public static void drawItemIconScaled(
             DrawContext context,
             ItemStack stack,

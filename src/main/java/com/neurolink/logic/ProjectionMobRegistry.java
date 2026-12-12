@@ -88,6 +88,13 @@ public final class ProjectionMobRegistry {
         GROUND_HEAVY
     }
 
+    public enum CockpitAbilityInput {
+        PASSIVE,
+        ATTACK,
+        USE,
+        ATTACK_OR_USE
+    }
+
     public record MobProfile(
             String id,
             Class<? extends MobEntity> mobClass,
@@ -99,7 +106,8 @@ public final class ProjectionMobRegistry {
             double jumpVelocity,
             boolean immuneToFallDamage,
             int abilityCooldownTicks,
-            String abilityKey
+            String abilityKey,
+            CockpitAbilityInput abilityInput
     ) {
     }
 
@@ -109,342 +117,342 @@ public final class ProjectionMobRegistry {
             new MobProfile(
                     "allay", AllayEntity.class, NeuralChipType.LIGHT_LINK,
                     NeuralEnergyRules.PROJECTION_ALLAY_COST, MovementKind.AERIAL_3D,
-                    0.42, 0.34, 0.0, true, 0, "hud.neurolink.cockpit.allay_active"
+                    0.42, 0.34, 0.0, true, 0, "hud.neurolink.cockpit.allay_active", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "bat", BatEntity.class, NeuralChipType.LIGHT_LINK,
                     3, MovementKind.AERIAL_3D,
-                    0.38, 0.32, 0.0, true, 0, "hud.neurolink.cockpit.skill_bat"
+                    0.38, 0.32, 0.0, true, 0, "hud.neurolink.cockpit.skill_bat", CockpitAbilityInput.PASSIVE
             ),
             new MobProfile(
                     "bee", BeeEntity.class, NeuralChipType.LIGHT_LINK,
                     5, MovementKind.AERIAL_3D,
-                    0.44, 0.34, 0.0, true, 30, "hud.neurolink.cockpit.skill_bee"
+                    0.44, 0.34, 0.0, true, 30, "hud.neurolink.cockpit.skill_bee", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "parrot", ParrotEntity.class, NeuralChipType.LIGHT_LINK,
                     4, MovementKind.AERIAL_3D,
-                    0.46, 0.36, 0.0, true, 20, "hud.neurolink.cockpit.skill_parrot"
+                    0.46, 0.36, 0.0, true, 20, "hud.neurolink.cockpit.skill_parrot", CockpitAbilityInput.USE
             ),
 
             // Stage 1 + 2 Light Link: Terrestrial & Lava scouts/companions
             new MobProfile(
                     "chicken", ChickenEntity.class, NeuralChipType.LIGHT_LINK,
                     3, MovementKind.GROUND_GLIDE,
-                    0.24, 0.08, 0.42, true, 40, "hud.neurolink.cockpit.skill_chicken"
+                    0.24, 0.08, 0.42, true, 40, "hud.neurolink.cockpit.skill_chicken", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "cat", CatEntity.class, NeuralChipType.LIGHT_LINK,
                     4, MovementKind.GROUND_AGILE,
-                    0.31, 0.14, 0.46, true, 30, "hud.neurolink.cockpit.skill_cat"
+                    0.31, 0.14, 0.46, true, 30, "hud.neurolink.cockpit.skill_cat", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "ocelot", OcelotEntity.class, NeuralChipType.LIGHT_LINK,
                     4, MovementKind.GROUND_AGILE,
-                    0.34, 0.14, 0.48, true, 30, "hud.neurolink.cockpit.skill_ocelot"
+                    0.34, 0.14, 0.48, true, 30, "hud.neurolink.cockpit.skill_ocelot", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "rabbit", RabbitEntity.class, NeuralChipType.LIGHT_LINK,
                     3, MovementKind.GROUND_AGILE,
-                    0.30, 0.14, 0.56, false, 20, "hud.neurolink.cockpit.skill_rabbit"
+                    0.30, 0.14, 0.56, false, 20, "hud.neurolink.cockpit.skill_rabbit", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "fox", FoxEntity.class, NeuralChipType.LIGHT_LINK,
                     5, MovementKind.GROUND_AGILE,
-                    0.32, 0.14, 0.50, false, 40, "hud.neurolink.cockpit.skill_fox"
+                    0.32, 0.14, 0.50, false, 40, "hud.neurolink.cockpit.skill_fox", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "wolf", WolfEntity.class, NeuralChipType.LIGHT_LINK,
                     5, MovementKind.GROUND_AGILE,
-                    0.33, 0.14, 0.45, false, 24, "hud.neurolink.cockpit.skill_wolf"
+                    0.33, 0.14, 0.45, false, 24, "hud.neurolink.cockpit.skill_wolf", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "llama", LlamaEntity.class, NeuralChipType.LIGHT_LINK,
                     5, MovementKind.GROUND_AGILE,
-                    0.25, 0.14, 0.42, false, 30, "hud.neurolink.cockpit.skill_llama"
+                    0.25, 0.14, 0.42, false, 30, "hud.neurolink.cockpit.skill_llama", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "camel", CamelEntity.class, NeuralChipType.LIGHT_LINK,
                     6, MovementKind.GROUND_AGILE,
-                    0.28, 0.14, 0.42, false, 50, "hud.neurolink.cockpit.skill_camel"
+                    0.28, 0.14, 0.42, false, 50, "hud.neurolink.cockpit.skill_camel", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "skeleton_horse", SkeletonHorseEntity.class, NeuralChipType.LIGHT_LINK,
                     6, MovementKind.GROUND_AGILE,
-                    0.36, 0.16, 0.62, false, 30, "hud.neurolink.cockpit.skill_skeleton_horse"
+                    0.36, 0.16, 0.62, false, 30, "hud.neurolink.cockpit.skill_skeleton_horse", CockpitAbilityInput.USE
             ),
             // AbstractHorseEntity follows LlamaEntity, CamelEntity, and SkeletonHorseEntity so those specializations keep priority.
             new MobProfile(
                     "horse", AbstractHorseEntity.class, NeuralChipType.LIGHT_LINK,
                     5, MovementKind.GROUND_AGILE,
-                    0.42, 0.14, 0.68, false, 30, "hud.neurolink.cockpit.skill_horse"
+                    0.42, 0.14, 0.68, false, 30, "hud.neurolink.cockpit.skill_horse", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "panda", PandaEntity.class, NeuralChipType.LIGHT_LINK,
                     5, MovementKind.GROUND_AGILE,
-                    0.24, 0.14, 0.42, false, 70, "hud.neurolink.cockpit.skill_panda"
+                    0.24, 0.14, 0.42, false, 70, "hud.neurolink.cockpit.skill_panda", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "polar_bear", PolarBearEntity.class, NeuralChipType.LIGHT_LINK,
                     7, MovementKind.AMPHIBIOUS_3D,
-                    0.32, 0.24, 0.44, true, 40, "hud.neurolink.cockpit.skill_polar_bear"
+                    0.32, 0.24, 0.44, true, 40, "hud.neurolink.cockpit.skill_polar_bear", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "snow_golem", SnowGolemEntity.class, NeuralChipType.LIGHT_LINK,
                     4, MovementKind.GROUND_AGILE,
-                    0.24, 0.14, 0.40, false, 16, "hud.neurolink.cockpit.skill_snow_golem"
+                    0.24, 0.14, 0.40, false, 16, "hud.neurolink.cockpit.skill_snow_golem", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "mooshroom", MooshroomEntity.class, NeuralChipType.LIGHT_LINK,
                     3, MovementKind.GROUND_AGILE,
-                    0.22, 0.14, 0.40, false, 40, "hud.neurolink.cockpit.skill_mooshroom"
+                    0.22, 0.14, 0.40, false, 40, "hud.neurolink.cockpit.skill_mooshroom", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "cow", CowEntity.class, NeuralChipType.LIGHT_LINK,
                     3, MovementKind.GROUND_AGILE,
-                    0.22, 0.14, 0.40, false, 40, "hud.neurolink.cockpit.skill_cow"
+                    0.22, 0.14, 0.40, false, 40, "hud.neurolink.cockpit.skill_cow", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "sheep", SheepEntity.class, NeuralChipType.LIGHT_LINK,
                     2, MovementKind.GROUND_AGILE,
-                    0.23, 0.14, 0.40, false, 40, "hud.neurolink.cockpit.skill_sheep"
+                    0.23, 0.14, 0.40, false, 40, "hud.neurolink.cockpit.skill_sheep", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "pig", PigEntity.class, NeuralChipType.LIGHT_LINK,
                     2, MovementKind.GROUND_AGILE,
-                    0.24, 0.14, 0.40, false, 40, "hud.neurolink.cockpit.skill_pig"
+                    0.24, 0.14, 0.40, false, 40, "hud.neurolink.cockpit.skill_pig", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "villager", MerchantEntity.class, NeuralChipType.LIGHT_LINK,
                     2, MovementKind.GROUND_AGILE,
-                    0.26, 0.14, 0.42, false, 30, "hud.neurolink.cockpit.skill_villager"
+                    0.26, 0.14, 0.42, false, 30, "hud.neurolink.cockpit.skill_villager", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "goat", GoatEntity.class, NeuralChipType.LIGHT_LINK,
                     7, MovementKind.GROUND_AGILE,
-                    0.29, 0.14, 0.66, false, 50, "hud.neurolink.cockpit.skill_goat"
+                    0.29, 0.14, 0.66, false, 50, "hud.neurolink.cockpit.skill_goat", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "sniffer", SnifferEntity.class, NeuralChipType.LIGHT_LINK,
                     6, MovementKind.GROUND_AGILE,
-                    0.19, 0.14, 0.36, false, 400, "hud.neurolink.cockpit.skill_sniffer"
+                    0.19, 0.14, 0.36, false, 400, "hud.neurolink.cockpit.skill_sniffer", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "strider", StriderEntity.class, NeuralChipType.LIGHT_LINK,
                     6, MovementKind.LAVA_STRIDER,
-                    0.30, 0.14, 0.40, false, 30, "hud.neurolink.cockpit.skill_strider"
+                    0.30, 0.14, 0.40, false, 30, "hud.neurolink.cockpit.skill_strider", CockpitAbilityInput.USE
             ),
 
             // Stage 1 + 2 Light Link: Aquatic & amphibious
             new MobProfile(
                     "glow_squid", GlowSquidEntity.class, NeuralChipType.LIGHT_LINK,
                     4, MovementKind.AQUATIC_3D,
-                    0.34, 0.28, 0.36, false, 50, "hud.neurolink.cockpit.skill_glow_squid"
+                    0.34, 0.28, 0.36, false, 50, "hud.neurolink.cockpit.skill_glow_squid", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "squid", SquidEntity.class, NeuralChipType.LIGHT_LINK,
                     4, MovementKind.AQUATIC_3D,
-                    0.34, 0.28, 0.36, false, 50, "hud.neurolink.cockpit.skill_squid"
+                    0.34, 0.28, 0.36, false, 50, "hud.neurolink.cockpit.skill_squid", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "pufferfish", PufferfishEntity.class, NeuralChipType.LIGHT_LINK,
                     4, MovementKind.AQUATIC_3D,
-                    0.30, 0.24, 0.30, false, 100, "hud.neurolink.cockpit.skill_pufferfish"
+                    0.30, 0.24, 0.30, false, 100, "hud.neurolink.cockpit.skill_pufferfish", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "tadpole", TadpoleEntity.class, NeuralChipType.LIGHT_LINK,
                     2, MovementKind.AQUATIC_3D,
-                    0.34, 0.28, 0.32, false, 30, "hud.neurolink.cockpit.skill_tadpole"
+                    0.34, 0.28, 0.32, false, 30, "hud.neurolink.cockpit.skill_tadpole", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "fish", FishEntity.class, NeuralChipType.LIGHT_LINK,
                     2, MovementKind.AQUATIC_3D,
-                    0.36, 0.28, 0.32, false, 30, "hud.neurolink.cockpit.skill_fish"
+                    0.36, 0.28, 0.32, false, 30, "hud.neurolink.cockpit.skill_fish", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "dolphin", DolphinEntity.class, NeuralChipType.LIGHT_LINK,
                     7, MovementKind.AQUATIC_3D,
-                    0.52, 0.38, 0.52, false, 40, "hud.neurolink.cockpit.skill_dolphin"
+                    0.52, 0.38, 0.52, false, 40, "hud.neurolink.cockpit.skill_dolphin", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "axolotl", AxolotlEntity.class, NeuralChipType.LIGHT_LINK,
                     5, MovementKind.AMPHIBIOUS_3D,
-                    0.32, 0.28, 0.40, false, 80, "hud.neurolink.cockpit.skill_axolotl"
+                    0.32, 0.28, 0.40, false, 80, "hud.neurolink.cockpit.skill_axolotl", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "frog", FrogEntity.class, NeuralChipType.LIGHT_LINK,
                     4, MovementKind.AMPHIBIOUS_3D,
-                    0.34, 0.26, 0.68, false, 30, "hud.neurolink.cockpit.skill_frog"
+                    0.34, 0.26, 0.68, false, 30, "hud.neurolink.cockpit.skill_frog", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "turtle", TurtleEntity.class, NeuralChipType.LIGHT_LINK,
                     4, MovementKind.AMPHIBIOUS_3D,
-                    0.30, 0.24, 0.34, false, 120, "hud.neurolink.cockpit.skill_turtle"
+                    0.30, 0.24, 0.34, false, 120, "hud.neurolink.cockpit.skill_turtle", CockpitAbilityInput.USE
             ),
 
             // Assault Hijack (Tier 3)
             new MobProfile(
                     "iron_golem", IronGolemEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     NeuralEnergyRules.PROJECTION_GOLEM_COST, MovementKind.GROUND_HEAVY,
-                    0.21, 0.14, 0.0, false, 24, "hud.neurolink.golem_ready"
+                    0.21, 0.14, 0.0, false, 24, "hud.neurolink.golem_ready", CockpitAbilityInput.ATTACK
             ),
             new MobProfile(
                     "creeper", CreeperEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     NeuralEnergyRules.PROJECTION_CREEPER_COST, MovementKind.GROUND_AGILE,
-                    0.23, 0.14, 0.42, false, 0, "hud.neurolink.creeper_fuse"
+                    0.23, 0.14, 0.42, false, 0, "hud.neurolink.creeper_fuse", CockpitAbilityInput.PASSIVE
             ),
             // Assault Hijack Stage 3: Illagers, Raid, Relic Elites & Deep Dark (ElderGuardian precedes Guardian)
             new MobProfile(
                     "silverfish", SilverfishEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     9, MovementKind.GROUND_AGILE,
-                    0.29, 0.14, 0.40, false, 32, "hud.neurolink.cockpit.skill_silverfish"
+                    0.29, 0.14, 0.40, false, 32, "hud.neurolink.cockpit.skill_silverfish", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "endermite", EndermiteEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     10, MovementKind.GROUND_AGILE,
-                    0.29, 0.14, 0.40, false, 44, "hud.neurolink.cockpit.skill_endermite"
+                    0.29, 0.14, 0.40, false, 44, "hud.neurolink.cockpit.skill_endermite", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "pillager", PillagerEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     14, MovementKind.GROUND_AGILE,
-                    0.26, 0.14, 0.42, false, 8, "hud.neurolink.cockpit.skill_pillager"
+                    0.26, 0.14, 0.42, false, 8, "hud.neurolink.cockpit.skill_pillager", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "vindicator", VindicatorEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     16, MovementKind.GROUND_AGILE,
-                    0.30, 0.14, 0.44, false, 44, "hud.neurolink.cockpit.skill_vindicator"
+                    0.30, 0.14, 0.44, false, 44, "hud.neurolink.cockpit.skill_vindicator", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "witch", WitchEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     16, MovementKind.GROUND_AGILE,
-                    0.24, 0.14, 0.42, false, 120, "hud.neurolink.cockpit.skill_witch"
+                    0.24, 0.14, 0.42, false, 120, "hud.neurolink.cockpit.skill_witch", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "vex", VexEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     18, MovementKind.AERIAL_3D,
-                    0.44, 0.34, 0.0, true, 34, "hud.neurolink.cockpit.skill_vex"
+                    0.44, 0.34, 0.0, true, 34, "hud.neurolink.cockpit.skill_vex", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "evoker", EvokerEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     19, MovementKind.GROUND_AGILE,
-                    0.25, 0.14, 0.42, false, 50, "hud.neurolink.cockpit.skill_evoker"
+                    0.25, 0.14, 0.42, false, 50, "hud.neurolink.cockpit.skill_evoker", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "elder_guardian", ElderGuardianEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     32, MovementKind.AQUATIC_3D,
-                    0.36, 0.28, 0.34, false, 60, "hud.neurolink.cockpit.skill_elder_guardian"
+                    0.36, 0.28, 0.34, false, 60, "hud.neurolink.cockpit.skill_elder_guardian", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "guardian", GuardianEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     20, MovementKind.AQUATIC_3D,
-                    0.40, 0.32, 0.38, false, 54, "hud.neurolink.cockpit.skill_guardian"
+                    0.40, 0.32, 0.38, false, 54, "hud.neurolink.cockpit.skill_guardian", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "shulker", ShulkerEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     20, MovementKind.GROUND_HEAVY,
-                    0.0, 0.0, 0.0, false, 45, "hud.neurolink.cockpit.skill_shulker"
+                    0.0, 0.0, 0.0, false, 45, "hud.neurolink.cockpit.skill_shulker", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "ravager", RavagerEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     24, MovementKind.GROUND_AGILE,
-                    0.32, 0.14, 0.44, false, 60, "hud.neurolink.cockpit.skill_ravager"
+                    0.32, 0.14, 0.44, false, 60, "hud.neurolink.cockpit.skill_ravager", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "warden", WardenEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     40, MovementKind.GROUND_AGILE,
-                    0.30, 0.16, 0.46, false, 80, "hud.neurolink.cockpit.skill_warden"
+                    0.30, 0.16, 0.46, false, 80, "hud.neurolink.cockpit.skill_warden", CockpitAbilityInput.USE
             ),
             // Assault Hijack Stage 2: Nether hostiles (ZombifiedPiglin precedes Zombie; WitherSkeleton precedes Skeleton)
             new MobProfile(
                     "zombified_piglin", ZombifiedPiglinEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     11, MovementKind.GROUND_AGILE,
-                    0.26, 0.14, 0.42, false, 44, "hud.neurolink.cockpit.skill_zombified_piglin"
+                    0.26, 0.14, 0.42, false, 44, "hud.neurolink.cockpit.skill_zombified_piglin", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "wither_skeleton", WitherSkeletonEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     15, MovementKind.GROUND_AGILE,
-                    0.27, 0.14, 0.42, false, 36, "hud.neurolink.cockpit.skill_wither_skeleton"
+                    0.27, 0.14, 0.42, false, 36, "hud.neurolink.cockpit.skill_wither_skeleton", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "piglin_brute", PiglinBruteEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     17, MovementKind.GROUND_AGILE,
-                    0.28, 0.14, 0.44, false, 44, "hud.neurolink.cockpit.skill_piglin_brute"
+                    0.28, 0.14, 0.44, false, 44, "hud.neurolink.cockpit.skill_piglin_brute", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "piglin", PiglinEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     12, MovementKind.GROUND_AGILE,
-                    0.26, 0.14, 0.42, false, 8, "hud.neurolink.cockpit.skill_piglin"
+                    0.26, 0.14, 0.42, false, 8, "hud.neurolink.cockpit.skill_piglin", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "hoglin", HoglinEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     14, MovementKind.GROUND_AGILE,
-                    0.30, 0.16, 0.48, false, 42, "hud.neurolink.cockpit.skill_hoglin"
+                    0.30, 0.16, 0.48, false, 42, "hud.neurolink.cockpit.skill_hoglin", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "zoglin", ZoglinEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     16, MovementKind.GROUND_AGILE,
-                    0.31, 0.16, 0.48, false, 40, "hud.neurolink.cockpit.skill_zoglin"
+                    0.31, 0.16, 0.48, false, 40, "hud.neurolink.cockpit.skill_zoglin", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "blaze", BlazeEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     18, MovementKind.AERIAL_3D,
-                    0.42, 0.30, 0.0, true, 44, "hud.neurolink.cockpit.skill_blaze"
+                    0.42, 0.30, 0.0, true, 44, "hud.neurolink.cockpit.skill_blaze", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "ghast", GhastEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     22, MovementKind.AERIAL_3D,
-                    0.36, 0.26, 0.0, true, 50, "hud.neurolink.cockpit.skill_ghast"
+                    0.36, 0.26, 0.0, true, 50, "hud.neurolink.cockpit.skill_ghast", CockpitAbilityInput.ATTACK_OR_USE
             ),
             // Assault Hijack Stage 1: Overworld hostiles (Drowned precedes Zombie; CaveSpider precedes Spider; MagmaCube precedes Slime)
             new MobProfile(
                     "drowned", DrownedEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     12, MovementKind.AMPHIBIOUS_3D,
-                    0.36, 0.28, 0.42, false, 40, "hud.neurolink.cockpit.skill_drowned"
+                    0.36, 0.28, 0.42, false, 40, "hud.neurolink.cockpit.skill_drowned", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "zombie", ZombieEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     8, MovementKind.GROUND_AGILE,
-                    0.24, 0.14, 0.42, false, 50, "hud.neurolink.cockpit.skill_zombie"
+                    0.24, 0.14, 0.42, false, 50, "hud.neurolink.cockpit.skill_zombie", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "stray", StrayEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     12, MovementKind.GROUND_AGILE,
-                    0.25, 0.14, 0.42, false, 7, "hud.neurolink.cockpit.skill_stray"
+                    0.25, 0.14, 0.42, false, 7, "hud.neurolink.cockpit.skill_stray", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "skeleton", SkeletonEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     10, MovementKind.GROUND_AGILE,
-                    0.25, 0.14, 0.42, false, 7, "hud.neurolink.cockpit.skill_skeleton"
+                    0.25, 0.14, 0.42, false, 7, "hud.neurolink.cockpit.skill_skeleton", CockpitAbilityInput.ATTACK_OR_USE
             ),
             new MobProfile(
                     "cave_spider", CaveSpiderEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     12, MovementKind.GROUND_AGILE,
-                    0.33, 0.24, 0.44, false, 36, "hud.neurolink.cockpit.skill_cave_spider"
+                    0.33, 0.24, 0.44, false, 36, "hud.neurolink.cockpit.skill_cave_spider", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "spider", SpiderEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     10, MovementKind.GROUND_AGILE,
-                    0.31, 0.24, 0.44, false, 36, "hud.neurolink.cockpit.skill_spider"
+                    0.31, 0.24, 0.44, false, 36, "hud.neurolink.cockpit.skill_spider", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "magma_cube", MagmaCubeEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     14, MovementKind.LAVA_STRIDER,
-                    0.32, 0.24, 0.54, true, 40, "hud.neurolink.cockpit.skill_magma_cube"
+                    0.32, 0.24, 0.54, true, 40, "hud.neurolink.cockpit.skill_magma_cube", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "slime", SlimeEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     9, MovementKind.GROUND_AGILE,
-                    0.28, 0.20, 0.48, true, 40, "hud.neurolink.cockpit.skill_slime"
+                    0.28, 0.20, 0.48, true, 40, "hud.neurolink.cockpit.skill_slime", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "enderman", EndermanEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     18, MovementKind.GROUND_AGILE,
-                    0.34, 0.16, 0.46, false, 60, "hud.neurolink.cockpit.skill_enderman"
+                    0.34, 0.16, 0.46, false, 60, "hud.neurolink.cockpit.skill_enderman", CockpitAbilityInput.USE
             ),
             new MobProfile(
                     "phantom", PhantomEntity.class, NeuralChipType.ASSAULT_HIJACK,
                     16, MovementKind.AERIAL_3D,
-                    0.52, 0.36, 0.0, true, 40, "hud.neurolink.cockpit.skill_phantom"
+                    0.52, 0.36, 0.0, true, 40, "hud.neurolink.cockpit.skill_phantom", CockpitAbilityInput.USE
             )
     );
 

@@ -9,6 +9,7 @@ import com.neurolink.client.ClientTelekinesisHandler;
 import com.neurolink.client.NeuroLinkClient;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.NeuralHudMath;
 import com.neurolink.logic.NeuralHudMath.CrosshairActionKind;
@@ -290,7 +291,7 @@ public final class CrosshairArRenderer {
             return null;
         }
 
-        String keyLabel = NeuroLinkClient.getKeyLabel(NeuroLinkClient.getActiveAbilityKey(), "R");
+        String keyLabel = KeybindLabelFormatter.getActiveAbilityKeyLabel();
         return switch (kind) {
             case TELEKINETIC_PULL -> {
                 if (pulledItem == null || pulledItem.getStack().isEmpty()) {
@@ -398,7 +399,7 @@ public final class CrosshairArRenderer {
         Text armorText = Text.translatable("hud.neurolink.vital_scan_armor", target.armor());
         Text hijackText = target.hijackable()
                 ? Text.translatable("hud.neurolink.vital_scan_hijackable",
-                        NeuroLinkClient.getKeyLabel(NeuroLinkClient.getActiveAbilityKey(), "R"))
+                        KeybindLabelFormatter.getSneakAbilityComboLabel())
                 : null;
 
         int nameW = Math.round(tr.getWidth(name) * CARD_TEXT_SCALE);

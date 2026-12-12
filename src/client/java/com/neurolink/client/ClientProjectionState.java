@@ -1,13 +1,13 @@
 package com.neurolink.client;
 
 import com.neurolink.client.render.MobFirstPersonHandRenderer;
+import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.ProjectionTransitionMath;
 import com.neurolink.logic.ProjectionTransitionMath.TransitionKind;
 import com.neurolink.network.ModNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -241,7 +241,7 @@ public final class ClientProjectionState {
             Entity cam = client.getCameraEntity() != null ? client.getCameraEntity() : client.player;
             client.world.playSound(cam.getX(), cam.getY(), cam.getZ(),
                     SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), SoundCategory.PLAYERS, 1.0f, 0.55f, false);
-            String keyLabel = NeuroLinkClient.getKeyLabel(NeuroLinkClient.getActiveAbilityKey(), "R");
+            String keyLabel = KeybindLabelFormatter.getActiveAbilityKeyLabel();
             client.player.sendMessage(Text.translatable("message.neurolink.body_under_attack", keyLabel), true);
         }
     }

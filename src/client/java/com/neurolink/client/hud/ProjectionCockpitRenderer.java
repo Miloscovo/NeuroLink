@@ -1,8 +1,8 @@
 package com.neurolink.client.hud;
 
 import com.neurolink.client.ClientProjectionState;
-import com.neurolink.client.NeuroLinkClient;
 import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.MobControlExecutor;
 import com.neurolink.logic.MobFirstPersonHandMath;
 import com.neurolink.logic.NeuralEnergyRules;
@@ -69,7 +69,7 @@ public final class ProjectionCockpitRenderer {
         float signalRatio = ClientProjectionState.getSignalRatio();
         Entity possessed = client.world.getEntityById(ClientProjectionState.getPossessedEntityId());
 
-        String actionKey = NeuroLinkClient.getKeyLabel(NeuroLinkClient.getActiveAbilityKey(), "R");
+        String actionKey = KeybindLabelFormatter.getActiveAbilityKeyLabel();
 
         renderTopTelemetryBar(context, client, tr, possessed, overload, signalRatio, width, animProgress);
         renderBottomCommandDock(context, client, tr, possessed, equipped, actionKey, width, height, animProgress);
@@ -231,10 +231,14 @@ public final class ProjectionCockpitRenderer {
 
             // Center zone (~24%): Disconnect key badge
             Text discText = Text.translatable("hud.neurolink.cockpit.disconnect", actionKey);
-            int discW = Math.round(tr.getWidth(discText) * SCALE);
             int centerW = Math.round(dockW * 0.24f);
-            int discX = div1X + Math.max(4, (centerW - discW) / 2);
-            ArDrawHelper.drawScaledText(context, tr, discText, discX, dy + 9.0f, SCALE, ArDrawHelper.COLOR_CYAN_SOFT);
+            float discScale = ArDrawHelper.computeFittedScale(tr, discText, centerW - 6.0f, SCALE);
+            int discW = Math.round(tr.getWidth(discText) * discScale);
+            int discX = div1X + Math.max(3, (centerW - discW) / 2);
+            ArDrawHelper.drawScaledText(
+                    context, tr, discText, discX, dy + 9.0f + (SCALE - discScale) * 4.0f,
+                    discScale, ArDrawHelper.COLOR_CYAN_SOFT
+            );
 
             // Divider 2
             int div2X = div1X + centerW;
@@ -285,7 +289,7 @@ public final class ProjectionCockpitRenderer {
             int pct = Math.round(ratio * 100.0f);
             Text text = Text.translatable("hud.neurolink.creeper_fuse", pct);
             int col = pct > 0 ? ArDrawHelper.COLOR_RED_ALERT : ArDrawHelper.COLOR_TEXT_MAIN;
-            ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, col);
+            ArDrawHelper.drawScaledTextFitted(context, tr, text, x, y + 0.5f, w, SCALE, col);
             ArDrawHelper.drawSegmentedBar(
                     context, x, y + 11, w, 4,
                     8, NeuralHudMath.computeActiveSegments(ratio, 8),
@@ -324,9 +328,9 @@ public final class ProjectionCockpitRenderer {
 
         if (mob instanceof AllayEntity) {
             boolean active = client.currentScreen == null && client.options.useKey.isPressed();
-            Text text = Text.translatable(profile.abilityKey());
+            Text text = formatCockpitAbilityText(profile);
             int col = active ? ArDrawHelper.COLOR_CYAN : ArDrawHelper.COLOR_CYAN_SOFT;
-            ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, col);
+            ArDrawHelper.drawScaledTextFitted(context, tr, text, x, y + 0.5f, w, SCALE, col);
             ArDrawHelper.drawContinuousBar(
                     context, x, y + 11, w, 4,
                     active ? 1.0f : 0.25f, col, ArDrawHelper.COLOR_SEG_EMPTY
@@ -335,8 +339,8 @@ public final class ProjectionCockpitRenderer {
         }
 
         if (mob instanceof BatEntity) {
-            Text text = Text.translatable(profile.abilityKey());
-            ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, ArDrawHelper.COLOR_CYAN);
+            Text text = formatCockpitAbilityText(profile);
+            ArDrawHelper.drawScaledTextFitted(context, tr, text, x, y + 0.5f, w, SCALE, ArDrawHelper.COLOR_CYAN);
             ArDrawHelper.drawContinuousBar(context, x, y + 11, w, 4, 1.0f, ArDrawHelper.COLOR_CYAN, ArDrawHelper.COLOR_SEG_EMPTY);
             return;
         }
@@ -347,7 +351,7 @@ public final class ProjectionCockpitRenderer {
                 float sec = ClientProjectionState.getAbilityStateTicks() / 20.0f;
                 Text text = Text.translatable(activeKey, String.format("%.1f", sec));
                 int activeCol = mob instanceof PufferfishEntity ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN;
-                ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, activeCol);
+                ArDrawHelper.drawScaledTextFitted(context, tr, text, x, y + 0.5f, w, SCALE, activeCol);
                 ArDrawHelper.drawContinuousBar(context, x, y + 11, w, 4, 1.0f, activeCol, ArDrawHelper.COLOR_SEG_EMPTY);
                 return;
             }
@@ -360,16 +364,25 @@ public final class ProjectionCockpitRenderer {
                     ? 1.0f
                     : 1.0f - MathHelper.clamp(cd / (float) profile.abilityCooldownTicks(), 0.0f, 1.0f);
             Text text = ready
-                    ? Text.translatable(profile.abilityKey())
+                    ? formatCockpitAbilityText(profile)
                     : Text.translatable("hud.neurolink.cockpit.skill_cooldown", String.format("%.1f", cd / 20.0f));
             int col = ready ? ArDrawHelper.COLOR_GREEN_OK : ArDrawHelper.COLOR_AMBER;
-            ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, col);
+            ArDrawHelper.drawScaledTextFitted(context, tr, text, x, y + 0.5f, w, SCALE, col);
             ArDrawHelper.drawSegmentedBar(
                     context, x, y + 11, w, 4,
                     8, NeuralHudMath.computeActiveSegments(readyRatio, 8),
                     col, ArDrawHelper.COLOR_SEG_EMPTY
             );
         }
+    }
+
+    private static Text formatCockpitAbilityText(MobProfile profile) {
+        return switch (profile.abilityInput()) {
+            case PASSIVE -> Text.translatable(profile.abilityKey());
+            case ATTACK -> Text.translatable(profile.abilityKey(), KeybindLabelFormatter.getAttackKeyLabel());
+            case USE -> Text.translatable(profile.abilityKey(), KeybindLabelFormatter.getUseKeyLabel());
+            case ATTACK_OR_USE -> Text.translatable(profile.abilityKey(), KeybindLabelFormatter.getAttackOrUseKeyLabel());
+        };
     }
 
     private static void drawChargeSegmentedBar(
@@ -385,7 +398,7 @@ public final class ProjectionCockpitRenderer {
         int pct = Math.round(pull * 100.0f);
         Text text = Text.translatable(key, pct);
         int col = pull >= 1.0f ? ArDrawHelper.COLOR_GREEN_OK : chargingColor;
-        ArDrawHelper.drawScaledText(context, tr, text, x, y + 0.5f, SCALE, col);
+        ArDrawHelper.drawScaledTextFitted(context, tr, text, x, y + 0.5f, w, SCALE, col);
         ArDrawHelper.drawSegmentedBar(
                 context, x, y + 11, w, 4,
                 8, NeuralHudMath.computeActiveSegments(pull, 8),
@@ -444,11 +457,12 @@ public final class ProjectionCockpitRenderer {
         if (bodyAttackAlertTicks > 0) {
             boolean flash = (bodyAttackAlertTicks % 10) < 5;
             Text alert = Text.translatable("hud.neurolink.cockpit.body_attack", actionKey);
-            int aw = Math.round(tr.getWidth(alert) * SCALE) + 16;
+            float alertScale = ArDrawHelper.computeFittedScale(tr, alert, width - 24.0f, SCALE);
+            int aw = Math.round(tr.getWidth(alert) * alertScale) + 16;
             int ax = (width - aw) / 2;
             int fill = flash ? 0xCC4B0A0A : 0xAA2B0606;
             ArDrawHelper.drawChamferedPanel(context, ax, nextY, aw, 14, 4, 4, 4, 4, fill, ArDrawHelper.COLOR_RED_ALERT);
-            ArDrawHelper.drawScaledText(context, tr, alert, ax + 8, nextY + 4.0f, SCALE, 0xFFFF6E6E);
+            ArDrawHelper.drawScaledText(context, tr, alert, ax + 8, nextY + 4.0f + (SCALE - alertScale) * 4.0f, alertScale, 0xFFFF6E6E);
             nextY += 17;
         }
 

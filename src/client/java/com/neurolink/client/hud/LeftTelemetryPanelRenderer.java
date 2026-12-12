@@ -1,10 +1,10 @@
 package com.neurolink.client.hud;
 
 import com.neurolink.client.ClientOperationHandler;
-import com.neurolink.client.NeuroLinkClient;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.entity.TelekineticToolEntity;
 import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.NeuralEnergyRules;
 import com.neurolink.logic.TelekineticOperationConstants;
@@ -74,8 +74,8 @@ public final class LeftTelemetryPanelRenderer {
         boolean hasStandbyTool = !hasActiveTool
                 && hasRemoteWorkChip
                 && TelekineticOperationConstants.isSupportedTool(mainHand);
-        String abilityKey = (hasActiveTool || hasStandbyTool)
-                ? NeuroLinkClient.getKeyLabel(NeuroLinkClient.getActiveAbilityKey(), "R")
+        String sneakAbilityCombo = (hasActiveTool || hasStandbyTool)
+                ? KeybindLabelFormatter.getSneakAbilityComboLabel()
                 : null;
         ItemStack toolStack = hasActiveTool ? comp.getActiveToolStack() : (hasStandbyTool ? mainHand : ItemStack.EMPTY);
         float toolOverload = hasActiveTool ? ClientOperationHandler.getOperationOverload() : 0.0f;
@@ -91,7 +91,7 @@ public final class LeftTelemetryPanelRenderer {
                     : "∞";
             TelekineticToolEntity liveTool = ClientOperationHandler.findClientToolEntity(client, comp);
             toolDist = liveTool != null ? (int) Math.round(client.player.getEyePos().distanceTo(liveTool.getPos())) : 0;
-            toolRecallText = Text.translatable("hud.neurolink.operation_recall_hint", abilityKey);
+            toolRecallText = Text.translatable("hud.neurolink.operation_recall_hint", sneakAbilityCombo);
             toolMetaText = Text.translatable("hud.neurolink.operation_meta", durStr, toolDist, Math.round(toolOverload));
 
             int toolRow1W = 17 + Math.round(tr.getWidth(toolStack.getName()) * SUB_TEXT_SCALE)
@@ -100,7 +100,7 @@ public final class LeftTelemetryPanelRenderer {
             maxRowW = Math.max(maxRowW, Math.max(toolRow1W, toolRow2W));
         } else if (hasStandbyTool) {
             standbyStatusText = Text.translatable("hud.neurolink.operation_undeployed");
-            standbyDeployText = Text.translatable("hud.neurolink.operation_standby_hint", abilityKey);
+            standbyDeployText = Text.translatable("hud.neurolink.operation_standby_hint", sneakAbilityCombo);
             int standbyRowW = 17 + Math.round(tr.getWidth(standbyStatusText) * SUB_TEXT_SCALE)
                     + 8 + Math.round(tr.getWidth(standbyDeployText) * SUB_TEXT_SCALE) + 6;
             maxRowW = Math.max(maxRowW, standbyRowW);
@@ -224,10 +224,24 @@ public final class LeftTelemetryPanelRenderer {
         context.fill(x + 1, y + 4, x + 3, y + h - 1, accent);
 
         ArDrawHelper.drawItemIconScaled(context, toolStack, x + 6, y + 3, 0.56f);
-        ArDrawHelper.drawScaledText(context, tr, leftLabel, x + 17, y + 4.0f, SUB_TEXT_SCALE, leftColor);
 
-        int rw = Math.round(tr.getWidth(rightLabel) * SUB_TEXT_SCALE);
-        ArDrawHelper.drawScaledText(context, tr, rightLabel, x + w - rw - 5, y + 4.0f, SUB_TEXT_SCALE, accent);
+        int textLeft = x + 17;
+        int rightPad = 5;
+        int gap = 6;
+        int avail = Math.max(24, w - 17 - rightPad);
+        int rawLeft = tr.getWidth(leftLabel);
+        int rawRight = tr.getWidth(rightLabel);
+        float leftScale = SUB_TEXT_SCALE;
+        float rightScale = SUB_TEXT_SCALE;
+        if (rawLeft * leftScale + gap + rawRight * rightScale > avail) {
+            float maxRightW = Math.max(avail * 0.52f, avail - rawLeft * leftScale - gap);
+            rightScale = ArDrawHelper.computeFittedScale(tr, rightLabel, maxRightW, SUB_TEXT_SCALE);
+            float maxLeftW = Math.max(16.0f, avail - gap - rawRight * rightScale);
+            leftScale = ArDrawHelper.computeFittedScale(tr, leftLabel, maxLeftW, SUB_TEXT_SCALE);
+        }
+        int rw = Math.round(rawRight * rightScale);
+        ArDrawHelper.drawScaledText(context, tr, leftLabel, textLeft, y + 4.0f + (SUB_TEXT_SCALE - leftScale) * 4.0f, leftScale, leftColor);
+        ArDrawHelper.drawScaledText(context, tr, rightLabel, x + w - rw - rightPad, y + 4.0f + (SUB_TEXT_SCALE - rightScale) * 4.0f, rightScale, accent);
     }
 
     private static void renderActiveToolModule(

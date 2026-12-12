@@ -1,5 +1,6 @@
 package com.neurolink.item;
 
+import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.RemoteInteractBindings;
 import net.minecraft.block.Block;
@@ -14,22 +15,16 @@ import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.function.Supplier;
 
 /**
  * Base class for neural interface chips defining tier and bandwidth cost.
  */
 public class NeuralChipItem extends Item {
-    private static Supplier<String> abilityKeyLabelSupplier = () -> "R";
     private final NeuralChipType chipType;
 
     public NeuralChipItem(NeuralChipType chipType, Settings settings) {
         super(settings.maxCount(1));
         this.chipType = chipType;
-    }
-
-    public static void setAbilityKeyLabelSupplier(Supplier<String> supplier) {
-        abilityKeyLabelSupplier = supplier != null ? supplier : () -> "R";
     }
 
     public NeuralChipType getChipType() {
@@ -51,12 +46,18 @@ public class NeuralChipItem extends Item {
                 : (getTier() == 2 ? Formatting.LIGHT_PURPLE : Formatting.AQUA);
         tooltip.add(Text.translatable("tooltip.neurolink.chip_meta", getTier(), getBandwidthCost())
                 .formatted(tierColor));
-        String keyLabel = abilityKeyLabelSupplier.get();
+        String keyLabel = KeybindLabelFormatter.getActiveAbilityKeyLabel();
+        String sneakAbilityCombo = KeybindLabelFormatter.getSneakAbilityComboLabel();
+        String sneakUseCombo = KeybindLabelFormatter.getSneakUseComboLabel();
         Text desc = switch (chipType) {
-            case REMOTE_PULL, LIGHT_LINK, REMOTE_INTERACT, ASSAULT_HIJACK, PROJECTILE_TRACKING ->
+            case REMOTE_PULL, PROJECTILE_TRACKING ->
                     Text.translatable("tooltip.neurolink." + chipType.id(), keyLabel);
+            case LIGHT_LINK, ASSAULT_HIJACK ->
+                    Text.translatable("tooltip.neurolink." + chipType.id(), sneakAbilityCombo);
             case REMOTE_WORK ->
-                    Text.translatable("tooltip.neurolink." + chipType.id(), keyLabel, keyLabel);
+                    Text.translatable("tooltip.neurolink." + chipType.id(), sneakAbilityCombo, keyLabel);
+            case REMOTE_INTERACT ->
+                    Text.translatable("tooltip.neurolink." + chipType.id(), keyLabel, sneakUseCombo);
         };
         tooltip.add(desc.copy().formatted(Formatting.GRAY));
 

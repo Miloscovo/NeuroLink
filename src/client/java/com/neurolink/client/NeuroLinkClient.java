@@ -10,9 +10,9 @@ import com.neurolink.client.render.TelekineticToolEntityRenderer;
 import com.neurolink.client.screen.NeuralChargerScreen;
 import com.neurolink.client.screen.NeuralInterfaceScreen;
 import com.neurolink.entity.TelekineticToolEntity;
-import com.neurolink.item.NeuralChipItem;
+import com.neurolink.logic.KeybindLabelFormatter;
+import com.neurolink.logic.KeybindLabelFormatter.ShortKeyStrings;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Screen;
 import com.neurolink.network.ModNetworking;
 import com.neurolink.registry.ModBlocks;
 import com.neurolink.registry.ModEntities;
@@ -33,10 +33,9 @@ import net.minecraft.client.util.InputUtil;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.network.PacketByteBuf;
+import net.minecraft.text.Text;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.glfw.GLFW;
-
-import java.util.Locale;
 
 /**
  * Client initialization: keybinds (N/R), screen & renderer registration, HUD, and S2C handlers.
@@ -54,21 +53,36 @@ public class NeuroLinkClient implements ClientModInitializer {
     }
 
     public static String getKeyLabel(KeyBinding key, String fallback) {
+        return formatKeyBinding(key, fallback, getLocalizedShortStrings());
+    }
+
+    private static String formatKeyBinding(KeyBinding key, String fallback, ShortKeyStrings shortStrings) {
         if (key == null) {
             return fallback;
         }
-        String raw = key.getBoundKeyLocalizedText().getString();
-        if (raw == null || raw.isBlank()) {
-            return fallback;
-        }
-        return raw.length() == 1 ? raw.toUpperCase(Locale.ROOT) : raw;
+        return KeybindLabelFormatter.formatKeyLabel(
+                key.getBoundKeyTranslationKey(),
+                key.getBoundKeyLocalizedText().getString(),
+                key.isUnbound(),
+                fallback,
+                shortStrings
+        );
+    }
+
+    private static ShortKeyStrings getLocalizedShortStrings() {
+        return new ShortKeyStrings(
+                Text.translatable("key.neurolink.short.lmb").getString(),
+                Text.translatable("key.neurolink.short.rmb").getString(),
+                Text.translatable("key.neurolink.short.mmb").getString(),
+                Text.translatable("key.neurolink.short.lmb_rmb").getString()
+        );
     }
 
     public static boolean isSneakModifierPressed(MinecraftClient client) {
         if (client == null || client.player == null) {
-            return Screen.hasShiftDown();
+            return false;
         }
-        return client.options.sneakKey.isPressed() || client.player.isSneaking() || Screen.hasShiftDown();
+        return client.options.sneakKey.isPressed() || client.player.isSneaking();
     }
 
     @Override
@@ -95,8 +109,61 @@ public class NeuroLinkClient implements ClientModInitializer {
                 GLFW.GLFW_KEY_R,
                 "key.categories.neurolink"
         ));
-        NeuralChipItem.setAbilityKeyLabelSupplier(() -> getKeyLabel(activeAbilityKey, "R"));
-        com.neurolink.item.NeuralInterfaceItem.setAbilityKeyLabelSupplier(() -> getKeyLabel(activeAbilityKey, "R"));
+        KeybindLabelFormatter.setClientProvider(new KeybindLabelFormatter.KeyLabelProvider() {
+            @Override
+            public String openGuiKey() {
+                return formatKeyBinding(openGuiKey, "N", getLocalizedShortStrings());
+            }
+
+            @Override
+            public String activeAbilityKey() {
+                return formatKeyBinding(activeAbilityKey, "R", getLocalizedShortStrings());
+            }
+
+            @Override
+            public String sneakKey() {
+                MinecraftClient mc = MinecraftClient.getInstance();
+                return mc != null && mc.options != null
+                        ? formatKeyBinding(mc.options.sneakKey, "Shift", getLocalizedShortStrings())
+                        : "Shift";
+            }
+
+            @Override
+            public String attackKey() {
+                MinecraftClient mc = MinecraftClient.getInstance();
+                ShortKeyStrings shorts = getLocalizedShortStrings();
+                return mc != null && mc.options != null
+                        ? formatKeyBinding(mc.options.attackKey, shorts.lmb(), shorts)
+                        : shorts.lmb();
+            }
+
+            @Override
+            public String useKey() {
+                MinecraftClient mc = MinecraftClient.getInstance();
+                ShortKeyStrings shorts = getLocalizedShortStrings();
+                return mc != null && mc.options != null
+                        ? formatKeyBinding(mc.options.useKey, shorts.rmb(), shorts)
+                        : shorts.rmb();
+            }
+
+            @Override
+            public String attackOrUseKey() {
+                MinecraftClient mc = MinecraftClient.getInstance();
+                ShortKeyStrings shorts = getLocalizedShortStrings();
+                if (mc == null || mc.options == null) {
+                    return shorts.lmbRmb();
+                }
+                KeyBinding atk = mc.options.attackKey;
+                KeyBinding use = mc.options.useKey;
+                return KeybindLabelFormatter.formatDualActionLabel(
+                        atk != null ? atk.getBoundKeyTranslationKey() : null,
+                        formatKeyBinding(atk, shorts.lmb(), shorts),
+                        use != null ? use.getBoundKeyTranslationKey() : null,
+                        formatKeyBinding(use, shorts.rmb(), shorts),
+                        shorts
+                );
+            }
+        });
         TelekineticToolEntity.setClientTrailColorResolver(ClientOperationHandler::getToolOutlineColor);
 
         registerNetworkReceivers();

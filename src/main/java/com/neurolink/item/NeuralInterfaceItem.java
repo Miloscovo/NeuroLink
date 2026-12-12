@@ -2,6 +2,7 @@ package com.neurolink.item;
 
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
+import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.NeuralEnergyRules;
 import com.neurolink.logic.NeuralInterfaceSpec;
@@ -27,7 +28,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 
 /**
  * Neural interface equipment item stored in the player's dedicated CCA slot.
@@ -36,7 +36,6 @@ import java.util.function.Supplier;
 public class NeuralInterfaceItem extends Item {
     public static final String CHIPS_NBT_KEY = "NeuroLinkChips";
     public static final String ENERGY_NBT_KEY = "NeuroLinkEnergy";
-    private static Supplier<String> abilityKeyLabelSupplier = () -> "R";
 
     private final int tier;
     private final int maxBandwidth;
@@ -49,10 +48,6 @@ public class NeuralInterfaceItem extends Item {
         this.maxBandwidth = maxBandwidth;
         this.baseRange = baseRange;
         this.maxEnergy = NeuralEnergyRules.getMaxEnergyForTier(tier);
-    }
-
-    public static void setAbilityKeyLabelSupplier(Supplier<String> supplier) {
-        abilityKeyLabelSupplier = supplier != null ? supplier : () -> "R";
     }
 
     public int getTier() {
@@ -140,8 +135,15 @@ public class NeuralInterfaceItem extends Item {
                 .formatted(energyColor));
         tooltip.add(Text.translatable("tooltip.neurolink.interface_range", baseRange)
                 .formatted(Formatting.GRAY));
-        tooltip.add(Text.translatable("tooltip.neurolink.builtin_vital_scan", abilityKeyLabelSupplier.get())
-                .formatted(Formatting.DARK_AQUA));
+        tooltip.add(Text.translatable(
+                "tooltip.neurolink.builtin_open_gui",
+                KeybindLabelFormatter.getUseKeyLabel(),
+                KeybindLabelFormatter.getOpenGuiKeyLabel()
+        ).formatted(Formatting.GRAY));
+        tooltip.add(Text.translatable(
+                "tooltip.neurolink.builtin_vital_scan",
+                KeybindLabelFormatter.getActiveAbilityKeyLabel()
+        ).formatted(Formatting.DARK_AQUA));
 
         List<ItemStack> installed = getInstalledChipStacks(stack);
         if (installed.isEmpty()) {
