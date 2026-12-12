@@ -1,15 +1,15 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    " E ",
+    " P ",
     "AFA",
-    " V "
+    " L "
   ],
   "key": {
-    "E": { "item": "minecraft:echo_shard" },
+    "P": { "item": "minecraft:ender_pearl" },
     "A": { "item": "minecraft:amethyst_shard" },
     "F": { "item": "minecraft:feather" },
-    "V": { "item": "minecraft:sculk_vein" }
+    "L": { "item": "minecraft:lapis_lazuli" }
   },
   "result": {
     "item": "neurolink:chip_light_link",

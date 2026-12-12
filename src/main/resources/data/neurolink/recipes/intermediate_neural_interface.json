@@ -1,14 +1,13 @@
 {
   "type": "neurolink:neural_upgrade_shaped",
   "pattern": [
-    "DED",
-    "SBS",
-    " D "
+    "DAD",
+    "PBP"
   ],
   "key": {
     "D": { "item": "minecraft:diamond" },
-    "E": { "item": "minecraft:echo_shard" },
-    "S": { "item": "minecraft:sculk_sensor" },
+    "A": { "item": "minecraft:amethyst_block" },
+    "P": { "item": "minecraft:ender_pearl" },
     "B": { "item": "neurolink:basic_neural_interface" }
   },
   "result": {

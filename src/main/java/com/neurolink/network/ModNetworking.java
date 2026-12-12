@@ -9,6 +9,10 @@ import com.neurolink.logic.ProjectileTrackingManager;
 import com.neurolink.logic.RemoteInteractManager;
 import com.neurolink.logic.TelekinesisPullManager;
 import com.neurolink.logic.TelekineticOperationManager;
+import com.neurolink.logic.VitalScanManager;
+import com.neurolink.logic.VitalScanMath;
+import com.neurolink.logic.VitalScanMath.EffectEntry;
+import com.neurolink.logic.VitalScanMath.ScanPayload;
 import com.neurolink.screen.NeuralInterfaceScreenHandler;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -18,6 +22,9 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Defines C2S and S2C networking channels and registers server packet receivers.
@@ -33,12 +40,14 @@ public final class ModNetworking {
     public static final Identifier TELEKINETIC_TOOL_RETARGET_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_tool_retarget");
     public static final Identifier SET_TRACKING_TARGET_C2S = new Identifier(NeuroLinkMod.MOD_ID, "set_tracking_target");
     public static final Identifier CONTROL_INPUT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "control_input");
+    public static final Identifier VITAL_SCAN_C2S = new Identifier(NeuroLinkMod.MOD_ID, "vital_scan");
 
     public static final Identifier PROJECTION_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_state");
     public static final Identifier PROJECTION_TELEMETRY_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_telemetry");
     public static final Identifier OPERATION_TELEMETRY_S2C = new Identifier(NeuroLinkMod.MOD_ID, "operation_telemetry");
     public static final Identifier BODY_ATTACK_ALERT_S2C = new Identifier(NeuroLinkMod.MOD_ID, "body_attack_alert");
     public static final Identifier SERVER_RULES_S2C = new Identifier(NeuroLinkMod.MOD_ID, "server_rules");
+    public static final Identifier VITAL_SCAN_S2C = new Identifier(NeuroLinkMod.MOD_ID, "vital_scan_result");
 
     private ModNetworking() {
     }
@@ -116,6 +125,11 @@ public final class ModNetworking {
                     player, new MobControlExecutor.ControlInput(forward, strafe, jump, sneak, yaw, pitch, abilityHeld, attackPressed)
             ));
         });
+
+        ServerPlayNetworking.registerGlobalReceiver(VITAL_SCAN_C2S, (server, player, handler, buf, responseSender) -> {
+            int targetEntityId = buf.readableBytes() >= 4 ? buf.readInt() : -1;
+            server.execute(() -> VitalScanManager.handleScanRequest(player, targetEntityId));
+        });
     }
 
     public static void sendProjectionState(
@@ -166,5 +180,76 @@ public final class ModNetworking {
         PacketByteBuf buf = PacketByteBufs.create();
         buf.writeBoolean(pvpEnabled);
         ServerPlayNetworking.send(player, SERVER_RULES_S2C, buf);
+    }
+
+    public static void sendVitalScanResult(ServerPlayerEntity player, ScanPayload payload) {
+        PacketByteBuf buf = PacketByteBufs.create();
+        writeVitalScanPayload(buf, payload);
+        ServerPlayNetworking.send(player, VITAL_SCAN_S2C, buf);
+    }
+
+    public static void writeVitalScanPayload(PacketByteBuf buf, ScanPayload payload) {
+        buf.writeInt(payload.entityId());
+        buf.writeBoolean(payload.hasAttackDamage());
+        if (payload.hasAttackDamage()) {
+            buf.writeFloat(payload.attackDamage());
+        }
+        buf.writeByte(payload.tameState());
+        if (payload.tameState() == VitalScanMath.TAME_TAMED) {
+            String owner = payload.ownerName() != null ? payload.ownerName() : "";
+            buf.writeString(owner, 64);
+        }
+        buf.writeBoolean(payload.hasVillagerData());
+        if (payload.hasVillagerData()) {
+            buf.writeIdentifier(payload.professionId());
+            buf.writeVarInt(payload.villagerLevel());
+        }
+        buf.writeBoolean(payload.hasMountStats());
+        if (payload.hasMountStats()) {
+            buf.writeFloat(payload.mountSpeedBlocksPerSec());
+            buf.writeFloat(payload.mountJumpBlocks());
+        }
+        List<EffectEntry> effects = payload.effects() != null ? payload.effects() : List.of();
+        int count = Math.min(effects.size(), VitalScanMath.MAX_TRANSMITTED_EFFECTS);
+        buf.writeVarInt(count);
+        for (int i = 0; i < count; i++) {
+            EffectEntry eff = effects.get(i);
+            buf.writeIdentifier(eff.effectId());
+            buf.writeVarInt(eff.amplifier());
+            buf.writeVarInt(eff.durationTicks());
+            buf.writeBoolean(eff.infinite());
+            buf.writeByte(eff.category());
+        }
+    }
+
+    public static ScanPayload readVitalScanPayload(PacketByteBuf buf) {
+        int entityId = buf.readInt();
+        boolean hasAtk = buf.readBoolean();
+        float atk = hasAtk ? buf.readFloat() : 0.0f;
+        byte tameState = buf.readByte();
+        String ownerName = tameState == VitalScanMath.TAME_TAMED ? buf.readString(64) : "";
+        boolean hasVillager = buf.readBoolean();
+        Identifier profId = hasVillager ? buf.readIdentifier() : new Identifier("minecraft", "none");
+        int villagerLevel = hasVillager ? buf.readVarInt() : 0;
+        boolean hasMount = buf.readBoolean();
+        float mountSpeed = hasMount ? buf.readFloat() : 0.0f;
+        float mountJump = hasMount ? buf.readFloat() : 0.0f;
+        int rawCount = Math.max(0, Math.min(buf.readVarInt(), VitalScanMath.MAX_TRANSMITTED_EFFECTS));
+        List<EffectEntry> effects = new ArrayList<>(rawCount);
+        for (int i = 0; i < rawCount; i++) {
+            Identifier effId = buf.readIdentifier();
+            int amplifier = buf.readVarInt();
+            int duration = buf.readVarInt();
+            boolean infinite = buf.readBoolean();
+            byte category = buf.readByte();
+            effects.add(new EffectEntry(effId, amplifier, duration, infinite, category));
+        }
+        return new ScanPayload(
+                entityId, hasAtk, atk,
+                tameState, ownerName,
+                hasVillager, profId, villagerLevel,
+                hasMount, mountSpeed, mountJump,
+                effects
+        );
     }
 }

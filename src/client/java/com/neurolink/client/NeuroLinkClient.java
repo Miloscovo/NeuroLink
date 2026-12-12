@@ -296,5 +296,10 @@ public class NeuroLinkClient implements ClientModInitializer {
             boolean pvpEnabled = buf.readBoolean();
             client.execute(() -> ClientProjectileTrackingHandler.setServerPvpEnabled(pvpEnabled));
         });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.VITAL_SCAN_S2C, (client, handler, buf, responseSender) -> {
+            var payload = ModNetworking.readVitalScanPayload(buf);
+            client.execute(() -> CrosshairArRenderer.onVitalScanResult(payload));
+        });
     }
 }

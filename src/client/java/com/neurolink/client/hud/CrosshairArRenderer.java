@@ -14,17 +14,32 @@ import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.NeuralHudMath;
 import com.neurolink.logic.NeuralHudMath.CrosshairActionKind;
 import com.neurolink.logic.NeuralProjectionRules;
+import com.neurolink.logic.VitalScanMath;
+import com.neurolink.logic.VitalScanMath.EffectEntry;
+import com.neurolink.logic.VitalScanMath.ScanPayload;
+import com.neurolink.network.ModNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.registry.Registries;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Renders the Tactical AR crosshair lock-on brackets, dual callout leader lines, and animated context cards:
@@ -34,12 +49,24 @@ import net.minecraft.util.math.MathHelper;
 public final class CrosshairArRenderer {
     private static final double VITAL_SCAN_RANGE = NeuralProjectionRules.LOCK_ON_RANGE;
     private static final float CARD_TEXT_SCALE = 0.78f;
+    private static final int MAX_VITAL_CARD_WIDTH = 216;
     private static final float LEADER_ELBOW_DX = 25.0f;
     private static final float LEADER_END_DX = 38.0f;
     private static final float LEADER_DY = 24.0f;
     private static final int COLOR_HP_GHOST = 0xCCFFA4A4;
 
-    private record VitalSnapshot(int entityId, Text displayName, float hp, float maxHp, int armor, boolean hijackable) {
+    private record VitalSnapshot(
+            int entityId,
+            Text displayName,
+            float hp,
+            float maxHp,
+            int armor,
+            boolean hijackable,
+            @Nullable ScanPayload serverData
+    ) {
+    }
+
+    private record CardLine(Text text, int color) {
     }
 
     private record ActionSnapshot(
@@ -66,6 +93,8 @@ public final class CrosshairArRenderer {
     private static long damageFlashEndMs = 0L;
     private static float currentBracketSpread = 15.0f;
     private static int activeScannedEntityId = -1;
+    private static @Nullable ScanPayload serverScanData = null;
+    private static long lastScanRequestMs = 0L;
 
     private CrosshairArRenderer() {
     }
@@ -84,6 +113,33 @@ public final class CrosshairArRenderer {
         damageFlashEndMs = 0L;
         currentBracketSpread = 15.0f;
         activeScannedEntityId = -1;
+        serverScanData = null;
+        lastScanRequestMs = 0L;
+    }
+
+    public static void onVitalScanResult(@Nullable ScanPayload payload) {
+        if (payload == null || payload.entityId() != activeScannedEntityId) {
+            return;
+        }
+        serverScanData = payload;
+        if (vitalSnapshot != null && vitalSnapshot.entityId() == payload.entityId()) {
+            vitalSnapshot = new VitalSnapshot(
+                    vitalSnapshot.entityId(),
+                    vitalSnapshot.displayName(),
+                    vitalSnapshot.hp(),
+                    vitalSnapshot.maxHp(),
+                    vitalSnapshot.armor(),
+                    vitalSnapshot.hijackable(),
+                    payload
+            );
+        }
+    }
+
+    private static void sendVitalScanRequest(int entityId, long nowMs) {
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeInt(entityId);
+        ClientPlayNetworking.send(ModNetworking.VITAL_SCAN_C2S, buf);
+        lastScanRequestMs = nowMs;
     }
 
     public static boolean canTriggerVitalScan(MinecraftClient client, ItemStack equipped) {
@@ -106,10 +162,17 @@ public final class CrosshairArRenderer {
         LivingEntity target = ClientProjectionTargetHandler.scanLivingTarget(client, VITAL_SCAN_RANGE, 1.0f);
         if (target == null) {
             activeScannedEntityId = -1;
+            serverScanData = null;
             return;
         }
-        activeScannedEntityId = target.getId();
-        vitalSwitchPulseStartMs = System.currentTimeMillis();
+        int targetId = target.getId();
+        if (serverScanData != null && serverScanData.entityId() != targetId) {
+            serverScanData = null;
+        }
+        activeScannedEntityId = targetId;
+        long now = System.currentTimeMillis();
+        vitalSwitchPulseStartMs = now;
+        sendVitalScanRequest(targetId, now);
         if (client.getSoundManager() != null) {
             client.getSoundManager().play(PositionedSoundInstance.master(
                     SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.85f, 0.38f
@@ -154,6 +217,8 @@ public final class CrosshairArRenderer {
                 : null;
         if (vitalTarget == null) {
             activeScannedEntityId = -1;
+        } else if (now - lastScanRequestMs >= VitalScanMath.CLIENT_REFRESH_INTERVAL_MS) {
+            sendVitalScanRequest(vitalTarget.getId(), now);
         }
         boolean targetHijackable = !projecting && vitalTarget != null && ClientProjectionTargetHandler.isTargetHijackable(client, vitalTarget);
         updateVitalState(vitalTarget, targetHijackable, now, dtMs, dtSec);
@@ -194,7 +259,7 @@ public final class CrosshairArRenderer {
         ArDrawHelper.drawCrosshairBrackets(context, cx, cy, spreadInt, 5, bracketAlphaColor);
 
         if (vitalSnapshot != null && vitalChannelProgress > 0.01f) {
-            renderVitalChannel(context, tr, cx, cy, spreadInt, vitalSwitchPulse, dmgFlash);
+            renderVitalChannel(context, tr, cx, cy, spreadInt, vitalSwitchPulse, dmgFlash, width, height);
         }
 
         if (actionSnapshot != null && actionChannelProgress > 0.01f) {
@@ -231,7 +296,18 @@ public final class CrosshairArRenderer {
                     ghostHpRatio = Math.max(displayedHpRatio, ghostHpRatio - dtSec * 0.55f);
                 }
             }
-            vitalSnapshot = new VitalSnapshot(vitalTarget.getId(), vitalTarget.getDisplayName(), hp, maxHp, vitalTarget.getArmor(), hijackable);
+            ScanPayload matchedServerData = (serverScanData != null && serverScanData.entityId() == vitalTarget.getId())
+                    ? serverScanData
+                    : null;
+            vitalSnapshot = new VitalSnapshot(
+                    vitalTarget.getId(),
+                    vitalTarget.getDisplayName(),
+                    hp,
+                    maxHp,
+                    vitalTarget.getArmor(),
+                    hijackable,
+                    matchedServerData
+            );
         }
 
         vitalChannelProgress = NeuralHudMath.stepChannelProgress(
@@ -243,6 +319,8 @@ public final class CrosshairArRenderer {
         );
         if (vitalTarget == null && vitalChannelProgress <= 0.001f) {
             vitalSnapshot = null;
+            serverScanData = null;
+            lastScanRequestMs = 0L;
         }
     }
 
@@ -345,7 +423,9 @@ public final class CrosshairArRenderer {
             int cy,
             int spreadInt,
             float switchPulse,
-            float dmgFlash
+            float dmgFlash,
+            int screenWidth,
+            int screenHeight
     ) {
         float leaderProg = NeuralHudMath.computeLeaderRevealProgress(vitalChannelProgress);
         float cardProg = NeuralHudMath.computeCardRevealProgress(vitalChannelProgress);
@@ -372,17 +452,17 @@ public final class CrosshairArRenderer {
             return;
         }
 
-        int cardX = Math.round(endX + switchPulse * 2.5f);
-        int cardY = Math.round(endY - (vitalSnapshot.hijackable() ? 24.0f : 18.0f));
-        renderVitalScanCard(context, tr, vitalSnapshot, cardX, cardY, cardProg, cardAlpha, switchPulse, dmgFlash);
+        renderVitalScanCard(context, tr, vitalSnapshot, endX, endY, screenWidth, screenHeight, cardProg, cardAlpha, switchPulse, dmgFlash);
     }
 
     private static void renderVitalScanCard(
             DrawContext context,
             TextRenderer tr,
             VitalSnapshot target,
-            int rx,
-            int ry,
+            float endX,
+            float endY,
+            int screenWidth,
+            int screenHeight,
             float cardProg,
             float cardAlpha,
             float switchPulse,
@@ -393,21 +473,33 @@ public final class CrosshairArRenderer {
                 ? ArDrawHelper.COLOR_RED_ALERT
                 : (hpRatio <= 0.55f ? ArDrawHelper.COLOR_AMBER : ArDrawHelper.COLOR_GREEN_OK);
 
+        ScanPayload data = target.serverData();
         Text name = target.displayName();
         Text hpText = Text.translatable("hud.neurolink.vital_scan_hp",
-                String.format("%.1f", target.hp()), String.format("%.1f", target.maxHp()));
-        Text armorText = Text.translatable("hud.neurolink.vital_scan_armor", target.armor());
-        Text hijackText = target.hijackable()
-                ? Text.translatable("hud.neurolink.vital_scan_hijackable",
-                        KeybindLabelFormatter.getSneakAbilityComboLabel())
-                : null;
+                VitalScanMath.formatCompactStat(target.hp()), VitalScanMath.formatCompactStat(target.maxHp()));
+        Text combatText = (data != null && data.hasAttackDamage())
+                ? Text.translatable("hud.neurolink.vital_scan_armor_atk",
+                        target.armor(), VitalScanMath.formatCompactStat(data.attackDamage()))
+                : Text.translatable("hud.neurolink.vital_scan_armor", target.armor());
 
-        int nameW = Math.round(tr.getWidth(name) * CARD_TEXT_SCALE);
-        int hpW = Math.round(tr.getWidth(hpText) * CARD_TEXT_SCALE);
-        int armorW = Math.round(tr.getWidth(armorText) * CARD_TEXT_SCALE);
-        int hijackW = hijackText != null ? Math.round(tr.getWidth(hijackText) * CARD_TEXT_SCALE) : 0;
-        int bw = Math.max(76, Math.max(nameW, Math.max(hpW, Math.max(armorW, hijackW))) + 14);
-        int bh = hijackText != null ? 45 : 36;
+        List<CardLine> extraLines = buildExtraVitalLines(target, data);
+
+        int maxLineW = Math.max(
+                Math.round(tr.getWidth(name) * CARD_TEXT_SCALE),
+                Math.max(
+                        Math.round(tr.getWidth(hpText) * CARD_TEXT_SCALE),
+                        Math.round(tr.getWidth(combatText) * CARD_TEXT_SCALE)
+                )
+        );
+        for (CardLine line : extraLines) {
+            maxLineW = Math.max(maxLineW, Math.round(tr.getWidth(line.text()) * CARD_TEXT_SCALE));
+        }
+
+        int bw = MathHelper.clamp(maxLineW + 14, 78, MAX_VITAL_CARD_WIDTH);
+        int bh = 36 + extraLines.size() * 9;
+
+        int rx = Math.min(Math.round(endX + switchPulse * 2.5f), Math.max(6, screenWidth - bw - 6));
+        int ry = MathHelper.clamp(Math.round(endY - Math.min(34.0f, bh * 0.5f)), 6, Math.max(6, screenHeight - bh - 6));
 
         int revealW = Math.max(4, Math.round(bw * cardProg));
         int baseOutline = target.hijackable() ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN_DIM;
@@ -438,15 +530,19 @@ public final class CrosshairArRenderer {
             );
 
             if (cardAlpha > 0.06f) {
-                ArDrawHelper.drawScaledText(context, tr, name, rx + 6, ry + 3.5f, CARD_TEXT_SCALE,
+                float innerMaxW = bw - 12.0f;
+                ArDrawHelper.drawScaledTextFitted(context, tr, name, rx + 6, ry + 3.5f, innerMaxW, CARD_TEXT_SCALE,
                         ArDrawHelper.withAlpha(ArDrawHelper.COLOR_TEXT_MAIN, cardAlpha));
-                ArDrawHelper.drawScaledText(context, tr, hpText, rx + 6, ry + 17.5f, CARD_TEXT_SCALE,
+                ArDrawHelper.drawScaledTextFitted(context, tr, hpText, rx + 6, ry + 17.5f, innerMaxW, CARD_TEXT_SCALE,
                         ArDrawHelper.withAlpha(hpColor, cardAlpha));
-                ArDrawHelper.drawScaledText(context, tr, armorText, rx + 6, ry + 25.5f, CARD_TEXT_SCALE,
+                ArDrawHelper.drawScaledTextFitted(context, tr, combatText, rx + 6, ry + 25.5f, innerMaxW, CARD_TEXT_SCALE,
                         ArDrawHelper.withAlpha(0xFF9AC2E8, cardAlpha));
-                if (hijackText != null) {
-                    ArDrawHelper.drawScaledText(context, tr, hijackText, rx + 6, ry + 34.0f, CARD_TEXT_SCALE,
-                            ArDrawHelper.withAlpha(ArDrawHelper.COLOR_AMETHYST_BRIGHT, cardAlpha));
+
+                float nextY = ry + 34.0f;
+                for (CardLine line : extraLines) {
+                    ArDrawHelper.drawScaledTextFitted(context, tr, line.text(), rx + 6, nextY, innerMaxW, CARD_TEXT_SCALE,
+                            ArDrawHelper.withAlpha(line.color(), cardAlpha));
+                    nextY += 9.0f;
                 }
             }
 
@@ -456,6 +552,111 @@ public final class CrosshairArRenderer {
         } finally {
             context.disableScissor();
         }
+    }
+
+    private static List<CardLine> buildExtraVitalLines(VitalSnapshot target, @Nullable ScanPayload data) {
+        List<CardLine> lines = new ArrayList<>();
+        if (data != null) {
+            if (data.hasMountStats()) {
+                lines.add(new CardLine(
+                        Text.translatable(
+                                "hud.neurolink.vital_scan_mount",
+                                VitalScanMath.formatCompactStat(data.mountSpeedBlocksPerSec()),
+                                VitalScanMath.formatCompactStat(data.mountJumpBlocks())
+                        ),
+                        ArDrawHelper.COLOR_CYAN_SOFT
+                ));
+            }
+            if (data.hasVillagerData()) {
+                Identifier profId = data.professionId();
+                boolean isUnemployed = "minecraft".equals(profId.getNamespace()) && "none".equals(profId.getPath());
+                boolean isNitwit = "minecraft".equals(profId.getNamespace()) && "nitwit".equals(profId.getPath());
+                Text profText = isUnemployed
+                        ? Text.translatable("hud.neurolink.vital_scan_villager_unemployed")
+                        : Text.translatable("entity." + profId.getNamespace() + ".villager." + profId.getPath());
+                Text roleLine;
+                if (isUnemployed || isNitwit || data.villagerLevel() <= 0) {
+                    roleLine = Text.translatable("hud.neurolink.vital_scan_villager_simple", profText);
+                } else {
+                    Text rankText = Text.translatable("merchant.level." + MathHelper.clamp(data.villagerLevel(), 1, 5));
+                    roleLine = Text.translatable("hud.neurolink.vital_scan_villager", profText, data.villagerLevel(), rankText);
+                }
+                lines.add(new CardLine(roleLine, 0xFFF4D57B));
+            }
+            if (data.tameState() == VitalScanMath.TAME_UNTAMED) {
+                lines.add(new CardLine(Text.translatable("hud.neurolink.vital_scan_untamed"), ArDrawHelper.COLOR_AMBER));
+            } else if (data.tameState() == VitalScanMath.TAME_TAMED) {
+                String owner = data.ownerName();
+                Text tameText = (owner != null && !owner.isBlank())
+                        ? Text.translatable("hud.neurolink.vital_scan_tamed_owner", owner)
+                        : Text.translatable("hud.neurolink.vital_scan_tamed");
+                lines.add(new CardLine(tameText, ArDrawHelper.COLOR_GREEN_OK));
+            }
+            appendEffectLines(data.effects(), lines);
+        }
+        if (target.hijackable()) {
+            lines.add(new CardLine(
+                    Text.translatable("hud.neurolink.vital_scan_hijackable", KeybindLabelFormatter.getSneakAbilityComboLabel()),
+                    ArDrawHelper.COLOR_AMETHYST_BRIGHT
+            ));
+        }
+        return lines;
+    }
+
+    private static void appendEffectLines(List<EffectEntry> effects, List<CardLine> lines) {
+        if (effects == null || effects.isEmpty()) {
+            return;
+        }
+        int shown = Math.min(effects.size(), VitalScanMath.MAX_DISPLAYED_EFFECTS);
+        int extraCount = Math.max(0, effects.size() - shown);
+
+        MutableText row1 = Text.translatable("hud.neurolink.vital_scan_effects_prefix");
+        int row1Beneficial = 0;
+        int row1Harmful = 0;
+        for (int i = 0; i < Math.min(2, shown); i++) {
+            EffectEntry eff = effects.get(i);
+            if (i > 0) {
+                row1.append(" · ");
+            }
+            row1.append(formatSingleEffect(eff));
+            if (eff.category() == VitalScanMath.EFFECT_CAT_BENEFICIAL) row1Beneficial++;
+            else if (eff.category() == VitalScanMath.EFFECT_CAT_HARMFUL) row1Harmful++;
+        }
+        if (shown <= 2 && extraCount > 0) {
+            row1.append(" (+" + extraCount + ")");
+        }
+        lines.add(new CardLine(row1, resolveEffectLineColor(row1Beneficial, row1Harmful)));
+
+        if (shown > 2) {
+            EffectEntry third = effects.get(2);
+            MutableText row2 = Text.literal("  ").append(formatSingleEffect(third));
+            if (extraCount > 0) {
+                row2.append(" (+" + extraCount + ")");
+            }
+            int row2Ben = third.category() == VitalScanMath.EFFECT_CAT_BENEFICIAL ? 1 : 0;
+            int row2Harm = third.category() == VitalScanMath.EFFECT_CAT_HARMFUL ? 1 : 0;
+            lines.add(new CardLine(row2, resolveEffectLineColor(row2Ben, row2Harm)));
+        }
+    }
+
+    private static MutableText formatSingleEffect(EffectEntry eff) {
+        StatusEffect statusEffect = Registries.STATUS_EFFECT.get(eff.effectId());
+        Text nameText = statusEffect != null
+                ? statusEffect.getName()
+                : Text.literal(eff.effectId().getPath());
+        String suffix = VitalScanMath.formatAmplifierSuffix(eff.amplifier())
+                + " " + VitalScanMath.formatEffectDuration(eff.durationTicks(), eff.infinite());
+        return nameText.copy().append(suffix);
+    }
+
+    private static int resolveEffectLineColor(int beneficialCount, int harmfulCount) {
+        if (harmfulCount > 0 && beneficialCount == 0) {
+            return 0xFFFF9671;
+        }
+        if (beneficialCount > 0 && harmfulCount == 0) {
+            return ArDrawHelper.COLOR_PIXEL_DIAMOND;
+        }
+        return ArDrawHelper.COLOR_CYAN_SOFT;
     }
 
     private static void renderActionChannel(
