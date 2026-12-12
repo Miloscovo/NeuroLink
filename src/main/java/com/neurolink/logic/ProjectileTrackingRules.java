@@ -1,11 +1,13 @@
 package com.neurolink.logic;
 
 import com.neurolink.entity.NeuralBodyEntity;
+import com.neurolink.config.NeuroLinkConfigManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.Tameable;
 import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import com.neurolink.registry.ModTags;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -41,26 +43,52 @@ public final class ProjectileTrackingRules {
     private ProjectileTrackingRules() {
     }
 
+    public static double getMaxLockRange() {
+        return NeuroLinkConfigManager.getActive().abilities().projectileTrackingMaxRange();
+    }
+
+    public static double getMaxFlightTrackRange() {
+        return NeuroLinkConfigManager.getActive().abilities().projectileFlightMaxRange();
+    }
+
+    public static double getLockConeHalfAngleDeg() {
+        return NeuroLinkConfigManager.getActive().abilities().projectileTrackingConeHalfAngle();
+    }
+
+    public static double getLockConeCosThreshold() {
+        return Math.cos(Math.toRadians(getLockConeHalfAngleDeg()));
+    }
+
     /**
      * Scores a candidate target within the player's forward lock-on cone.
      *
      * @return smaller score for candidates closer to the crosshair axis;
-     * {@link Double#POSITIVE_INFINITY} when out of range or outside the 45-degree cone.
+     * {@link Double#POSITIVE_INFINITY} when out of range or outside the configured cone.
      */
     public static double scoreLockCandidate(Vec3d eyePos, Vec3d lookDir, Vec3d candidatePos) {
+        return scoreLockCandidate(eyePos, lookDir, candidatePos, getMaxLockRange(), getLockConeCosThreshold());
+    }
+
+    public static double scoreLockCandidate(
+            Vec3d eyePos,
+            Vec3d lookDir,
+            Vec3d candidatePos,
+            double maxLockRange,
+            double coneCosThreshold
+    ) {
         if (eyePos == null || lookDir == null || candidatePos == null || lookDir.lengthSquared() < 1.0E-8) {
             return Double.POSITIVE_INFINITY;
         }
         Vec3d toTarget = candidatePos.subtract(eyePos);
         double distSq = toTarget.lengthSquared();
-        if (distSq < MIN_LOCK_DISTANCE * MIN_LOCK_DISTANCE || distSq > MAX_LOCK_RANGE * MAX_LOCK_RANGE) {
+        if (distSq < MIN_LOCK_DISTANCE * MIN_LOCK_DISTANCE || distSq > maxLockRange * maxLockRange) {
             return Double.POSITIVE_INFINITY;
         }
         double dist = Math.sqrt(distSq);
         Vec3d dir = toTarget.multiply(1.0 / dist);
         Vec3d normLook = lookDir.normalize();
         double dot = Math.max(-1.0, Math.min(1.0, dir.dotProduct(normLook)));
-        if (dot < LOCK_CONE_COS_THRESHOLD) {
+        if (dot < coneCosThreshold) {
             return Double.POSITIVE_INFINITY;
         }
         return (1.0 - dot) + dist * 1.0E-4;
@@ -80,13 +108,40 @@ public final class ProjectileTrackingRules {
             boolean pvpEnabled,
             boolean targetInvulnerableOrCreative
     ) {
+        return isTargetAllowedByPvpAndTeam(
+                sameEntity,
+                isSpectator,
+                isAlive,
+                isUnsupportedSpecialEntity,
+                isOwnedTameable,
+                isTeammate,
+                targetIsPlayer,
+                pvpEnabled,
+                targetInvulnerableOrCreative,
+                false
+        );
+    }
+
+    public static boolean isTargetAllowedByPvpAndTeam(
+            boolean sameEntity,
+            boolean isSpectator,
+            boolean isAlive,
+            boolean isUnsupportedSpecialEntity,
+            boolean isOwnedTameable,
+            boolean isTeammate,
+            boolean targetIsPlayer,
+            boolean pvpEnabled,
+            boolean targetInvulnerableOrCreative,
+            boolean blacklistedByTag
+    ) {
         if (!isAlive
                 || isSpectator
                 || sameEntity
                 || isUnsupportedSpecialEntity
                 || isOwnedTameable
                 || isTeammate
-                || targetInvulnerableOrCreative) {
+                || targetInvulnerableOrCreative
+                || blacklistedByTag) {
             return false;
         }
         return !targetIsPlayer || pvpEnabled;
@@ -123,12 +178,13 @@ public final class ProjectileTrackingRules {
                 isTeammate,
                 targetIsPlayer,
                 pvpEnabled,
-                invulnerableOrCreative
+                invulnerableOrCreative,
+                candidate.getType().isIn(ModTags.EntityTypes.PROJECTILE_TRACKING_BLACKLIST)
         );
     }
 
     /**
-     * Scans for all unobstructed living targets inside the shooter's 45-degree half-angle cone and 48-block range,
+     * Scans for all unobstructed living targets inside the shooter's forward cone and configured lock range,
      * ordered deterministically by angular proximity to the crosshair then entity ID.
      */
     public static List<LivingEntity> findConeTargets(World world, Entity shooter, float tickDelta) {
@@ -140,9 +196,11 @@ public final class ProjectileTrackingRules {
         if (world == null || shooter == null) {
             return List.of();
         }
+        double maxRange = getMaxLockRange();
+        double cosThreshold = getLockConeCosThreshold();
         Vec3d eyePos = shooter.getCameraPosVec(tickDelta);
         Vec3d lookDir = shooter.getRotationVec(tickDelta).normalize();
-        Box searchBox = shooter.getBoundingBox().stretch(lookDir.multiply(MAX_LOCK_RANGE)).expand(MAX_LOCK_RANGE);
+        Box searchBox = shooter.getBoundingBox().stretch(lookDir.multiply(maxRange)).expand(maxRange);
 
         List<LivingEntity> candidates = world.getEntitiesByClass(
                 LivingEntity.class,
@@ -154,7 +212,7 @@ public final class ProjectileTrackingRules {
         }
         List<ScoredCandidate> valid = new ArrayList<>();
         for (LivingEntity candidate : candidates) {
-            double score = scoreLockCandidate(eyePos, lookDir, candidate.getBoundingBox().getCenter());
+            double score = scoreLockCandidate(eyePos, lookDir, candidate.getBoundingBox().getCenter(), maxRange, cosThreshold);
             if (!Double.isFinite(score)) {
                 continue;
             }
@@ -174,7 +232,7 @@ public final class ProjectileTrackingRules {
     }
 
     /**
-     * Scans for the best unobstructed living entity within the shooter's 45-degree forward cone and 48-block range.
+     * Scans for the best unobstructed living entity within the shooter's forward cone and lock range.
      */
     public static LivingEntity findConeTarget(World world, Entity shooter, float tickDelta) {
         List<LivingEntity> targets = findConeTargets(world, shooter, tickDelta);
@@ -187,7 +245,7 @@ public final class ProjectileTrackingRules {
     }
 
     /**
-     * Checks whether a manually pinned target remains valid, within 48 blocks, and unobstructed by solid terrain.
+     * Checks whether a manually pinned target remains valid, within configured range, and unobstructed by solid terrain.
      */
     public static boolean isPinnedTargetStillValid(World world, Entity shooter, LivingEntity target, float tickDelta) {
         boolean pvpEnabled = world instanceof ServerWorld sw ? sw.getServer().isPvpEnabled() : true;
@@ -204,9 +262,10 @@ public final class ProjectileTrackingRules {
         if (world == null || shooter == null || !isValidTargetForShooter(shooter, target, pvpEnabled)) {
             return false;
         }
+        double maxRange = getMaxLockRange();
         Vec3d eyePos = shooter.getCameraPosVec(tickDelta);
         double distSq = eyePos.squaredDistanceTo(target.getBoundingBox().getCenter());
-        if (distSq < MIN_LOCK_DISTANCE * MIN_LOCK_DISTANCE || distSq > MAX_LOCK_RANGE * MAX_LOCK_RANGE) {
+        if (distSq < MIN_LOCK_DISTANCE * MIN_LOCK_DISTANCE || distSq > maxRange * maxRange) {
             return false;
         }
         return hasLineOfSight(world, shooter, eyePos, target);

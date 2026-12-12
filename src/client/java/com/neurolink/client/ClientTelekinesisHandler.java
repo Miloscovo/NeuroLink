@@ -54,9 +54,10 @@ public final class ClientTelekinesisHandler {
             return;
         }
 
+        double maxPullRange = TelekinesisConstants.getMaxPullRange();
         Vec3d start = client.player.getCameraPosVec(1.0f);
         Vec3d look = client.player.getRotationVec(1.0f).normalize();
-        Vec3d maxEnd = start.add(look.multiply(TelekinesisConstants.MAX_PULL_RANGE));
+        Vec3d maxEnd = start.add(look.multiply(maxPullRange));
 
         BlockHitResult blockHit = client.world.raycast(new RaycastContext(
                 start,
@@ -67,7 +68,7 @@ public final class ClientTelekinesisHandler {
         ));
         double maxDist = blockHit.getType() != HitResult.Type.MISS
                 ? start.distanceTo(blockHit.getPos())
-                : TelekinesisConstants.MAX_PULL_RANGE;
+                : maxPullRange;
 
         Vec3d clampedEnd = start.add(look.multiply(maxDist));
         Box searchBox = client.player.getBoundingBox().stretch(look.multiply(maxDist)).expand(1.0);

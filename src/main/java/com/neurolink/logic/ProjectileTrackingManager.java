@@ -194,7 +194,8 @@ public final class ProjectileTrackingManager {
                 VOLLEY_CACHE.put(player.getUuid(), new VolleyLock(currentTick, null, false));
                 return;
             }
-            if (!NeuralInterfaceItem.tryConsumeEnergy(player, comp, NeuralEnergyRules.PROJECTILE_TRACKING_COST)) {
+            int trackingCost = NeuralEnergyRules.getProjectileTrackingCost();
+            if (!NeuralInterfaceItem.tryConsumeEnergy(player, comp, trackingCost)) {
                 VOLLEY_CACHE.put(player.getUuid(), new VolleyLock(currentTick, null, false));
                 return;
             }
@@ -257,8 +258,8 @@ public final class ProjectileTrackingManager {
                 continue;
             }
 
-            if (projectile.squaredDistanceTo(target)
-                    > ProjectileTrackingRules.MAX_FLIGHT_TRACK_RANGE * ProjectileTrackingRules.MAX_FLIGHT_TRACK_RANGE) {
+            double maxFlightRange = ProjectileTrackingRules.getMaxFlightTrackRange();
+            if (projectile.squaredDistanceTo(target) > maxFlightRange * maxFlightRange) {
                 projectile.setNoGravity(task.originalNoGravity);
                 ACTIVE_TRACKS.remove(task.projectileUuid);
                 continue;

@@ -55,25 +55,37 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
         public int get(int index) {
             ItemStack ifaceStack = items.get(SLOT_INTERFACE);
             boolean hasInterface = !ifaceStack.isEmpty() && ifaceStack.getItem() instanceof NeuralInterfaceItem;
+            int maxBuffer = NeuralEnergyRules.getChargerMaxBuffer();
+            int ifaceEnergy = hasInterface ? NeuralInterfaceItem.getEnergy(ifaceStack) : 0;
+            int ifaceMax = hasInterface ? NeuralInterfaceItem.getMaxEnergy(ifaceStack) : 0;
             return switch (index) {
-                case 0 -> energyBuffer;
-                case 1 -> NeuralEnergyRules.CHARGER_MAX_BUFFER;
-                case 2 -> hasInterface ? NeuralInterfaceItem.getEnergy(ifaceStack) : 0;
-                case 3 -> hasInterface ? NeuralInterfaceItem.getMaxEnergy(ifaceStack) : 0;
+                case 0 -> (energyBuffer >>> 16) & 0xFFFF;
+                case 1 -> energyBuffer & 0xFFFF;
+                case 2 -> (maxBuffer >>> 16) & 0xFFFF;
+                case 3 -> maxBuffer & 0xFFFF;
+                case 4 -> (ifaceEnergy >>> 16) & 0xFFFF;
+                case 5 -> ifaceEnergy & 0xFFFF;
+                case 6 -> (ifaceMax >>> 16) & 0xFFFF;
+                case 7 -> ifaceMax & 0xFFFF;
                 default -> 0;
             };
         }
 
         @Override
         public void set(int index, int value) {
+            int maxBuffer = NeuralEnergyRules.getChargerMaxBuffer();
             if (index == 0) {
-                energyBuffer = NeuralEnergyRules.clampEnergy(value, NeuralEnergyRules.CHARGER_MAX_BUFFER);
+                int combined = ((value & 0xFFFF) << 16) | (energyBuffer & 0xFFFF);
+                energyBuffer = NeuralEnergyRules.clampEnergy(combined, maxBuffer);
+            } else if (index == 1) {
+                int combined = (energyBuffer & 0xFFFF0000) | (value & 0xFFFF);
+                energyBuffer = NeuralEnergyRules.clampEnergy(combined, maxBuffer);
             }
         }
 
         @Override
         public int size() {
-            return 4;
+            return 8;
         }
     };
 
@@ -88,10 +100,16 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
 
         boolean dirty = false;
 
+        int maxBuffer = NeuralEnergyRules.getChargerMaxBuffer();
+        if (be.energyBuffer > maxBuffer) {
+            be.energyBuffer = maxBuffer;
+            dirty = true;
+        }
+
         ItemStack fuelStack = be.items.get(SLOT_FUEL);
         if (!fuelStack.isEmpty()) {
             int fuelValue = NeuralEnergyRules.getFuelEnergyValue(fuelStack.getItem());
-            if (NeuralEnergyRules.canAbsorbFuel(be.energyBuffer, NeuralEnergyRules.CHARGER_MAX_BUFFER, fuelValue)) {
+            if (NeuralEnergyRules.canAbsorbFuel(be.energyBuffer, maxBuffer, fuelValue)) {
                 fuelStack.decrement(1);
                 be.energyBuffer += fuelValue;
                 dirty = true;
@@ -104,7 +122,7 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
         if (!ifaceStack.isEmpty() && ifaceStack.getItem() instanceof NeuralInterfaceItem && be.energyBuffer > 0) {
             boolean hadEnergyBefore = NeuralInterfaceItem.getEnergy(ifaceStack) > 0;
             boolean wasFullBefore = NeuralInterfaceItem.getEnergy(ifaceStack) >= NeuralInterfaceItem.getMaxEnergy(ifaceStack);
-            int maxTransfer = Math.min(NeuralEnergyRules.CHARGER_CHARGE_RATE_PER_TICK, be.energyBuffer);
+            int maxTransfer = Math.min(NeuralEnergyRules.getChargerRatePerTick(), be.energyBuffer);
             int transferred = NeuralInterfaceItem.chargeEnergy(ifaceStack, maxTransfer);
             if (transferred > 0) {
                 be.energyBuffer -= transferred;
@@ -154,7 +172,7 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
                 hasInterface ? NeuralInterfaceItem.getEnergy(ifaceStack) : 0,
                 hasInterface ? NeuralInterfaceItem.getMaxEnergy(ifaceStack) : 0,
                 energyBuffer,
-                NeuralEnergyRules.CHARGER_MAX_BUFFER
+                NeuralEnergyRules.getChargerMaxBuffer()
         );
     }
 
@@ -196,7 +214,7 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
         super.readNbt(nbt);
         items.clear();
         Inventories.readNbt(nbt, items);
-        energyBuffer = NeuralEnergyRules.clampEnergy(nbt.getInt("EnergyBuffer"), NeuralEnergyRules.CHARGER_MAX_BUFFER);
+        energyBuffer = NeuralEnergyRules.clampEnergy(nbt.getInt("EnergyBuffer"), NeuralEnergyRules.getChargerMaxBuffer());
         lastComparatorOutput = getComparatorOutput();
     }
 

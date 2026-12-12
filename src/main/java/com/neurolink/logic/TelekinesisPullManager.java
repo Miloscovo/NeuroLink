@@ -119,7 +119,7 @@ public final class TelekinesisPullManager {
         Vec3d eyePos = player.getEyePos();
         Vec3d itemCenter = item.getBoundingBox().getCenter();
         double dist = eyePos.distanceTo(itemCenter);
-        if (dist > TelekinesisConstants.MAX_SERVER_PULL_RANGE || dist <= TelekinesisConstants.ARRIVAL_DISTANCE) {
+        if (dist > TelekinesisConstants.getMaxServerPullRange() || dist <= TelekinesisConstants.ARRIVAL_DISTANCE) {
             return;
         }
 
@@ -134,9 +134,10 @@ public final class TelekinesisPullManager {
             return;
         }
 
-        if (!NeuralInterfaceItem.tryConsumeEnergy(player, comp, TelekinesisConstants.ENERGY_COST)) {
+        int energyCost = TelekinesisConstants.getEnergyCost();
+        if (!NeuralInterfaceItem.tryConsumeEnergy(player, comp, energyCost)) {
             player.sendMessage(Text.translatable("message.neurolink.telekinesis_no_energy",
-                    TelekinesisConstants.ENERGY_COST), true);
+                    energyCost), true);
             return;
         }
 

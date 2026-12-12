@@ -108,7 +108,7 @@ public final class ProjectionCockpitRenderer {
                     ArDrawHelper.COLOR_BG_DEEP,
                     ArDrawHelper.COLOR_CYAN_DIM
             );
-            context.fill(px + 6, py + 1, px + panelW - 6, py + 2, ArDrawHelper.COLOR_CYAN);
+            context.fill(px + 6, py + 1, px + panelW - 6, py + 2, ArDrawHelper.hudColor(ArDrawHelper.COLOR_CYAN));
 
             // Row 1 Left: Mob name + HP bar
             if (possessed instanceof LivingEntity mob) {
@@ -138,7 +138,7 @@ public final class ProjectionCockpitRenderer {
             );
 
             // Divider
-            context.fill(px + 8, py + 20, px + panelW - 8, py + 21, 0x332CE6D8);
+            context.fill(px + 8, py + 20, px + panelW - 8, py + 21, ArDrawHelper.hudColor(0x332CE6D8));
 
             // Row 2 Left: Relative Body Bearing Compass & Distance
             Vec3d bodyPos = ClientProjectionState.getBodyPos();
@@ -152,12 +152,12 @@ public final class ProjectionCockpitRenderer {
             int trackX = px + 8;
             int trackY = py + 27;
             int trackW = 56;
-            context.fill(trackX, trackY, trackX + trackW, trackY + 1, ArDrawHelper.COLOR_CYAN_DIM);
+            context.fill(trackX, trackY, trackX + trackW, trackY + 1, ArDrawHelper.hudColor(ArDrawHelper.COLOR_CYAN_DIM));
             int centerTick = trackX + trackW / 2;
-            context.fill(centerTick, trackY - 2, centerTick + 1, trackY + 3, 0x778BE8E5);
+            context.fill(centerTick, trackY - 2, centerTick + 1, trackY + 3, ArDrawHelper.hudColor(0x778BE8E5));
             int markerX = centerTick + Math.round(compassOffset * (trackW * 0.5f - 2.0f));
             int markerCol = behind ? ArDrawHelper.COLOR_AMBER : ArDrawHelper.COLOR_AMETHYST_BRIGHT;
-            context.fill(markerX - 1, trackY - 2, markerX + 2, trackY + 2, markerCol);
+            context.fill(markerX - 1, trackY - 2, markerX + 2, trackY + 2, ArDrawHelper.hudColor(markerCol));
 
             Text distText = Text.translatable("hud.neurolink.cockpit.body_dist", distMeters);
             ArDrawHelper.drawScaledText(context, tr, distText, trackX + trackW + 5, py + 24.5f, SCALE, ArDrawHelper.COLOR_CYAN_SOFT);
@@ -181,7 +181,7 @@ public final class ProjectionCockpitRenderer {
                 int bx = barsX + b * 5;
                 int bh = 2 + b * 2;
                 int by = py + 32 - bh;
-                context.fill(bx, by, bx + 3, py + 32, b < activeSignalBars ? sigColor : ArDrawHelper.COLOR_SEG_EMPTY);
+                context.fill(bx, by, bx + 3, py + 32, ArDrawHelper.hudColor(b < activeSignalBars ? sigColor : ArDrawHelper.COLOR_SEG_EMPTY));
             }
         } finally {
             if (animating) {
@@ -219,7 +219,7 @@ public final class ProjectionCockpitRenderer {
                     ArDrawHelper.COLOR_BG_DEEP,
                     ArDrawHelper.COLOR_AMETHYST
             );
-            context.fill(dx + 5, dy + dockH - 2, dx + dockW - 5, dy + dockH - 1, ArDrawHelper.COLOR_AMETHYST_BRIGHT);
+            context.fill(dx + 5, dy + dockH - 2, dx + dockW - 5, dy + dockH - 1, ArDrawHelper.hudColor(ArDrawHelper.COLOR_AMETHYST_BRIGHT));
 
             // Left zone (~46%): Possessed mob active ability telemetry
             int leftW = Math.round(dockW * 0.44f);
@@ -227,7 +227,7 @@ public final class ProjectionCockpitRenderer {
 
             // Divider 1
             int div1X = dx + leftW;
-            context.fill(div1X, dy + 5, div1X + 1, dy + dockH - 5, 0x559C5CD1);
+            context.fill(div1X, dy + 5, div1X + 1, dy + dockH - 5, ArDrawHelper.hudColor(0x559C5CD1));
 
             // Center zone (~24%): Disconnect key badge
             Text discText = Text.translatable("hud.neurolink.cockpit.disconnect", actionKey);
@@ -242,7 +242,7 @@ public final class ProjectionCockpitRenderer {
 
             // Divider 2
             int div2X = div1X + centerW;
-            context.fill(div2X, dy + 5, div2X + 1, dy + dockH - 5, 0x559C5CD1);
+            context.fill(div2X, dy + 5, div2X + 1, dy + dockH - 5, ArDrawHelper.hudColor(0x559C5CD1));
 
             // Right zone: Interface battery
             if (!equipped.isEmpty() && equipped.getItem() instanceof NeuralInterfaceItem iface) {
@@ -355,6 +355,25 @@ public final class ProjectionCockpitRenderer {
                 ArDrawHelper.drawContinuousBar(context, x, y + 11, w, 4, 1.0f, activeCol, ArDrawHelper.COLOR_SEG_EMPTY);
                 return;
             }
+        }
+
+        if (ProjectionMobRegistry.isGenericFallbackProfile(profile)) {
+            int cd = ClientProjectionState.getAbilityCooldownTicks();
+            boolean ready = cd <= 0;
+            float readyRatio = ready
+                    ? 1.0f
+                    : 1.0f - MathHelper.clamp(cd / (float) ProjectionMobRegistry.FALLBACK_MELEE_COOLDOWN_TICKS, 0.0f, 1.0f);
+            Text text = ready
+                    ? Text.translatable("hud.neurolink.cockpit.skill_generic_modded", KeybindLabelFormatter.getAttackKeyLabel())
+                    : Text.translatable("hud.neurolink.cockpit.skill_cooldown", String.format("%.1f", cd / 20.0f));
+            int col = ready ? ArDrawHelper.COLOR_CYAN_SOFT : ArDrawHelper.COLOR_AMBER;
+            ArDrawHelper.drawScaledTextFitted(context, tr, text, x, y + 0.5f, w, SCALE, col);
+            ArDrawHelper.drawSegmentedBar(
+                    context, x, y + 11, w, 4,
+                    8, NeuralHudMath.computeActiveSegments(readyRatio, 8),
+                    col, ArDrawHelper.COLOR_SEG_EMPTY
+            );
+            return;
         }
 
         if (profile.abilityCooldownTicks() > 0) {

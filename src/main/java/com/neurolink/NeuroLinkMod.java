@@ -1,6 +1,8 @@
 package com.neurolink;
 
 import com.neurolink.block.NeuralChargerBlock;
+import com.neurolink.config.NeuroLinkConfig;
+import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.logic.ProjectileTrackingManager;
 import com.neurolink.logic.RemoteInteractManager;
@@ -14,6 +16,8 @@ import com.neurolink.registry.ModRecipes;
 import com.neurolink.registry.ModScreenHandlers;
 import com.neurolink.screen.NeuralInterfaceScreenHandler;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,6 +30,7 @@ public class NeuroLinkMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        NeuroLinkConfigManager.loadLocal();
         ModItems.register();
         ModBlocks.register();
         ModEntities.register();
@@ -41,6 +46,15 @@ public class NeuroLinkMod implements ModInitializer {
         NeuralInterfaceScreenHandler.setEquipmentChangeListener(player -> {
             NeuralProjectionManager.onEquipmentChanged(player);
             RemoteInteractManager.onEquipmentChanged(player);
+        });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                server.execute(() -> ModNetworking.sendConfigSync(
+                        handler.player, NeuroLinkConfigManager.getLocal().toServerSyncSnapshot()
+                ))
+        );
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) -> {
+            NeuroLinkConfig reloaded = NeuroLinkConfigManager.loadLocal();
+            ModNetworking.broadcastConfigSync(server, reloaded.toServerSyncSnapshot());
         });
         LOGGER.info("NeuroLink initialized.");
     }

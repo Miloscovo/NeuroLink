@@ -1,5 +1,7 @@
 package com.neurolink.logic;
 
+import com.neurolink.config.NeuroLinkConfigManager;
+
 /**
  * Pure calculation utilities for signal ratio, neural overload accumulation, and decay.
  */
@@ -36,6 +38,20 @@ public final class OverloadCalculator {
      * @return updated overload clamped to [0, 100]
      */
     public static double stepOverload(double currentOverload, double signalRatio, double deltaSeconds) {
+        return stepOverload(
+                currentOverload,
+                signalRatio,
+                deltaSeconds,
+                NeuroLinkConfigManager.getActive().overload().naturalDecayPerSecond()
+        );
+    }
+
+    public static double stepOverload(
+            double currentOverload,
+            double signalRatio,
+            double deltaSeconds,
+            double naturalDecayPerSecond
+    ) {
         double next = currentOverload;
         if (signalRatio > OVERLOAD_WARNING_RATIO) {
             double excess = signalRatio - OVERLOAD_WARNING_RATIO;
@@ -43,7 +59,10 @@ public final class OverloadCalculator {
             double gainPerSec = Math.min(45.0, excess * 50.0);
             next += gainPerSec * deltaSeconds;
         } else {
-            next -= NATURAL_DECAY_PER_SECOND * deltaSeconds;
+            double safeDecay = Double.isFinite(naturalDecayPerSecond) && naturalDecayPerSecond > 0.0
+                    ? naturalDecayPerSecond
+                    : NATURAL_DECAY_PER_SECOND;
+            next -= safeDecay * deltaSeconds;
         }
         return clampOverload(next);
     }
@@ -52,10 +71,19 @@ public final class OverloadCalculator {
      * Converts mob damage taken during projection into an instantaneous overload spike.
      */
     public static double applyDamageSpike(double currentOverload, float damageAmount) {
+        return applyDamageSpike(
+                currentOverload,
+                damageAmount,
+                NeuroLinkConfigManager.getActive().overload().damageOverloadMultiplier()
+        );
+    }
+
+    public static double applyDamageSpike(double currentOverload, float damageAmount, double damageMultiplier) {
         if (damageAmount <= 0.0f) {
             return currentOverload;
         }
-        return clampOverload(currentOverload + damageAmount * 4.0);
+        double safeMult = Double.isFinite(damageMultiplier) && damageMultiplier >= 0.0 ? damageMultiplier : 4.0;
+        return clampOverload(currentOverload + damageAmount * safeMult);
     }
 
     public static double clampOverload(double value) {

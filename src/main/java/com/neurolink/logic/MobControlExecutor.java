@@ -18,6 +18,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityStatuses;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.mob.AbstractSkeletonEntity;
@@ -1064,6 +1065,9 @@ public final class MobControlExecutor {
                 comp.setAbilityCooldownTicks(14);
                 performMeleeStrike(player, phantom, 2.2, 1.3, 0.35, SoundEvents.ENTITY_PHANTOM_BITE);
             }
+        } else if (ProjectionMobRegistry.isGenericFallbackProfile(profile) && input.attackPressed) {
+            comp.setAbilityCooldownTicks(ProjectionMobRegistry.FALLBACK_MELEE_COOLDOWN_TICKS);
+            performGenericFallbackMeleeStrike(player, mob);
         }
     }
 
@@ -1509,6 +1513,27 @@ public final class MobControlExecutor {
             sw.playSound(null, mob.getBlockPos(), sound, SoundCategory.HOSTILE, 0.85f, 1.0f);
         }
         return target;
+    }
+
+    private static void performGenericFallbackMeleeStrike(ServerPlayerEntity player, MobEntity mob) {
+        mob.swingHand(Hand.MAIN_HAND);
+        LivingEntity target = findClosestTargetInReach(player, mob, 2.2, 1.25);
+        if (target != null) {
+            boolean hasAtkAttr = mob.getAttributes().hasAttribute(EntityAttributes.GENERIC_ATTACK_DAMAGE)
+                    && mob.getAttributeValue(EntityAttributes.GENERIC_ATTACK_DAMAGE) > 0.0;
+            if (hasAtkAttr) {
+                mob.tryAttack(target);
+            } else {
+                target.damage(mob.getDamageSources().mobAttack(mob), 2.0f);
+            }
+            Vec3d look = Vec3d.fromPolar(mob.getPitch(), mob.getYaw()).normalize();
+            target.addVelocity(look.x * 0.36, 0.18, look.z * 0.36);
+            target.velocityDirty = true;
+        }
+        if (mob.getWorld() instanceof ServerWorld sw) {
+            sw.playSound(null, mob.getBlockPos(), SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP,
+                    SoundCategory.NEUTRAL, 0.65f, 1.0f);
+        }
     }
 
     private static void performLungeAttack(

@@ -1,6 +1,8 @@
 package com.neurolink.logic;
 
+import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.mixin.TrapdoorBlockAccessor;
+import com.neurolink.registry.ModTags;
 import net.minecraft.block.*;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
@@ -23,6 +25,14 @@ public final class RemoteInteractRules {
     }
 
     private RemoteInteractRules() {
+    }
+
+    public static double getMaxInteractRange() {
+        return NeuroLinkConfigManager.getActive().abilities().remoteInteractMaxRange();
+    }
+
+    public static int getInteractEnergyCost() {
+        return NeuralEnergyRules.getRemoteInteractCost();
     }
 
     public static ConnectorAction evaluateConnectorUse(
@@ -48,7 +58,7 @@ public final class RemoteInteractRules {
     }
 
     public static boolean isWithinInteractRangeSq(double squaredDistance) {
-        return isWithinRangeSq(squaredDistance, MAX_INTERACT_RANGE);
+        return isWithinRangeSq(squaredDistance, getMaxInteractRange());
     }
 
     public static boolean isWithinRangeSq(double squaredDistance, double maxRange) {
@@ -129,18 +139,67 @@ public final class RemoteInteractRules {
         return state.createScreenHandlerFactory(world, pos) != null;
     }
 
+    /**
+     * Pure tag-aware evaluation for sight [R] interaction:
+     * Blacklist overrides all; extra tag overrides non-blacklisted blocks cleanly.
+     */
+    public static boolean isSightInteractAllowed(
+            boolean blacklistedByTag,
+            boolean extraByTag,
+            boolean defaultAllowed
+    ) {
+        return !blacklistedByTag && (extraByTag || defaultAllowed);
+    }
+
+    /**
+     * Pure tag-aware evaluation for Connector binding:
+     * Blacklist always blocks; otherwise GUI-capable blocks remain bindable.
+     */
+    public static boolean isBindableAllowed(
+            boolean blacklistedByTag,
+            boolean extraByTag,
+            boolean excludedHazardOrBed,
+            boolean isRedstoneSwitch,
+            boolean isGuiInteract
+    ) {
+        if (blacklistedByTag) {
+            return false;
+        }
+        if (isRedstoneSwitch) {
+            return false;
+        }
+        if (excludedHazardOrBed) {
+            return extraByTag && isGuiInteract;
+        }
+        return isGuiInteract;
+    }
+
     public static boolean isBindableGuiBlock(World world, BlockPos pos, BlockState state) {
         if (world == null || pos == null || state == null || state.isAir()) {
             return false;
         }
-        return !isExcludedHazardOrBedBlock(state)
-                && !isInteractableRedstoneBlock(state)
-                && isGuiInteractBlock(world, pos, state);
+        boolean blacklisted = state.isIn(ModTags.Blocks.REMOTE_INTERACT_BLACKLIST);
+        boolean extra = state.isIn(ModTags.Blocks.REMOTE_INTERACT_EXTRA);
+        return isBindableAllowed(
+                blacklisted,
+                extra,
+                isExcludedHazardOrBedBlock(state),
+                isInteractableRedstoneBlock(state),
+                isGuiInteractBlock(world, pos, state)
+        );
     }
 
     public static boolean isRemoteInteractableBlock(World world, BlockPos pos, BlockState state) {
         if (world == null || pos == null || state == null || state.isAir()) {
             return false;
+        }
+        boolean blacklisted = state.isIn(ModTags.Blocks.REMOTE_INTERACT_BLACKLIST);
+        if (blacklisted) {
+            return false;
+        }
+        boolean extra = state.isIn(ModTags.Blocks.REMOTE_INTERACT_EXTRA);
+        if (extra) {
+            return true;
         }
         Block block = state.getBlock();
         boolean excluded = isExcludedHazardOrBedBlock(state);
@@ -151,7 +210,7 @@ public final class RemoteInteractRules {
         boolean utility = block instanceof NoteBlock || block instanceof BellBlock;
         boolean hasFactory = !(block instanceof LecternBlock) && state.createScreenHandlerFactory(world, pos) != null;
 
-        return isTargetCategoryAllowed(
+        boolean defaultAllowed = isTargetCategoryAllowed(
                 excluded,
                 redstone,
                 poweredButton,
@@ -160,5 +219,6 @@ public final class RemoteInteractRules {
                 utility,
                 lecternWithBook
         );
+        return isSightInteractAllowed(false, false, defaultAllowed);
     }
 }

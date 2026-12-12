@@ -99,6 +99,16 @@ public abstract class InventoryScreenMixin extends AbstractInventoryScreen<Playe
         }
     }
 
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
+        InventoryScreen self = (InventoryScreen) (Object) this;
+        if (ClientInventoryRemoteTerminal.isTerminalTabActive(self)
+                && ClientInventoryRemoteTerminal.handleTerminalScroll(self, mouseX, mouseY, amount, this.x, this.y)) {
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, amount);
+    }
+
     @Inject(method = "isClickOutsideBounds", at = @At("HEAD"), cancellable = true)
     private void neurolink$isClickOutsideBounds(
             double mouseX,

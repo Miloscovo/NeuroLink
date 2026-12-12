@@ -1,6 +1,11 @@
 package com.neurolink.logic;
 
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.Flutterer;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.mob.BlazeEntity;
+import net.minecraft.entity.mob.FlyingEntity;
+import net.minecraft.entity.mob.WaterCreatureEntity;
 import net.minecraft.entity.mob.CaveSpiderEntity;
 import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.DrownedEntity;
@@ -56,6 +61,10 @@ import net.minecraft.entity.passive.StriderEntity;
 import net.minecraft.entity.passive.TadpoleEntity;
 import net.minecraft.entity.passive.TurtleEntity;
 import net.minecraft.entity.passive.WolfEntity;
+
+import com.neurolink.registry.ModTags;
+import net.minecraft.registry.Registries;
+import net.minecraft.util.Identifier;
 
 import java.util.List;
 import java.util.Optional;
@@ -456,14 +465,159 @@ public final class ProjectionMobRegistry {
             )
     );
 
+    public static final String GENERIC_FALLBACK_ID_PREFIX = "tag_fallback:";
+    public static final int FALLBACK_LIGHT_LINK_COST = NeuralEnergyRules.PROJECTION_ALLAY_COST;
+    public static final int FALLBACK_ASSAULT_HIJACK_COST = 14;
+    public static final int FALLBACK_MELEE_COOLDOWN_TICKS = 14;
+
     private ProjectionMobRegistry() {
+    }
+
+    public static boolean isGenericFallbackProfile(MobProfile profile) {
+        return profile != null && profile.id() != null && profile.id().startsWith(GENERIC_FALLBACK_ID_PREFIX);
     }
 
     public static Optional<MobProfile> findProfile(MobEntity mob) {
         if (mob == null) {
             return Optional.empty();
         }
-        return findByClass(mob.getClass());
+        EntityType<?> type = mob.getType();
+        boolean blacklisted = type.isIn(ModTags.EntityTypes.PROJECTION_BLACKLIST);
+        if (blacklisted) {
+            return Optional.empty();
+        }
+        Optional<MobProfile> builtIn = findByClass(mob.getClass());
+        if (builtIn.isPresent()) {
+            return builtIn;
+        }
+        boolean inLightExtra = type.isIn(ModTags.EntityTypes.LIGHT_LINK_EXTRA);
+        boolean inAssaultExtra = type.isIn(ModTags.EntityTypes.ASSAULT_HIJACK_EXTRA);
+        if (!inLightExtra && !inAssaultExtra) {
+            return Optional.empty();
+        }
+        Identifier typeId = Registries.ENTITY_TYPE.getId(type);
+        String suffix = typeId != null ? typeId.toString() : mob.getClass().getSimpleName();
+        boolean aerial = mob instanceof FlyingEntity || mob instanceof Flutterer;
+        boolean aquatic = mob instanceof WaterCreatureEntity || mob instanceof FishEntity;
+        boolean amphibious = !aquatic && mob.canBreatheInWater();
+        boolean fireImmuneInLava = mob.isFireImmune() && mob.isInLava();
+        double moveAttr = mob.getAttributes().hasAttribute(EntityAttributes.GENERIC_MOVEMENT_SPEED)
+                ? mob.getAttributeValue(EntityAttributes.GENERIC_MOVEMENT_SPEED)
+                : 0.25;
+        double flyAttr = mob.getAttributes().hasAttribute(EntityAttributes.GENERIC_FLYING_SPEED)
+                ? mob.getAttributeValue(EntityAttributes.GENERIC_FLYING_SPEED)
+                : moveAttr;
+        return resolveFallbackProfile(
+                false,
+                Optional.empty(),
+                inLightExtra,
+                inAssaultExtra,
+                suffix,
+                mob.getClass(),
+                aerial,
+                aquatic,
+                amphibious,
+                fireImmuneInLava,
+                moveAttr,
+                flyAttr
+        );
+    }
+
+    /**
+     * Pure tag-priority & movement-trait resolver shared by runtime entity checks and unit tests:
+     * Priority: projection_blacklist -> builtInProfile -> light_link_extra / assault_hijack_extra fallback.
+     */
+    public static Optional<MobProfile> resolveFallbackProfile(
+            boolean blacklisted,
+            Optional<MobProfile> builtInProfile,
+            boolean inLightExtra,
+            boolean inAssaultExtra,
+            String idSuffix,
+            Class<? extends MobEntity> mobClass,
+            boolean aerial,
+            boolean aquatic,
+            boolean amphibious,
+            boolean fireImmuneInLava,
+            double movementSpeedAttr,
+            double flyingSpeedAttr
+    ) {
+        if (blacklisted) {
+            return Optional.empty();
+        }
+        if (builtInProfile != null && builtInProfile.isPresent()) {
+            return builtInProfile;
+        }
+        NeuralChipType chip = inLightExtra
+                ? NeuralChipType.LIGHT_LINK
+                : (inAssaultExtra ? NeuralChipType.ASSAULT_HIJACK : null);
+        if (chip == null || mobClass == null) {
+            return Optional.empty();
+        }
+
+        double safeMove = (Double.isFinite(movementSpeedAttr) && movementSpeedAttr > 0.0) ? movementSpeedAttr : 0.25;
+        double safeFly = (Double.isFinite(flyingSpeedAttr) && flyingSpeedAttr > 0.0) ? flyingSpeedAttr : safeMove;
+
+        MovementKind kind;
+        double moveSpeed;
+        double verticalSpeed;
+        double jumpVelocity;
+        boolean immuneToFall;
+
+        if (aerial) {
+            kind = MovementKind.AERIAL_3D;
+            moveSpeed = clampDouble(safeFly * 0.85, 0.36, 0.56);
+            verticalSpeed = clampDouble(safeFly * 0.65, 0.28, 0.42);
+            jumpVelocity = 0.0;
+            immuneToFall = true;
+        } else if (aquatic) {
+            kind = MovementKind.AQUATIC_3D;
+            moveSpeed = clampDouble(safeMove * 1.15, 0.28, 0.50);
+            verticalSpeed = 0.26;
+            jumpVelocity = 0.44;
+            immuneToFall = true;
+        } else if (amphibious) {
+            kind = MovementKind.AMPHIBIOUS_3D;
+            moveSpeed = clampDouble(safeMove * 1.15, 0.28, 0.50);
+            verticalSpeed = 0.26;
+            jumpVelocity = 0.44;
+            immuneToFall = true;
+        } else if (fireImmuneInLava) {
+            kind = MovementKind.LAVA_STRIDER;
+            moveSpeed = clampDouble(safeMove * 1.10, 0.24, 0.44);
+            verticalSpeed = 0.14;
+            jumpVelocity = 0.44;
+            immuneToFall = false;
+        } else {
+            kind = MovementKind.GROUND_AGILE;
+            moveSpeed = clampDouble(safeMove * 1.10, 0.24, 0.44);
+            verticalSpeed = 0.14;
+            jumpVelocity = 0.44;
+            immuneToFall = false;
+        }
+
+        int cost = chip == NeuralChipType.LIGHT_LINK ? FALLBACK_LIGHT_LINK_COST : FALLBACK_ASSAULT_HIJACK_COST;
+        String safeSuffix = (idSuffix == null || idSuffix.isBlank()) ? mobClass.getSimpleName() : idSuffix;
+        return Optional.of(new MobProfile(
+                GENERIC_FALLBACK_ID_PREFIX + safeSuffix,
+                mobClass,
+                chip,
+                cost,
+                kind,
+                moveSpeed,
+                verticalSpeed,
+                jumpVelocity,
+                immuneToFall,
+                0,
+                "hud.neurolink.cockpit.skill_generic_modded",
+                CockpitAbilityInput.PASSIVE
+        ));
+    }
+
+    private static double clampDouble(double value, double min, double max) {
+        if (!Double.isFinite(value)) {
+            return min;
+        }
+        return Math.max(min, Math.min(max, value));
     }
 
     public static Optional<MobProfile> findByClass(Class<? extends MobEntity> mobClass) {
@@ -507,6 +661,8 @@ public final class ProjectionMobRegistry {
     }
 
     public static int getEnergyCostPerSecond(MobEntity mob) {
-        return findProfile(mob).map(MobProfile::energyCostPerSecond).orElse(0);
+        return findProfile(mob)
+                .map(profile -> NeuralEnergyRules.getProjectionEnergyCost(profile.energyCostPerSecond()))
+                .orElse(0);
     }
 }

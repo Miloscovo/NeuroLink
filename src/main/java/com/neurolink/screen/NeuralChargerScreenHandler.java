@@ -30,7 +30,7 @@ public class NeuralChargerScreenHandler extends ScreenHandler {
     private final PropertyDelegate properties;
 
     public NeuralChargerScreenHandler(int syncId, PlayerInventory playerInventory) {
-        this(syncId, playerInventory, new SimpleInventory(NeuralChargerBlockEntity.INVENTORY_SIZE), new ArrayPropertyDelegate(4));
+        this(syncId, playerInventory, new SimpleInventory(NeuralChargerBlockEntity.INVENTORY_SIZE), new ArrayPropertyDelegate(8));
     }
 
     public NeuralChargerScreenHandler(
@@ -41,7 +41,7 @@ public class NeuralChargerScreenHandler extends ScreenHandler {
     ) {
         super(ModScreenHandlers.NEURAL_CHARGER, syncId);
         checkSize(inventory, NeuralChargerBlockEntity.INVENTORY_SIZE);
-        checkDataCount(properties, 4);
+        checkDataCount(properties, 8);
         this.inventory = inventory;
         this.properties = properties;
         inventory.onOpen(playerInventory.player);
@@ -82,19 +82,25 @@ public class NeuralChargerScreenHandler extends ScreenHandler {
     }
 
     public int getBufferEnergy() {
-        return properties.get(0);
+        return unpackInt(0, 1);
     }
 
     public int getMaxBufferEnergy() {
-        return Math.max(1, properties.get(1));
+        return Math.max(1, unpackInt(2, 3));
     }
 
     public int getInterfaceEnergy() {
-        return properties.get(2);
+        return unpackInt(4, 5);
     }
 
     public int getInterfaceMaxEnergy() {
-        return properties.get(3);
+        return unpackInt(6, 7);
+    }
+
+    private int unpackInt(int highIndex, int lowIndex) {
+        int hi = properties.get(highIndex) & 0xFFFF;
+        int lo = properties.get(lowIndex) & 0xFFFF;
+        return (hi << 16) | lo;
     }
 
     public ItemStack getInterfaceStack() {

@@ -169,7 +169,7 @@ public final class ClientProjectileTrackingHandler {
         }
 
         hasEnoughPower = client.player.isCreative()
-                || NeuralInterfaceItem.getEnergy(equipped) >= NeuralEnergyRules.PROJECTILE_TRACKING_COST;
+                || NeuralInterfaceItem.getEnergy(equipped) >= NeuralEnergyRules.getProjectileTrackingCost();
         coneCandidates = ProjectileTrackingRules.findConeTargets(client.world, client.player, 1.0f, serverPvpEnabled);
 
         LivingEntity previous = getLockedTarget();

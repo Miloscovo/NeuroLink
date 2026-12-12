@@ -363,4 +363,51 @@ class NeuralProjectionRulesTest {
         assertTrue(NeuralProjectionRules.shouldAllowBodyDamage(true, true, false));
         assertTrue(NeuralProjectionRules.shouldAllowBodyDamage(true, false, true));
     }
+
+    @Test
+    void tagPriorityAndThirdPartyFallbackProfileResolutionEnforceBlacklistAndInferMovement() {
+        MobProfile builtInPig = ProjectionMobRegistry.findByClass(PigEntity.class).orElseThrow();
+
+        // 1. Blacklist overrides built-in profiles and extra tags
+        assertTrue(ProjectionMobRegistry.resolveFallbackProfile(
+                true, java.util.Optional.of(builtInPig), true, true,
+                "minecraft:pig", PigEntity.class, false, false, false, false, 0.25, 0.0
+        ).isEmpty());
+
+        // 2. Built-in profile wins over extra tags when not blacklisted
+        MobProfile resolvedBuiltIn = ProjectionMobRegistry.resolveFallbackProfile(
+                false, java.util.Optional.of(builtInPig), false, true,
+                "minecraft:pig", PigEntity.class, false, false, false, false, 0.25, 0.0
+        ).orElseThrow();
+        assertEquals("pig", resolvedBuiltIn.id());
+        assertFalse(ProjectionMobRegistry.isGenericFallbackProfile(resolvedBuiltIn));
+
+        // 3. Modded aerial creature in light_link_extra -> 5 NL/s, AERIAL_3D, fall-immune, PASSIVE
+        MobProfile aerialFallback = ProjectionMobRegistry.resolveFallbackProfile(
+                false, java.util.Optional.empty(), true, false,
+                "modded:sky_moth", MobEntity.class, true, false, false, false, 0.2, 0.6
+        ).orElseThrow();
+        assertTrue(ProjectionMobRegistry.isGenericFallbackProfile(aerialFallback));
+        assertEquals(NeuralChipType.LIGHT_LINK, aerialFallback.requiredChip());
+        assertEquals(5, aerialFallback.energyCostPerSecond());
+        assertEquals(ProjectionMobRegistry.MovementKind.AERIAL_3D, aerialFallback.movementKind());
+        assertTrue(aerialFallback.immuneToFallDamage());
+        assertEquals(ProjectionMobRegistry.CockpitAbilityInput.PASSIVE, aerialFallback.abilityInput());
+
+        // 4. Modded hostile in assault_hijack_extra -> 14 NL/s, AQUATIC_3D when aquatic
+        MobProfile aquaticAssault = ProjectionMobRegistry.resolveFallbackProfile(
+                false, java.util.Optional.empty(), false, true,
+                "modded:abyss_fiend", MobEntity.class, false, true, false, false, 0.3, 0.0
+        ).orElseThrow();
+        assertTrue(ProjectionMobRegistry.isGenericFallbackProfile(aquaticAssault));
+        assertEquals(NeuralChipType.ASSAULT_HIJACK, aquaticAssault.requiredChip());
+        assertEquals(14, aquaticAssault.energyCostPerSecond());
+        assertEquals(ProjectionMobRegistry.MovementKind.AQUATIC_3D, aquaticAssault.movementKind());
+        assertTrue(aquaticAssault.immuneToFallDamage());
+
+        // 5. Custom overload config parameters apply deterministically
+        assertEquals(90.0, OverloadCalculator.stepOverload(100.0, 0.0, 1.0, 10.0), 1e-6);
+        assertEquals(20.0, OverloadCalculator.applyDamageSpike(0.0, 5.0f, 4.0), 1e-6);
+        assertEquals(35.0, OverloadCalculator.applyDamageSpike(10.0, 5.0f, 5.0), 1e-6);
+    }
 }

@@ -50,6 +50,8 @@ import java.util.WeakHashMap;
 public final class ClientInventoryRemoteTerminal {
     private static final Map<InventoryScreen, Boolean> ACTIVE_TABS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<InventoryScreen, Integer> SCROLL_OFFSETS =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private ClientInventoryRemoteTerminal() {
     }
@@ -234,26 +236,34 @@ public final class ClientInventoryRemoteTerminal {
 
         ItemStack equipped = getEquippedInterface(client);
         List<RemoteInteractBindings.BoundTarget> bindings = RemoteInteractBindings.readFromEquippedInterface(equipped);
-        int count = Math.min(bindings.size(), InventoryTerminalLayout.MAX_ROWS);
+        int total = bindings.size();
+        int maxAllowed = RemoteInteractBindings.getMaxBindings();
+        InventoryScreen screen = client.currentScreen instanceof InventoryScreen invScreen ? invScreen : null;
+        int scrollOffset = getClampedScrollOffset(screen, total);
+        int visibleCount = Math.min(InventoryTerminalLayout.VISIBLE_ROWS, Math.max(0, total - scrollOffset));
 
-        // Header title and bound slot count (x/6)
+        // Header title and bound slot count (x/maxAllowed)
         Text headerTitle = Text.translatable("gui.neurolink.remote_terminal");
         context.drawText(textRenderer, headerTitle, panelX + 7, panelY + 6, 0xFF00E5FF, false);
 
-        String countLabel = count + "/" + InventoryTerminalLayout.MAX_ROWS;
+        String countLabel = total + "/" + maxAllowed;
+        int countColor = total > maxAllowed ? 0xFFF5B041 : 0xFFD7B2FF;
         int countW = textRenderer.getWidth(countLabel);
-        context.drawText(textRenderer, countLabel, panelX + width - 7 - countW, panelY + 6, 0xFFD7B2FF, false);
+        context.drawText(textRenderer, countLabel, panelX + width - 7 - countW, panelY + 6, countColor, false);
 
-        if (count == 0) {
+        if (total == 0) {
             drawEmptyState(context, textRenderer, panelX, panelY, width);
         } else {
             double maxRange = getSignalRange(equipped);
-            int hoveredRow = InventoryTerminalLayout.hitTestRow(mouseX, mouseY, panelX, panelY, count);
-            for (int i = 0; i < count; i++) {
-                RemoteInteractBindings.BoundTarget target = bindings.get(i);
-                boolean rowHovered = i == hoveredRow;
-                boolean unbindHovered = InventoryTerminalLayout.isUnbindButtonHit(mouseX, mouseY, panelX, panelY, i, count);
+            int hoveredVisualRow = InventoryTerminalLayout.hitTestVisualRow(mouseX, mouseY, panelX, panelY, visibleCount);
+            for (int i = 0; i < visibleCount; i++) {
+                RemoteInteractBindings.BoundTarget target = bindings.get(scrollOffset + i);
+                boolean rowHovered = i == hoveredVisualRow;
+                boolean unbindHovered = InventoryTerminalLayout.isUnbindButtonHit(mouseX, mouseY, panelX, panelY, i, visibleCount);
                 drawBindingRow(context, textRenderer, client, panelX, panelY, i, target, maxRange, rowHovered, unbindHovered);
+            }
+            if (total > InventoryTerminalLayout.VISIBLE_ROWS) {
+                drawScrollbar(context, panelX, panelY, total, scrollOffset);
             }
         }
 
@@ -370,13 +380,16 @@ public final class ClientInventoryRemoteTerminal {
         }
         ItemStack equipped = getEquippedInterface(client);
         List<RemoteInteractBindings.BoundTarget> bindings = RemoteInteractBindings.readFromEquippedInterface(equipped);
-        int count = Math.min(bindings.size(), InventoryTerminalLayout.MAX_ROWS);
-        int hoveredRow = InventoryTerminalLayout.hitTestRow(mouseX, mouseY, panelX, panelY, count);
-        if (hoveredRow < 0 || hoveredRow >= count) {
+        InventoryScreen screen = client.currentScreen instanceof InventoryScreen invScreen ? invScreen : null;
+        int scrollOffset = getClampedScrollOffset(screen, bindings.size());
+        int visibleCount = Math.min(InventoryTerminalLayout.VISIBLE_ROWS, Math.max(0, bindings.size() - scrollOffset));
+        int hoveredVisualRow = InventoryTerminalLayout.hitTestVisualRow(mouseX, mouseY, panelX, panelY, visibleCount);
+        int bindingIndex = hoveredVisualRow >= 0 ? scrollOffset + hoveredVisualRow : -1;
+        if (bindingIndex < 0 || bindingIndex >= bindings.size()) {
             return;
         }
 
-        RemoteInteractBindings.BoundTarget target = bindings.get(hoveredRow);
+        RemoteInteractBindings.BoundTarget target = bindings.get(bindingIndex);
         double maxRange = getSignalRange(equipped);
         TargetStatus status = evaluateTargetStatus(client, target, maxRange);
 
@@ -425,26 +438,79 @@ public final class ClientInventoryRemoteTerminal {
         MinecraftClient client = MinecraftClient.getInstance();
         ItemStack equipped = getEquippedInterface(client);
         List<RemoteInteractBindings.BoundTarget> bindings = RemoteInteractBindings.readFromEquippedInterface(equipped);
-        int count = Math.min(bindings.size(), InventoryTerminalLayout.MAX_ROWS);
+        InventoryScreen screen = client.currentScreen instanceof InventoryScreen invScreen ? invScreen : null;
+        int scrollOffset = getClampedScrollOffset(screen, bindings.size());
+        int visibleCount = Math.min(InventoryTerminalLayout.VISIBLE_ROWS, Math.max(0, bindings.size() - scrollOffset));
 
-        int row = InventoryTerminalLayout.hitTestRow(mouseX, mouseY, panelX, panelY, count);
-        if (row < 0) {
+        int visualRow = InventoryTerminalLayout.hitTestVisualRow(mouseX, mouseY, panelX, panelY, visibleCount);
+        if (visualRow < 0) {
             return InventoryTerminalLayout.isPointInPanel(mouseX, mouseY, panelX, panelY);
         }
+        int bindingIndex = scrollOffset + visualRow;
 
-        if (button == 1 || (button == 0 && InventoryTerminalLayout.isUnbindButtonHit(mouseX, mouseY, panelX, panelY, row, count))) {
-            sendIndexPacket(ModNetworking.UNBIND_REMOTE_INTERACT_C2S, row);
+        if (button == 1 || (button == 0 && InventoryTerminalLayout.isUnbindButtonHit(mouseX, mouseY, panelX, panelY, visualRow, visibleCount))) {
+            sendIndexPacket(ModNetworking.UNBIND_REMOTE_INTERACT_C2S, bindingIndex);
             playClickSound();
             return true;
         }
 
         if (button == 0) {
-            sendIndexPacket(ModNetworking.OPEN_BOUND_INTERACT_C2S, row);
+            sendIndexPacket(ModNetworking.OPEN_BOUND_INTERACT_C2S, bindingIndex);
             playClickSound();
             return true;
         }
 
         return true;
+    }
+
+    public static boolean handleTerminalScroll(
+            InventoryScreen screen,
+            double mouseX,
+            double mouseY,
+            double verticalAmount,
+            int panelX,
+            int panelY
+    ) {
+        if (screen == null || !InventoryTerminalLayout.isPointInPanel(mouseX, mouseY, panelX, panelY)) {
+            return false;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        List<RemoteInteractBindings.BoundTarget> bindings = RemoteInteractBindings.readFromEquippedInterface(getEquippedInterface(client));
+        if (bindings.size() <= InventoryTerminalLayout.VISIBLE_ROWS) {
+            SCROLL_OFFSETS.remove(screen);
+            return false;
+        }
+        int delta = verticalAmount > 0 ? -1 : (verticalAmount < 0 ? 1 : 0);
+        if (delta == 0) {
+            return false;
+        }
+        int current = getClampedScrollOffset(screen, bindings.size());
+        int next = InventoryTerminalLayout.clampScrollOffset(current + delta, bindings.size());
+        SCROLL_OFFSETS.put(screen, next);
+        return true;
+    }
+
+    private static int getClampedScrollOffset(InventoryScreen screen, int totalEntries) {
+        int current = screen != null ? SCROLL_OFFSETS.getOrDefault(screen, 0) : 0;
+        int clamped = InventoryTerminalLayout.clampScrollOffset(current, totalEntries);
+        if (screen != null && clamped != current) {
+            SCROLL_OFFSETS.put(screen, clamped);
+        }
+        return clamped;
+    }
+
+    private static void drawScrollbar(DrawContext context, int panelX, int panelY, int totalEntries, int scrollOffset) {
+        int trackX = panelX + InventoryTerminalLayout.SCROLLBAR_X_OFFSET;
+        int trackY = panelY + InventoryTerminalLayout.ROWS_TOP_OFFSET;
+        int trackW = InventoryTerminalLayout.SCROLLBAR_WIDTH;
+        int trackH = InventoryTerminalLayout.SCROLLBAR_HEIGHT;
+        context.fill(trackX, trackY, trackX + trackW, trackY + trackH, 0xFF14242E);
+
+        int maxScroll = Math.max(1, totalEntries - InventoryTerminalLayout.VISIBLE_ROWS);
+        int thumbH = Math.max(18, Math.round(trackH * (InventoryTerminalLayout.VISIBLE_ROWS / (float) totalEntries)));
+        int thumbTravel = Math.max(0, trackH - thumbH);
+        int thumbY = trackY + Math.round(thumbTravel * (scrollOffset / (float) maxScroll));
+        context.fill(trackX, thumbY, trackX + trackW, thumbY + thumbH, 0xFF2CE6D8);
     }
 
     private static void sendIndexPacket(Identifier channel, int index) {
@@ -559,7 +625,7 @@ public final class ClientInventoryRemoteTerminal {
                 iconStack,
                 Text.translatable("gui.neurolink.remote_terminal_dist", dist),
                 0xFF55EFC4,
-                Text.translatable("gui.neurolink.remote_terminal_ready", dist, RemoteInteractRules.INTERACT_ENERGY_COST)
+                Text.translatable("gui.neurolink.remote_terminal_ready", dist, RemoteInteractRules.getInteractEnergyCost())
                         .formatted(Formatting.GREEN),
                 true
         );

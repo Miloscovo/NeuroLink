@@ -1,5 +1,7 @@
 package com.neurolink.logic;
 
+import com.neurolink.config.NeuroLinkConfig;
+import com.neurolink.config.NeuroLinkConfigManager;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -73,5 +75,39 @@ class RemoteInteractRulesTest {
                 RemoteInteractRules.ConnectorAction.BIND_OR_UNBIND,
                 RemoteInteractRules.evaluateConnectorUse(true, false, false, true, true)
         );
+    }
+
+    @Test
+    void blockTagRulesRespectBlacklistPriorityAndCustomConfigRanges() {
+        // Blacklist always wins over extra tag and default categories
+        assertFalse(RemoteInteractRules.isSightInteractAllowed(true, true, true));
+        assertTrue(RemoteInteractRules.isSightInteractAllowed(false, true, false));
+        assertTrue(RemoteInteractRules.isSightInteractAllowed(false, false, true));
+        assertFalse(RemoteInteractRules.isSightInteractAllowed(false, false, false));
+
+        // Bindable GUI blocks: blacklisted -> never; redstone switches -> never; extra GUI -> allowed
+        assertFalse(RemoteInteractRules.isBindableAllowed(true, true, false, false, true));
+        assertFalse(RemoteInteractRules.isBindableAllowed(false, true, false, true, true));
+        assertFalse(RemoteInteractRules.isBindableAllowed(false, true, false, false, false));
+        assertTrue(RemoteInteractRules.isBindableAllowed(false, false, false, false, true));
+        assertTrue(RemoteInteractRules.isBindableAllowed(false, true, true, false, true));
+
+        // Custom config changes max interact range and scaled energy cost cleanly
+        try {
+            NeuroLinkConfig custom = new NeuroLinkConfig(
+                    NeuroLinkConfig.InterfacesConfig.DEFAULTS,
+                    new NeuroLinkConfig.EnergyConfig(1.5, 10, 12, 20, 4, 8, 1.0),
+                    NeuroLinkConfig.OverloadConfig.DEFAULTS,
+                    new NeuroLinkConfig.AbilitiesConfig(20.0, 16.0, 22.0, 28.0, 36.0, 9, 48.0, 45.0),
+                    NeuroLinkConfig.ClientConfig.DEFAULTS
+            );
+            NeuroLinkConfigManager.setActiveForTesting(custom);
+            assertEquals(36.0, RemoteInteractRules.getMaxInteractRange(), 1e-6);
+            assertEquals(18, RemoteInteractRules.getInteractEnergyCost());
+            assertTrue(RemoteInteractRules.isWithinInteractRangeSq(35.0 * 35.0));
+            assertFalse(RemoteInteractRules.isWithinInteractRangeSq(36.5 * 36.5));
+        } finally {
+            NeuroLinkConfigManager.setActiveForTesting(null);
+        }
     }
 }

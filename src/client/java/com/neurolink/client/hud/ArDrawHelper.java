@@ -1,5 +1,6 @@
 package com.neurolink.client.hud;
 
+import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.logic.NeuralHudMath;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -37,6 +38,14 @@ public final class ArDrawHelper {
     private static final float MITER_FACTOR = 0.41421356f; // sqrt(2) - 1
 
     private ArDrawHelper() {
+    }
+
+    public static float getHudOpacity() {
+        return NeuroLinkConfigManager.getActive().client().hudOpacityFloat();
+    }
+
+    public static int hudColor(int argb) {
+        return withAlpha(argb, getHudOpacity());
     }
 
     public static int withAlpha(int argb, float alphaMultiplier) {
@@ -142,11 +151,13 @@ public final class ArDrawHelper {
         VertexConsumer vc = context.getVertexConsumers().getBuffer(RenderLayer.getGui());
 
         // Fill inner polygon using centroid fan emitted as screen-space CCW quads
-        int fa = (fillColor >>> 24) & 0xFF;
+        int scaledFill = hudColor(fillColor);
+        int scaledBorder = hudColor(borderColor);
+        int fa = (scaledFill >>> 24) & 0xFF;
         if (fa > 0) {
-            int fr = (fillColor >>> 16) & 0xFF;
-            int fg = (fillColor >>> 8) & 0xFF;
-            int fb = fillColor & 0xFF;
+            int fr = (scaledFill >>> 16) & 0xFF;
+            int fg = (scaledFill >>> 8) & 0xFF;
+            int fb = scaledFill & 0xFF;
             float cx = x + w * 0.5f;
             float cy = y + h * 0.5f;
             for (int i = 0; i < count; i++) {
@@ -159,11 +170,11 @@ public final class ArDrawHelper {
         }
 
         // Draw mitered 1px outer ring without overlapping fill alpha
-        int ba = (borderColor >>> 24) & 0xFF;
+        int ba = (scaledBorder >>> 24) & 0xFF;
         if (ba > 0) {
-            int brCol = (borderColor >>> 16) & 0xFF;
-            int bgCol = (borderColor >>> 8) & 0xFF;
-            int bbCol = borderColor & 0xFF;
+            int brCol = (scaledBorder >>> 16) & 0xFF;
+            int bgCol = (scaledBorder >>> 8) & 0xFF;
+            int bbCol = scaledBorder & 0xFF;
             for (int i = 0; i < count; i++) {
                 int next = (i + 1) % count;
                 vc.vertex(matrix, ox[i], oy[i], 0.0f).color(brCol, bgCol, bbCol, ba).next();
@@ -185,7 +196,8 @@ public final class ArDrawHelper {
             float thickness,
             int color
     ) {
-        int a = (color >>> 24) & 0xFF;
+        int scaled = hudColor(color);
+        int a = (scaled >>> 24) & 0xFF;
         if (a <= 0 || thickness <= 0.0f) {
             return;
         }
@@ -199,9 +211,9 @@ public final class ArDrawHelper {
         float nx = -dy * invLen * (thickness * 0.5f);
         float ny = dx * invLen * (thickness * 0.5f);
 
-        int r = (color >>> 16) & 0xFF;
-        int g = (color >>> 8) & 0xFF;
-        int b = color & 0xFF;
+        int r = (scaled >>> 16) & 0xFF;
+        int g = (scaled >>> 8) & 0xFF;
+        int b = scaled & 0xFF;
 
         Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
         VertexConsumer vc = context.getVertexConsumers().getBuffer(RenderLayer.getGui());
@@ -222,13 +234,14 @@ public final class ArDrawHelper {
             float radius,
             int color
     ) {
-        int a = (color >>> 24) & 0xFF;
+        int scaled = hudColor(color);
+        int a = (scaled >>> 24) & 0xFF;
         if (a <= 0 || radius <= 0.0f) {
             return;
         }
-        int r = (color >>> 16) & 0xFF;
-        int g = (color >>> 8) & 0xFF;
-        int b = color & 0xFF;
+        int r = (scaled >>> 16) & 0xFF;
+        int g = (scaled >>> 8) & 0xFF;
+        int b = scaled & 0xFF;
 
         final int segments = 12;
         Matrix4f matrix = context.getMatrices().peek().getPositionMatrix();
@@ -312,22 +325,25 @@ public final class ArDrawHelper {
         if (segments <= 0 || totalWidth <= 0 || height <= 0) {
             return;
         }
+        int sActive = hudColor(activeColor);
+        int sGhost = hudColor(ghostColor);
+        int sEmpty = hudColor(emptyColor);
         int clampedActive = MathHelper.clamp(activeSegments, 0, segments);
         int clampedGhost = MathHelper.clamp(Math.max(clampedActive, ghostSegments), 0, segments);
         int gap = segments > 1 ? 1 : 0;
         int totalGap = gap * (segments - 1);
         float segWidth = (totalWidth - totalGap) / (float) segments;
         if (segWidth < 1.0f) {
-            context.fill(x, y, x + totalWidth, y + height, emptyColor);
+            context.fill(x, y, x + totalWidth, y + height, sEmpty);
             if (clampedGhost > clampedActive) {
                 int ghostW = Math.round(totalWidth * (clampedGhost / (float) segments));
                 if (ghostW > 0) {
-                    context.fill(x, y, x + ghostW, y + height, ghostColor);
+                    context.fill(x, y, x + ghostW, y + height, sGhost);
                 }
             }
             int fillW = Math.round(totalWidth * (clampedActive / (float) segments));
             if (fillW > 0) {
-                context.fill(x, y, x + fillW, y + height, activeColor);
+                context.fill(x, y, x + fillW, y + height, sActive);
             }
             return;
         }
@@ -339,8 +355,8 @@ public final class ArDrawHelper {
                 ex = sx + 1;
             }
             int segColor = i < clampedActive
-                    ? activeColor
-                    : (i < clampedGhost ? ghostColor : emptyColor);
+                    ? sActive
+                    : (i < clampedGhost ? sGhost : sEmpty);
             context.fill(sx, y, ex, y + height, segColor);
         }
     }
@@ -355,10 +371,10 @@ public final class ArDrawHelper {
             int activeColor,
             int emptyColor
     ) {
-        context.fill(x, y, x + width, y + height, emptyColor);
+        context.fill(x, y, x + width, y + height, hudColor(emptyColor));
         int fill = MathHelper.clamp(Math.round(width * ratio), 0, width);
         if (fill > 0) {
-            context.fill(x, y, x + fill, y + height, activeColor);
+            context.fill(x, y, x + fill, y + height, hudColor(activeColor));
         }
     }
 
@@ -371,11 +387,15 @@ public final class ArDrawHelper {
             float scale,
             int color
     ) {
+        int scaledColor = hudColor(color);
+        if (((scaledColor >>> 24) & 0xFF) < 4) {
+            return;
+        }
         MatrixStack matrices = context.getMatrices();
         matrices.push();
         matrices.translate(x, y, 0.0f);
         matrices.scale(scale, scale, 1.0f);
-        context.drawText(tr, text, 0, 0, color, false);
+        context.drawText(tr, text, 0, 0, scaledColor, false);
         matrices.pop();
     }
 
@@ -388,11 +408,15 @@ public final class ArDrawHelper {
             float scale,
             int color
     ) {
+        int scaledColor = hudColor(color);
+        if (((scaledColor >>> 24) & 0xFF) < 4) {
+            return;
+        }
         MatrixStack matrices = context.getMatrices();
         matrices.push();
         matrices.translate(x, y, 0.0f);
         matrices.scale(scale, scale, 1.0f);
-        context.drawText(tr, text, 0, 0, color, false);
+        context.drawText(tr, text, 0, 0, scaledColor, false);
         matrices.pop();
     }
 
@@ -464,6 +488,8 @@ public final class ArDrawHelper {
         int tr = MathHelper.clamp(cutTR, 0, maxCut);
         int br = MathHelper.clamp(cutBR, 0, maxCut);
         int bl = MathHelper.clamp(cutBL, 0, maxCut);
+        int sFill = hudColor(fillColor);
+        int sBorder = hudColor(borderColor);
 
         for (int row = 0; row < h; row++) {
             int leftTrim = row < tl ? (tl - row) : (row >= h - bl ? bl - (h - 1 - row) : 0);
@@ -474,14 +500,14 @@ public final class ArDrawHelper {
                 continue;
             }
             if (row == 0 || row == h - 1) {
-                context.fill(rowStart, y + row, rowEnd, y + row + 1, borderColor);
+                context.fill(rowStart, y + row, rowEnd, y + row + 1, sBorder);
             } else {
-                context.fill(rowStart, y + row, rowStart + 1, y + row + 1, borderColor);
+                context.fill(rowStart, y + row, rowStart + 1, y + row + 1, sBorder);
                 if (rowEnd - rowStart > 2) {
-                    context.fill(rowStart + 1, y + row, rowEnd - 1, y + row + 1, fillColor);
+                    context.fill(rowStart + 1, y + row, rowEnd - 1, y + row + 1, sFill);
                 }
                 if (rowEnd - rowStart >= 2) {
-                    context.fill(rowEnd - 1, y + row, rowEnd, y + row + 1, borderColor);
+                    context.fill(rowEnd - 1, y + row, rowEnd, y + row + 1, sBorder);
                 }
             }
         }
@@ -657,14 +683,15 @@ public final class ArDrawHelper {
             int h,
             int color
     ) {
-        if (w <= 0 || h <= 0 || ((color >>> 24) & 0xFF) == 0) {
+        int scaled = hudColor(color);
+        if (w <= 0 || h <= 0 || ((scaled >>> 24) & 0xFF) == 0) {
             return;
         }
         int x0 = sx > 0 ? ax + u : ax - (u + w);
         int x1 = sx > 0 ? ax + u + w : ax - u;
         int y0 = sy > 0 ? ay + v : ay - (v + h);
         int y1 = sy > 0 ? ay + v + h : ay - v;
-        context.fill(x0, y0, x1, y1, color);
+        context.fill(x0, y0, x1, y1, scaled);
     }
 
     /**
@@ -678,26 +705,27 @@ public final class ArDrawHelper {
             int armLength,
             int color
     ) {
+        int scaled = hudColor(color);
         int x0 = cx - spread;
         int x1 = cx + spread;
         int y0 = cy - spread;
         int y1 = cy + spread;
 
         // Top-left
-        context.fill(x0, y0, x0 + armLength, y0 + 1, color);
-        context.fill(x0, y0, x0 + 1, y0 + armLength, color);
+        context.fill(x0, y0, x0 + armLength, y0 + 1, scaled);
+        context.fill(x0, y0, x0 + 1, y0 + armLength, scaled);
 
         // Top-right
-        context.fill(x1 - armLength + 1, y0, x1 + 1, y0 + 1, color);
-        context.fill(x1, y0, x1 + 1, y0 + armLength, color);
+        context.fill(x1 - armLength + 1, y0, x1 + 1, y0 + 1, scaled);
+        context.fill(x1, y0, x1 + 1, y0 + armLength, scaled);
 
         // Bottom-left
-        context.fill(x0, y1, x0 + armLength, y1 + 1, color);
-        context.fill(x0, y1 - armLength + 1, x0 + 1, y1 + 1, color);
+        context.fill(x0, y1, x0 + armLength, y1 + 1, scaled);
+        context.fill(x0, y1 - armLength + 1, x0 + 1, y1 + 1, scaled);
 
         // Bottom-right
-        context.fill(x1 - armLength + 1, y1, x1 + 1, y1 + 1, color);
-        context.fill(x1, y1 - armLength + 1, x1 + 1, y1 + 1, color);
+        context.fill(x1 - armLength + 1, y1, x1 + 1, y1 + 1, scaled);
+        context.fill(x1, y1 - armLength + 1, x1 + 1, y1 + 1, scaled);
     }
 
     /**
@@ -720,14 +748,14 @@ public final class ArDrawHelper {
             // Thin side scan rails + corner diagonal ticks
             int railH = Math.max(24, height / 3);
             int railY = (height - railH) / 2;
-            context.fill(2, railY, 4, railY + railH, railColor);
-            context.fill(width - 4, railY, width - 2, railY + railH, railColor);
+            context.fill(2, railY, 4, railY + railH, hudColor(railColor));
+            context.fill(width - 4, railY, width - 2, railY + railH, hudColor(railColor));
 
             // Lightweight traveling scan tick along left/right margins
             float sweep = (now % 1400L) / 1400.0f;
             int sweepY = Math.round(14 + sweep * (height - 28));
-            context.fill(2, sweepY, 10, sweepY + 1, accentColor);
-            context.fill(width - 10, height - sweepY, width - 2, height - sweepY + 1, accentColor);
+            context.fill(2, sweepY, 10, sweepY + 1, hudColor(accentColor));
+            context.fill(width - 10, height - sweepY, width - 2, height - sweepY + 1, hudColor(accentColor));
 
             drawThickLine(context, 4, 18, 18, 4, 1.5f, railColor);
             drawThickLine(context, width - 18, 4, width - 4, 18, 1.5f, railColor);
@@ -738,7 +766,7 @@ public final class ArDrawHelper {
         if (outOfRange) {
             boolean blink = (now / 260L) % 2L == 0L;
             int warnCol = withAlpha(COLOR_AMBER, blink ? 0.78f : 0.32f);
-            context.fill(width / 2 - 44, 2, width / 2 + 44, 4, warnCol);
+            context.fill(width / 2 - 44, 2, width / 2 + 44, 4, hudColor(warnCol));
             drawThickLine(context, 6, 26, 26, 6, 1.5f, warnCol);
             drawThickLine(context, width - 26, 6, width - 6, 26, 1.5f, warnCol);
         }
@@ -749,10 +777,10 @@ public final class ArDrawHelper {
             int innerCol = withAlpha(COLOR_RED_ALERT, flash ? 0.30f : 0.12f);
 
             // Sharp crimson margin chevrons & rails (no center-obscuring solid frame)
-            context.fill(0, 24, 3, height - 24, alertCol);
-            context.fill(width - 3, 24, width, height - 24, alertCol);
-            context.fill(3, 24, 5, height - 24, innerCol);
-            context.fill(width - 5, 24, width - 3, height - 24, innerCol);
+            context.fill(0, 24, 3, height - 24, hudColor(alertCol));
+            context.fill(width - 3, 24, width, height - 24, hudColor(alertCol));
+            context.fill(3, 24, 5, height - 24, hudColor(innerCol));
+            context.fill(width - 5, 24, width - 3, height - 24, hudColor(innerCol));
 
             drawThickLine(context, 2, 24, 24, 2, 2.0f, alertCol);
             drawThickLine(context, width - 24, 2, width - 2, 24, 2.0f, alertCol);

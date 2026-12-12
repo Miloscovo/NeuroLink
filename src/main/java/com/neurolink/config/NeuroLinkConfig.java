@@ -1,0 +1,656 @@
+package com.neurolink.config;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import net.minecraft.network.PacketByteBuf;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Immutable NeuroLink configuration model organized into five sections, with pure JSON parsing,
+ * missing-field completion, safe bounds clamping, and server gameplay snapshot serialization.
+ */
+public record NeuroLinkConfig(
+        InterfacesConfig interfaces,
+        EnergyConfig energy,
+        OverloadConfig overload,
+        AbilitiesConfig abilities,
+        ClientConfig client
+) {
+    public static final NeuroLinkConfig DEFAULTS = new NeuroLinkConfig(
+            InterfacesConfig.DEFAULTS,
+            EnergyConfig.DEFAULTS,
+            OverloadConfig.DEFAULTS,
+            AbilitiesConfig.DEFAULTS,
+            ClientConfig.DEFAULTS
+    );
+
+    private static final Gson GSON = new GsonBuilder()
+            .setPrettyPrinting()
+            .disableHtmlEscaping()
+            .create();
+
+    public NeuroLinkConfig {
+        interfaces = interfaces != null ? interfaces.sanitized() : InterfacesConfig.DEFAULTS;
+        energy = energy != null ? energy.sanitized() : EnergyConfig.DEFAULTS;
+        overload = overload != null ? overload.sanitized() : OverloadConfig.DEFAULTS;
+        abilities = abilities != null ? abilities.sanitized() : AbilitiesConfig.DEFAULTS;
+        client = client != null ? client.sanitized() : ClientConfig.DEFAULTS;
+    }
+
+    public NeuroLinkConfig withServerSync(ServerSyncSnapshot snapshot) {
+        if (snapshot == null) {
+            return this;
+        }
+        return new NeuroLinkConfig(
+                snapshot.interfaces(),
+                snapshot.energy(),
+                snapshot.overload(),
+                snapshot.abilities(),
+                this.client
+        );
+    }
+
+    public ServerSyncSnapshot toServerSyncSnapshot() {
+        return new ServerSyncSnapshot(interfaces, energy, overload, abilities);
+    }
+
+    public String toJson() {
+        JsonObject root = new JsonObject();
+        root.add("interfaces", interfaces.toJson());
+        root.add("energy", energy.toJson());
+        root.add("overload", overload.toJson());
+        root.add("abilities", abilities.toJson());
+        root.add("client", client.toJson());
+        return GSON.toJson(root) + System.lineSeparator();
+    }
+
+    public static ParseResult parseJson(String rawJson) {
+        List<String> warnings = new ArrayList<>();
+        if (rawJson == null || rawJson.isBlank()) {
+            warnings.add("Empty or missing config content; using defaults.");
+            return new ParseResult(DEFAULTS, true, List.copyOf(warnings));
+        }
+        JsonObject root;
+        try {
+            JsonElement parsed = JsonParser.parseString(rawJson);
+            if (!parsed.isJsonObject()) {
+                warnings.add("Root JSON value is not an object; resetting to defaults.");
+                return new ParseResult(DEFAULTS, true, List.copyOf(warnings));
+            }
+            root = parsed.getAsJsonObject();
+        } catch (Exception ex) {
+            warnings.add("Malformed JSON (" + ex.getMessage() + "); resetting to defaults.");
+            return new ParseResult(DEFAULTS, true, List.copyOf(warnings));
+        }
+
+        ValidationContext ctx = new ValidationContext(warnings);
+        InterfacesConfig ifaces = InterfacesConfig.fromJson(ctx.section(root, "interfaces"), ctx);
+        EnergyConfig energyCfg = EnergyConfig.fromJson(ctx.section(root, "energy"), ctx);
+        OverloadConfig overloadCfg = OverloadConfig.fromJson(ctx.section(root, "overload"), ctx);
+        AbilitiesConfig abilitiesCfg = AbilitiesConfig.fromJson(ctx.section(root, "abilities"), ctx);
+        ClientConfig clientCfg = ClientConfig.fromJson(ctx.section(root, "client"), ctx);
+        ctx.checkUnexpectedKeys(root, "root", List.of("interfaces", "energy", "overload", "abilities", "client"));
+
+        NeuroLinkConfig result = new NeuroLinkConfig(ifaces, energyCfg, overloadCfg, abilitiesCfg, clientCfg);
+        return new ParseResult(result, ctx.modified, List.copyOf(warnings));
+    }
+
+    public record ParseResult(NeuroLinkConfig config, boolean modified, List<String> warnings) {
+    }
+
+    public record ServerSyncSnapshot(
+            InterfacesConfig interfaces,
+            EnergyConfig energy,
+            OverloadConfig overload,
+            AbilitiesConfig abilities
+    ) {
+        public ServerSyncSnapshot {
+            interfaces = interfaces != null ? interfaces.sanitized() : InterfacesConfig.DEFAULTS;
+            energy = energy != null ? energy.sanitized() : EnergyConfig.DEFAULTS;
+            overload = overload != null ? overload.sanitized() : OverloadConfig.DEFAULTS;
+            abilities = abilities != null ? abilities.sanitized() : AbilitiesConfig.DEFAULTS;
+        }
+
+        public void writeToBuf(PacketByteBuf buf) {
+            buf.writeVarInt(interfaces.t1MaxEnergy());
+            buf.writeVarInt(interfaces.t2MaxEnergy());
+            buf.writeVarInt(interfaces.t3MaxEnergy());
+            buf.writeVarInt(interfaces.t1SignalRadius());
+            buf.writeVarInt(interfaces.t2SignalRadius());
+            buf.writeVarInt(interfaces.t3SignalRadius());
+            buf.writeVarInt(interfaces.chargerMaxBuffer());
+            buf.writeVarInt(interfaces.chargerRatePerTick());
+
+            buf.writeDouble(energy.energyCostMultiplier());
+            buf.writeVarInt(energy.remotePullCost());
+            buf.writeVarInt(energy.remoteInteractCost());
+            buf.writeVarInt(energy.projectileTrackingCost());
+            buf.writeVarInt(energy.telekineticHoverCost());
+            buf.writeVarInt(energy.telekineticActionCost());
+            buf.writeDouble(energy.projectionEnergyMultiplier());
+
+            buf.writeDouble(overload.naturalDecayPerSecond());
+            buf.writeDouble(overload.damageOverloadMultiplier());
+            buf.writeDouble(overload.outOfRangeDisconnectSeconds());
+            buf.writeDouble(overload.backlashCooldownSeconds());
+
+            buf.writeDouble(abilities.remotePullMaxRange());
+            buf.writeDouble(abilities.telekineticWorkT1Range());
+            buf.writeDouble(abilities.telekineticWorkT2Range());
+            buf.writeDouble(abilities.telekineticWorkT3Range());
+            buf.writeDouble(abilities.remoteInteractMaxRange());
+            buf.writeVarInt(abilities.remoteInteractMaxBindings());
+            buf.writeDouble(abilities.projectileTrackingMaxRange());
+            buf.writeDouble(abilities.projectileTrackingConeHalfAngle());
+        }
+
+        public static ServerSyncSnapshot readFromBuf(PacketByteBuf buf) {
+            InterfacesConfig ifaces = new InterfacesConfig(
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt()
+            );
+            EnergyConfig energyCfg = new EnergyConfig(
+                    buf.readDouble(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readDouble()
+            );
+            OverloadConfig overloadCfg = new OverloadConfig(
+                    buf.readDouble(),
+                    buf.readDouble(),
+                    buf.readDouble(),
+                    buf.readDouble()
+            );
+            AbilitiesConfig abilitiesCfg = new AbilitiesConfig(
+                    buf.readDouble(),
+                    buf.readDouble(),
+                    buf.readDouble(),
+                    buf.readDouble(),
+                    buf.readDouble(),
+                    buf.readVarInt(),
+                    buf.readDouble(),
+                    buf.readDouble()
+            );
+            return new ServerSyncSnapshot(ifaces, energyCfg, overloadCfg, abilitiesCfg);
+        }
+    }
+
+    public record InterfacesConfig(
+            int t1MaxEnergy,
+            int t2MaxEnergy,
+            int t3MaxEnergy,
+            int t1SignalRadius,
+            int t2SignalRadius,
+            int t3SignalRadius,
+            int chargerMaxBuffer,
+            int chargerRatePerTick
+    ) {
+        public static final int MIN_ENERGY = 100;
+        public static final int MAX_ENERGY = 100_000;
+        public static final int MIN_RADIUS = 8;
+        public static final int MAX_RADIUS = 256;
+        public static final int MIN_CHARGER_RATE = 1;
+        public static final int MAX_CHARGER_RATE = 1_000;
+
+        public static final InterfacesConfig DEFAULTS = new InterfacesConfig(
+                1_000, 2_500, 6_000,
+                24, 48, 80,
+                2_000, 1
+        );
+
+        public InterfacesConfig {
+            t1MaxEnergy = clampInt(t1MaxEnergy, MIN_ENERGY, MAX_ENERGY);
+            t2MaxEnergy = clampInt(t2MaxEnergy, MIN_ENERGY, MAX_ENERGY);
+            t3MaxEnergy = clampInt(t3MaxEnergy, MIN_ENERGY, MAX_ENERGY);
+            t1SignalRadius = clampInt(t1SignalRadius, MIN_RADIUS, MAX_RADIUS);
+            t2SignalRadius = clampInt(t2SignalRadius, MIN_RADIUS, MAX_RADIUS);
+            t3SignalRadius = clampInt(t3SignalRadius, MIN_RADIUS, MAX_RADIUS);
+            chargerMaxBuffer = clampInt(chargerMaxBuffer, MIN_ENERGY, MAX_ENERGY);
+            chargerRatePerTick = clampInt(chargerRatePerTick, MIN_CHARGER_RATE, MAX_CHARGER_RATE);
+        }
+
+        public InterfacesConfig sanitized() {
+            return this;
+        }
+
+        public int maxEnergyForTier(int tier) {
+            if (tier >= 3) {
+                return t3MaxEnergy;
+            }
+            return tier >= 2 ? t2MaxEnergy : t1MaxEnergy;
+        }
+
+        public int signalRadiusForTier(int tier) {
+            if (tier >= 3) {
+                return t3SignalRadius;
+            }
+            return tier >= 2 ? t2SignalRadius : t1SignalRadius;
+        }
+
+        JsonObject toJson() {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("t1MaxEnergy", t1MaxEnergy);
+            obj.addProperty("t2MaxEnergy", t2MaxEnergy);
+            obj.addProperty("t3MaxEnergy", t3MaxEnergy);
+            obj.addProperty("t1SignalRadius", t1SignalRadius);
+            obj.addProperty("t2SignalRadius", t2SignalRadius);
+            obj.addProperty("t3SignalRadius", t3SignalRadius);
+            obj.addProperty("chargerMaxBuffer", chargerMaxBuffer);
+            obj.addProperty("chargerRatePerTick", chargerRatePerTick);
+            return obj;
+        }
+
+        static InterfacesConfig fromJson(JsonObject obj, ValidationContext ctx) {
+            InterfacesConfig d = DEFAULTS;
+            ctx.checkUnexpectedKeys(obj, "interfaces", List.of(
+                    "t1MaxEnergy", "t2MaxEnergy", "t3MaxEnergy",
+                    "t1SignalRadius", "t2SignalRadius", "t3SignalRadius",
+                    "chargerMaxBuffer", "chargerRatePerTick"
+            ));
+            return new InterfacesConfig(
+                    ctx.readInt(obj, "interfaces", "t1MaxEnergy", d.t1MaxEnergy, MIN_ENERGY, MAX_ENERGY),
+                    ctx.readInt(obj, "interfaces", "t2MaxEnergy", d.t2MaxEnergy, MIN_ENERGY, MAX_ENERGY),
+                    ctx.readInt(obj, "interfaces", "t3MaxEnergy", d.t3MaxEnergy, MIN_ENERGY, MAX_ENERGY),
+                    ctx.readInt(obj, "interfaces", "t1SignalRadius", d.t1SignalRadius, MIN_RADIUS, MAX_RADIUS),
+                    ctx.readInt(obj, "interfaces", "t2SignalRadius", d.t2SignalRadius, MIN_RADIUS, MAX_RADIUS),
+                    ctx.readInt(obj, "interfaces", "t3SignalRadius", d.t3SignalRadius, MIN_RADIUS, MAX_RADIUS),
+                    ctx.readInt(obj, "interfaces", "chargerMaxBuffer", d.chargerMaxBuffer, MIN_ENERGY, MAX_ENERGY),
+                    ctx.readInt(obj, "interfaces", "chargerRatePerTick", d.chargerRatePerTick, MIN_CHARGER_RATE, MAX_CHARGER_RATE)
+            );
+        }
+    }
+
+    public record EnergyConfig(
+            double energyCostMultiplier,
+            int remotePullCost,
+            int remoteInteractCost,
+            int projectileTrackingCost,
+            int telekineticHoverCost,
+            int telekineticActionCost,
+            double projectionEnergyMultiplier
+    ) {
+        public static final double MIN_MULTIPLIER = 0.0;
+        public static final double MAX_MULTIPLIER = 10.0;
+        public static final int MIN_COST = 0;
+        public static final int MAX_COST = 1_000;
+
+        public static final EnergyConfig DEFAULTS = new EnergyConfig(1.0, 10, 10, 20, 4, 8, 1.0);
+
+        public EnergyConfig {
+            energyCostMultiplier = clampDouble(energyCostMultiplier, 1.0, MIN_MULTIPLIER, MAX_MULTIPLIER);
+            remotePullCost = clampInt(remotePullCost, MIN_COST, MAX_COST);
+            remoteInteractCost = clampInt(remoteInteractCost, MIN_COST, MAX_COST);
+            projectileTrackingCost = clampInt(projectileTrackingCost, MIN_COST, MAX_COST);
+            telekineticHoverCost = clampInt(telekineticHoverCost, MIN_COST, MAX_COST);
+            telekineticActionCost = clampInt(telekineticActionCost, MIN_COST, MAX_COST);
+            projectionEnergyMultiplier = clampDouble(projectionEnergyMultiplier, 1.0, MIN_MULTIPLIER, MAX_MULTIPLIER);
+        }
+
+        public EnergyConfig sanitized() {
+            return this;
+        }
+
+        JsonObject toJson() {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("energyCostMultiplier", energyCostMultiplier);
+            obj.addProperty("remotePullCost", remotePullCost);
+            obj.addProperty("remoteInteractCost", remoteInteractCost);
+            obj.addProperty("projectileTrackingCost", projectileTrackingCost);
+            obj.addProperty("telekineticHoverCost", telekineticHoverCost);
+            obj.addProperty("telekineticActionCost", telekineticActionCost);
+            obj.addProperty("projectionEnergyMultiplier", projectionEnergyMultiplier);
+            return obj;
+        }
+
+        static EnergyConfig fromJson(JsonObject obj, ValidationContext ctx) {
+            EnergyConfig d = DEFAULTS;
+            ctx.checkUnexpectedKeys(obj, "energy", List.of(
+                    "energyCostMultiplier", "remotePullCost", "remoteInteractCost",
+                    "projectileTrackingCost", "telekineticHoverCost", "telekineticActionCost",
+                    "projectionEnergyMultiplier"
+            ));
+            return new EnergyConfig(
+                    ctx.readDouble(obj, "energy", "energyCostMultiplier", d.energyCostMultiplier, MIN_MULTIPLIER, MAX_MULTIPLIER),
+                    ctx.readInt(obj, "energy", "remotePullCost", d.remotePullCost, MIN_COST, MAX_COST),
+                    ctx.readInt(obj, "energy", "remoteInteractCost", d.remoteInteractCost, MIN_COST, MAX_COST),
+                    ctx.readInt(obj, "energy", "projectileTrackingCost", d.projectileTrackingCost, MIN_COST, MAX_COST),
+                    ctx.readInt(obj, "energy", "telekineticHoverCost", d.telekineticHoverCost, MIN_COST, MAX_COST),
+                    ctx.readInt(obj, "energy", "telekineticActionCost", d.telekineticActionCost, MIN_COST, MAX_COST),
+                    ctx.readDouble(obj, "energy", "projectionEnergyMultiplier", d.projectionEnergyMultiplier, MIN_MULTIPLIER, MAX_MULTIPLIER)
+            );
+        }
+    }
+
+    public record OverloadConfig(
+            double naturalDecayPerSecond,
+            double damageOverloadMultiplier,
+            double outOfRangeDisconnectSeconds,
+            double backlashCooldownSeconds
+    ) {
+        public static final double MIN_DECAY = 0.1;
+        public static final double MAX_DECAY = 50.0;
+        public static final double MIN_DAMAGE_MULT = 0.0;
+        public static final double MAX_DAMAGE_MULT = 25.0;
+        public static final double MIN_OOR_SECONDS = 0.5;
+        public static final double MAX_OOR_SECONDS = 30.0;
+        public static final double MIN_COOLDOWN_SECONDS = 0.0;
+        public static final double MAX_COOLDOWN_SECONDS = 300.0;
+
+        public static final OverloadConfig DEFAULTS = new OverloadConfig(3.0, 4.0, 3.0, 15.0);
+
+        public OverloadConfig {
+            naturalDecayPerSecond = clampDouble(naturalDecayPerSecond, 3.0, MIN_DECAY, MAX_DECAY);
+            damageOverloadMultiplier = clampDouble(damageOverloadMultiplier, 4.0, MIN_DAMAGE_MULT, MAX_DAMAGE_MULT);
+            outOfRangeDisconnectSeconds = clampDouble(outOfRangeDisconnectSeconds, 3.0, MIN_OOR_SECONDS, MAX_OOR_SECONDS);
+            backlashCooldownSeconds = clampDouble(backlashCooldownSeconds, 15.0, MIN_COOLDOWN_SECONDS, MAX_COOLDOWN_SECONDS);
+        }
+
+        public OverloadConfig sanitized() {
+            return this;
+        }
+
+        public int outOfRangeMaxTicks() {
+            return Math.max(1, (int) Math.round(outOfRangeDisconnectSeconds * 20.0));
+        }
+
+        public int backlashCooldownTicks() {
+            return Math.max(0, (int) Math.round(backlashCooldownSeconds * 20.0));
+        }
+
+        JsonObject toJson() {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("naturalDecayPerSecond", naturalDecayPerSecond);
+            obj.addProperty("damageOverloadMultiplier", damageOverloadMultiplier);
+            obj.addProperty("outOfRangeDisconnectSeconds", outOfRangeDisconnectSeconds);
+            obj.addProperty("backlashCooldownSeconds", backlashCooldownSeconds);
+            return obj;
+        }
+
+        static OverloadConfig fromJson(JsonObject obj, ValidationContext ctx) {
+            OverloadConfig d = DEFAULTS;
+            ctx.checkUnexpectedKeys(obj, "overload", List.of(
+                    "naturalDecayPerSecond", "damageOverloadMultiplier",
+                    "outOfRangeDisconnectSeconds", "backlashCooldownSeconds"
+            ));
+            return new OverloadConfig(
+                    ctx.readDouble(obj, "overload", "naturalDecayPerSecond", d.naturalDecayPerSecond, MIN_DECAY, MAX_DECAY),
+                    ctx.readDouble(obj, "overload", "damageOverloadMultiplier", d.damageOverloadMultiplier, MIN_DAMAGE_MULT, MAX_DAMAGE_MULT),
+                    ctx.readDouble(obj, "overload", "outOfRangeDisconnectSeconds", d.outOfRangeDisconnectSeconds, MIN_OOR_SECONDS, MAX_OOR_SECONDS),
+                    ctx.readDouble(obj, "overload", "backlashCooldownSeconds", d.backlashCooldownSeconds, MIN_COOLDOWN_SECONDS, MAX_COOLDOWN_SECONDS)
+            );
+        }
+    }
+
+    public record AbilitiesConfig(
+            double remotePullMaxRange,
+            double telekineticWorkT1Range,
+            double telekineticWorkT2Range,
+            double telekineticWorkT3Range,
+            double remoteInteractMaxRange,
+            int remoteInteractMaxBindings,
+            double projectileTrackingMaxRange,
+            double projectileTrackingConeHalfAngle
+    ) {
+        public static final double MIN_RANGE = 4.0;
+        public static final double MAX_RANGE = 64.0;
+        public static final double MIN_TRACK_RANGE = 8.0;
+        public static final double MAX_TRACK_RANGE = 128.0;
+        public static final int MIN_BINDINGS = 1;
+        public static final int MAX_BINDINGS = 12;
+        public static final double MIN_CONE_ANGLE = 5.0;
+        public static final double MAX_CONE_ANGLE = 90.0;
+
+        public static final AbilitiesConfig DEFAULTS = new AbilitiesConfig(
+                20.0,
+                16.0, 22.0, 28.0,
+                24.0, 6,
+                48.0, 45.0
+        );
+
+        public AbilitiesConfig {
+            remotePullMaxRange = clampDouble(remotePullMaxRange, 20.0, MIN_RANGE, MAX_RANGE);
+            telekineticWorkT1Range = clampDouble(telekineticWorkT1Range, 16.0, MIN_RANGE, MAX_RANGE);
+            telekineticWorkT2Range = clampDouble(telekineticWorkT2Range, 22.0, MIN_RANGE, MAX_RANGE);
+            telekineticWorkT3Range = clampDouble(telekineticWorkT3Range, 28.0, MIN_RANGE, MAX_RANGE);
+            remoteInteractMaxRange = clampDouble(remoteInteractMaxRange, 24.0, MIN_RANGE, MAX_RANGE);
+            remoteInteractMaxBindings = clampInt(remoteInteractMaxBindings, MIN_BINDINGS, MAX_BINDINGS);
+            projectileTrackingMaxRange = clampDouble(projectileTrackingMaxRange, 48.0, MIN_TRACK_RANGE, MAX_TRACK_RANGE);
+            projectileTrackingConeHalfAngle = clampDouble(projectileTrackingConeHalfAngle, 45.0, MIN_CONE_ANGLE, MAX_CONE_ANGLE);
+        }
+
+        public AbilitiesConfig sanitized() {
+            return this;
+        }
+
+        public double telekineticWorkRangeForTier(int tier) {
+            if (tier >= 3) {
+                return telekineticWorkT3Range;
+            }
+            return tier >= 2 ? telekineticWorkT2Range : telekineticWorkT1Range;
+        }
+
+        public double projectileFlightMaxRange() {
+            return Math.max(64.0, projectileTrackingMaxRange + 16.0);
+        }
+
+        JsonObject toJson() {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("remotePullMaxRange", remotePullMaxRange);
+            obj.addProperty("telekineticWorkT1Range", telekineticWorkT1Range);
+            obj.addProperty("telekineticWorkT2Range", telekineticWorkT2Range);
+            obj.addProperty("telekineticWorkT3Range", telekineticWorkT3Range);
+            obj.addProperty("remoteInteractMaxRange", remoteInteractMaxRange);
+            obj.addProperty("remoteInteractMaxBindings", remoteInteractMaxBindings);
+            obj.addProperty("projectileTrackingMaxRange", projectileTrackingMaxRange);
+            obj.addProperty("projectileTrackingConeHalfAngle", projectileTrackingConeHalfAngle);
+            return obj;
+        }
+
+        static AbilitiesConfig fromJson(JsonObject obj, ValidationContext ctx) {
+            AbilitiesConfig d = DEFAULTS;
+            ctx.checkUnexpectedKeys(obj, "abilities", List.of(
+                    "remotePullMaxRange",
+                    "telekineticWorkT1Range", "telekineticWorkT2Range", "telekineticWorkT3Range",
+                    "remoteInteractMaxRange", "remoteInteractMaxBindings",
+                    "projectileTrackingMaxRange", "projectileTrackingConeHalfAngle"
+            ));
+            return new AbilitiesConfig(
+                    ctx.readDouble(obj, "abilities", "remotePullMaxRange", d.remotePullMaxRange, MIN_RANGE, MAX_RANGE),
+                    ctx.readDouble(obj, "abilities", "telekineticWorkT1Range", d.telekineticWorkT1Range, MIN_RANGE, MAX_RANGE),
+                    ctx.readDouble(obj, "abilities", "telekineticWorkT2Range", d.telekineticWorkT2Range, MIN_RANGE, MAX_RANGE),
+                    ctx.readDouble(obj, "abilities", "telekineticWorkT3Range", d.telekineticWorkT3Range, MIN_RANGE, MAX_RANGE),
+                    ctx.readDouble(obj, "abilities", "remoteInteractMaxRange", d.remoteInteractMaxRange, MIN_RANGE, MAX_RANGE),
+                    ctx.readInt(obj, "abilities", "remoteInteractMaxBindings", d.remoteInteractMaxBindings, MIN_BINDINGS, MAX_BINDINGS),
+                    ctx.readDouble(obj, "abilities", "projectileTrackingMaxRange", d.projectileTrackingMaxRange, MIN_TRACK_RANGE, MAX_TRACK_RANGE),
+                    ctx.readDouble(obj, "abilities", "projectileTrackingConeHalfAngle", d.projectileTrackingConeHalfAngle, MIN_CONE_ANGLE, MAX_CONE_ANGLE)
+            );
+        }
+    }
+
+    public record ClientConfig(
+            boolean enableArHud,
+            double hudOpacity,
+            boolean showCrosshairActionCards
+    ) {
+        public static final double MIN_OPACITY = 0.2;
+        public static final double MAX_OPACITY = 1.0;
+
+        public static final ClientConfig DEFAULTS = new ClientConfig(true, 1.0, true);
+
+        public ClientConfig {
+            hudOpacity = clampDouble(hudOpacity, 1.0, MIN_OPACITY, MAX_OPACITY);
+        }
+
+        public ClientConfig sanitized() {
+            return this;
+        }
+
+        public float hudOpacityFloat() {
+            return (float) hudOpacity;
+        }
+
+        JsonObject toJson() {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("enableArHud", enableArHud);
+            obj.addProperty("hudOpacity", hudOpacity);
+            obj.addProperty("showCrosshairActionCards", showCrosshairActionCards);
+            return obj;
+        }
+
+        static ClientConfig fromJson(JsonObject obj, ValidationContext ctx) {
+            ClientConfig d = DEFAULTS;
+            ctx.checkUnexpectedKeys(obj, "client", List.of(
+                    "enableArHud", "hudOpacity", "showCrosshairActionCards"
+            ));
+            return new ClientConfig(
+                    ctx.readBoolean(obj, "client", "enableArHud", d.enableArHud),
+                    ctx.readDouble(obj, "client", "hudOpacity", d.hudOpacity, MIN_OPACITY, MAX_OPACITY),
+                    ctx.readBoolean(obj, "client", "showCrosshairActionCards", d.showCrosshairActionCards)
+            );
+        }
+    }
+
+    private static int clampInt(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static double clampDouble(double value, double fallback, double min, double max) {
+        if (!Double.isFinite(value)) {
+            return fallback;
+        }
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static final class ValidationContext {
+        final List<String> warnings;
+        boolean modified = false;
+
+        ValidationContext(List<String> warnings) {
+            this.warnings = warnings;
+        }
+
+        JsonObject section(JsonObject root, String key) {
+            JsonElement el = root.get(key);
+            if (el == null || el.isJsonNull()) {
+                modified = true;
+                return new JsonObject();
+            }
+            if (!el.isJsonObject()) {
+                warnings.add("Section '" + key + "' is not a JSON object; using defaults.");
+                modified = true;
+                return new JsonObject();
+            }
+            return el.getAsJsonObject();
+        }
+
+        void checkUnexpectedKeys(JsonObject obj, String sectionName, List<String> allowedKeys) {
+            for (String key : obj.keySet()) {
+                if (!allowedKeys.contains(key)) {
+                    warnings.add("Removing unrecognized key '" + sectionName + "." + key + "'.");
+                    modified = true;
+                }
+            }
+        }
+
+        int readInt(JsonObject obj, String section, String key, int defaultValue, int min, int max) {
+            JsonElement el = obj.get(key);
+            if (el == null || el.isJsonNull()) {
+                modified = true;
+                return defaultValue;
+            }
+            if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isNumber()) {
+                warnings.add("Invalid integer for '" + section + "." + key + "'; resetting to " + defaultValue + ".");
+                modified = true;
+                return defaultValue;
+            }
+            double raw;
+            try {
+                raw = el.getAsDouble();
+            } catch (Exception ex) {
+                warnings.add("Unparseable number for '" + section + "." + key + "'; resetting to " + defaultValue + ".");
+                modified = true;
+                return defaultValue;
+            }
+            if (!Double.isFinite(raw)) {
+                warnings.add("Non-finite number for '" + section + "." + key + "'; resetting to " + defaultValue + ".");
+                modified = true;
+                return defaultValue;
+            }
+            long rounded = Math.round(raw);
+            if (Math.abs(raw - rounded) > 1.0E-6) {
+                warnings.add("Fractional value " + raw + " for '" + section + "." + key + "'; rounded to " + rounded + ".");
+                modified = true;
+            }
+            if (rounded < min || rounded > max) {
+                int clamped = (int) Math.max(min, Math.min(max, rounded));
+                warnings.add("Out-of-bounds value " + rounded + " for '" + section + "." + key + "' (" + min + ".." + max + "); clamped to " + clamped + ".");
+                modified = true;
+                return clamped;
+            }
+            return (int) rounded;
+        }
+
+        double readDouble(JsonObject obj, String section, String key, double defaultValue, double min, double max) {
+            JsonElement el = obj.get(key);
+            if (el == null || el.isJsonNull()) {
+                modified = true;
+                return defaultValue;
+            }
+            if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isNumber()) {
+                warnings.add("Invalid number for '" + section + "." + key + "'; resetting to " + defaultValue + ".");
+                modified = true;
+                return defaultValue;
+            }
+            double raw;
+            try {
+                raw = el.getAsDouble();
+            } catch (Exception ex) {
+                warnings.add("Unparseable number for '" + section + "." + key + "'; resetting to " + defaultValue + ".");
+                modified = true;
+                return defaultValue;
+            }
+            if (!Double.isFinite(raw)) {
+                warnings.add("Non-finite value for '" + section + "." + key + "'; resetting to " + defaultValue + ".");
+                modified = true;
+                return defaultValue;
+            }
+            if (raw < min || raw > max) {
+                double clamped = Math.max(min, Math.min(max, raw));
+                warnings.add("Out-of-bounds value " + raw + " for '" + section + "." + key + "' (" + min + ".." + max + "); clamped to " + clamped + ".");
+                modified = true;
+                return clamped;
+            }
+            return raw;
+        }
+
+        boolean readBoolean(JsonObject obj, String section, String key, boolean defaultValue) {
+            JsonElement el = obj.get(key);
+            if (el == null || el.isJsonNull()) {
+                modified = true;
+                return defaultValue;
+            }
+            JsonPrimitive prim = el.isJsonPrimitive() ? el.getAsJsonPrimitive() : null;
+            if (prim == null || !prim.isBoolean()) {
+                warnings.add("Invalid boolean for '" + section + "." + key + "'; resetting to " + defaultValue + ".");
+                modified = true;
+                return defaultValue;
+            }
+            return prim.getAsBoolean();
+        }
+    }
+}

@@ -8,6 +8,7 @@ import com.neurolink.client.ClientRemoteInteractHandler;
 import com.neurolink.client.ClientTelekinesisHandler;
 import com.neurolink.client.NeuroLinkClient;
 import com.neurolink.component.PlayerNeuralComponent;
+import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.NeuralChipType;
@@ -227,7 +228,9 @@ public final class CrosshairArRenderer {
         boolean isSneaking = NeuroLinkClient.isSneakModifierPressed(client);
         boolean hasTrackingSwitch = ClientProjectileTrackingHandler.canSwitchTargetOnKeyPress();
         boolean hasAimedProjMob = ClientProjectionTargetHandler.getAimedControllableMob() != null;
+        boolean showActionCards = NeuroLinkConfigManager.getActive().client().showCrosshairActionCards();
         boolean suppressActionCard = projecting
+                || !showActionCards
                 || com.neurolink.logic.NeuralActionPriority.shouldSuppressSecondaryActionCard(
                         isSneaking, hasOperationChip, hasTrackingSwitch, hasAimedProjMob
                 );
@@ -517,7 +520,7 @@ public final class CrosshairArRenderer {
         context.enableScissor(rx - 1, ry - 1, rx + revealW + 1, ry + bh + 1);
         try {
             ArDrawHelper.drawChamferedPanel(context, rx, ry, bw, bh, 4, 0, 4, 0, fillCol, borderCol);
-            context.fill(rx + 1, ry + 4, rx + 3, ry + bh - 1, railCol);
+            context.fill(rx + 1, ry + 4, rx + 3, ry + bh - 1, ArDrawHelper.hudColor(railCol));
 
             int activeSegs = NeuralHudMath.computeActiveSegments(displayedHpRatio, 10);
             int ghostSegs = NeuralHudMath.computeActiveSegments(ghostHpRatio, 10);
@@ -547,7 +550,7 @@ public final class CrosshairArRenderer {
             }
 
             if (cardProg < 0.98f) {
-                context.fill(rx + revealW - 1, ry + 1, rx + revealW, ry + bh - 1, railCol);
+                context.fill(rx + revealW - 1, ry + 1, rx + revealW, ry + bh - 1, ArDrawHelper.hudColor(railCol));
             }
         } finally {
             context.disableScissor();
@@ -716,7 +719,7 @@ public final class CrosshairArRenderer {
         context.enableScissor(rx - 1, ry - 1, rx + revealW + 1, ry + bh + 1);
         try {
             ArDrawHelper.drawChamferedPanel(context, rx, ry, bw, bh, 0, 4, 0, 4, fillCol, borderCol);
-            context.fill(rx + 1, ry + 1, rx + 3, ry + bh - 4, borderCol);
+            context.fill(rx + 1, ry + 1, rx + 3, ry + bh - 4, ArDrawHelper.hudColor(borderCol));
 
             if (!icon.isEmpty() && cardProg >= 0.35f) {
                 ArDrawHelper.drawItemIconScaled(context, icon, rx + 5, ry + 4, 0.5f);
@@ -726,7 +729,7 @@ public final class CrosshairArRenderer {
                         ArDrawHelper.withAlpha(ArDrawHelper.COLOR_TEXT_MAIN, cardAlpha));
             }
             if (cardProg < 0.98f) {
-                context.fill(rx + revealW - 1, ry + 1, rx + revealW, ry + bh - 1, borderCol);
+                context.fill(rx + revealW - 1, ry + 1, rx + revealW, ry + bh - 1, ArDrawHelper.hudColor(borderCol));
             }
         } finally {
             context.disableScissor();

@@ -184,7 +184,7 @@ public final class TelekineticOperationManager {
             return;
         }
 
-        if (!player.isCreative() && !NeuralInterfaceItem.hasEnergy(equipped, TelekineticOperationConstants.HOVER_ENERGY_COST)) {
+        if (!player.isCreative() && !NeuralInterfaceItem.hasEnergy(equipped, TelekineticOperationConstants.getHoverEnergyCost())) {
             player.sendMessage(Text.translatable("message.neurolink.op_no_energy"), true);
             return;
         }
@@ -453,7 +453,7 @@ public final class TelekineticOperationManager {
 
         session.hoverTicks++;
         if (session.hoverTicks % TelekineticOperationConstants.HOVER_ENERGY_INTERVAL_TICKS == 0
-                && !NeuralInterfaceItem.tryConsumeEnergy(player, comp, TelekineticOperationConstants.HOVER_ENERGY_COST)) {
+                && !NeuralInterfaceItem.tryConsumeEnergy(player, comp, TelekineticOperationConstants.getHoverEnergyCost())) {
             recallTool(player, true, "message.neurolink.op_no_energy");
             return;
         }
@@ -978,7 +978,7 @@ public final class TelekineticOperationManager {
     }
 
     private static boolean consumeActionEnergy(ServerPlayerEntity player, PlayerNeuralComponent comp) {
-        return NeuralInterfaceItem.tryConsumeEnergy(player, comp, TelekineticOperationConstants.ACTION_ENERGY_COST);
+        return NeuralInterfaceItem.tryConsumeEnergy(player, comp, TelekineticOperationConstants.getActionEnergyCost());
     }
 
     private static void damageTool(

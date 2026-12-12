@@ -177,7 +177,7 @@ public final class ProjectileTrackingHudRenderer {
         context.enableScissor(rx - 1, ry - 1, rx + revealW + 1, ry + bh + 1);
         try {
             ArDrawHelper.drawPixelChamferedPanel(context, rx, ry, bw, bh, 4, 0, 4, 0, fillCol, borderCol);
-            context.fill(rx + 1, ry + 4, rx + 3, ry + bh - 1, railCol);
+            context.fill(rx + 1, ry + 4, rx + 3, ry + bh - 1, ArDrawHelper.hudColor(railCol));
 
             int activeSegs = NeuralHudMath.computeActiveSegments(displayedHpRatio, 10);
             int ghostSegs = NeuralHudMath.computeActiveSegments(ghostHpRatio, 10);
@@ -206,7 +206,7 @@ public final class ProjectileTrackingHudRenderer {
                         ArDrawHelper.withAlpha(COLOR_SUB_TEXT, cardAlpha));
             }
             if (cardProg < 0.98f) {
-                context.fill(rx + revealW - 1, ry + 1, rx + revealW, ry + bh - 1, railCol);
+                context.fill(rx + revealW - 1, ry + 1, rx + revealW, ry + bh - 1, ArDrawHelper.hudColor(railCol));
             }
         } finally {
             context.disableScissor();

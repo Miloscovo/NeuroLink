@@ -1,5 +1,6 @@
 package com.neurolink.logic;
 
+import com.neurolink.config.NeuroLinkConfigManager;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 
@@ -24,6 +25,18 @@ public final class TelekinesisConstants {
     private TelekinesisConstants() {
     }
 
+    public static double getMaxPullRange() {
+        return NeuroLinkConfigManager.getActive().abilities().remotePullMaxRange();
+    }
+
+    public static double getMaxServerPullRange() {
+        return getMaxPullRange() + SERVER_RANGE_TOLERANCE;
+    }
+
+    public static int getEnergyCost() {
+        return NeuralEnergyRules.getRemotePullCost();
+    }
+
     /**
      * Computes squared perpendicular distance from a point to the forward ray starting at {@code rayStart}.
      */
@@ -38,7 +51,9 @@ public final class TelekinesisConstants {
      * Scales pull speed smoothly within [MIN_PULL_SPEED, MAX_PULL_SPEED] based on remaining distance.
      */
     public static double computePullSpeed(double distance) {
-        double t = MathHelper.clamp((distance - ARRIVAL_DISTANCE) / (MAX_PULL_RANGE - ARRIVAL_DISTANCE), 0.0, 1.0);
+        double maxRange = getMaxPullRange();
+        double denom = Math.max(0.1, maxRange - ARRIVAL_DISTANCE);
+        double t = MathHelper.clamp((distance - ARRIVAL_DISTANCE) / denom, 0.0, 1.0);
         return MathHelper.lerp(t, MIN_PULL_SPEED, MAX_PULL_SPEED);
     }
 }

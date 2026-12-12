@@ -57,7 +57,7 @@ public final class ClientRemoteInteractHandler {
 
         Vec3d start = client.player.getCameraPosVec(1.0f);
         Vec3d look = client.player.getRotationVec(1.0f).normalize();
-        Vec3d end = start.add(look.multiply(RemoteInteractRules.MAX_INTERACT_RANGE));
+        Vec3d end = start.add(look.multiply(RemoteInteractRules.getMaxInteractRange()));
 
         BlockHitResult hit = client.world.raycast(new RaycastContext(
                 start,

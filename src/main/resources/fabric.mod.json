@@ -19,6 +19,9 @@
     ],
     "cardinal-components": [
       "com.neurolink.component.ModComponents"
+    ],
+    "modmenu": [
+      "com.neurolink.client.compat.ModMenuCompat"
     ]
   },
   "mixins": [
@@ -41,5 +44,8 @@
     "fabric-api": "*",
     "cardinal-components-base": ">=5.2.0",
     "cardinal-components-entity": ">=5.2.0"
+  },
+  "suggests": {
+    "modmenu": ">=7.0.0"
   }
 }

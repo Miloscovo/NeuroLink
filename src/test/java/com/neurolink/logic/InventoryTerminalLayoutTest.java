@@ -65,4 +65,13 @@ class InventoryTerminalLayoutTest {
         assertTrue(InventoryTerminalLayout.isPointInPanel(panelX + 50, panelY + 100, panelX, panelY));
         assertFalse(InventoryTerminalLayout.isPointInPanel(panelX + InventoryTerminalLayout.PANEL_WIDTH, panelY + 100, panelX, panelY));
     }
+
+    @Test
+    void scrollOffsetClampsCleanlyForExpandedBindingCapacities() {
+        assertEquals(0, InventoryTerminalLayout.clampScrollOffset(3, 6));
+        assertEquals(0, InventoryTerminalLayout.clampScrollOffset(-2, 10));
+        assertEquals(4, InventoryTerminalLayout.clampScrollOffset(4, 10));
+        assertEquals(4, InventoryTerminalLayout.clampScrollOffset(9, 10));
+        assertEquals(6, InventoryTerminalLayout.clampScrollOffset(9, 12));
+    }
 }

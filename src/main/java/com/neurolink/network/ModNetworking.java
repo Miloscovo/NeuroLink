@@ -3,6 +3,7 @@ package com.neurolink.network;
 import com.neurolink.NeuroLinkMod;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
+import com.neurolink.config.NeuroLinkConfig;
 import com.neurolink.logic.MobControlExecutor;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.logic.ProjectileTrackingManager;
@@ -18,6 +19,7 @@ import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
@@ -47,6 +49,7 @@ public final class ModNetworking {
     public static final Identifier OPERATION_TELEMETRY_S2C = new Identifier(NeuroLinkMod.MOD_ID, "operation_telemetry");
     public static final Identifier BODY_ATTACK_ALERT_S2C = new Identifier(NeuroLinkMod.MOD_ID, "body_attack_alert");
     public static final Identifier SERVER_RULES_S2C = new Identifier(NeuroLinkMod.MOD_ID, "server_rules");
+    public static final Identifier CONFIG_SYNC_S2C = new Identifier(NeuroLinkMod.MOD_ID, "config_sync");
     public static final Identifier VITAL_SCAN_S2C = new Identifier(NeuroLinkMod.MOD_ID, "vital_scan_result");
 
     private ModNetworking() {
@@ -180,6 +183,28 @@ public final class ModNetworking {
         PacketByteBuf buf = PacketByteBufs.create();
         buf.writeBoolean(pvpEnabled);
         ServerPlayNetworking.send(player, SERVER_RULES_S2C, buf);
+    }
+
+    public static void sendConfigSync(ServerPlayerEntity player, NeuroLinkConfig.ServerSyncSnapshot snapshot) {
+        if (player == null || snapshot == null) {
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        snapshot.writeToBuf(buf);
+        ServerPlayNetworking.send(player, CONFIG_SYNC_S2C, buf);
+    }
+
+    public static void broadcastConfigSync(MinecraftServer server, NeuroLinkConfig.ServerSyncSnapshot snapshot) {
+        if (server == null || snapshot == null) {
+            return;
+        }
+        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+            sendConfigSync(player, snapshot);
+        }
+    }
+
+    public static NeuroLinkConfig.ServerSyncSnapshot readConfigSync(PacketByteBuf buf) {
+        return NeuroLinkConfig.ServerSyncSnapshot.readFromBuf(buf);
     }
 
     public static void sendVitalScanResult(ServerPlayerEntity player, ScanPayload payload) {

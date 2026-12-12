@@ -59,11 +59,11 @@ public class NeuralInterfaceItem extends Item {
     }
 
     public int getBaseRange() {
-        return baseRange;
+        return NeuralEnergyRules.getSignalRadiusForTier(tier);
     }
 
     public int getMaxEnergy() {
-        return maxEnergy;
+        return NeuralEnergyRules.getMaxEnergyForTier(tier);
     }
 
     public boolean supportsProjection() {
@@ -107,33 +107,35 @@ public class NeuralInterfaceItem extends Item {
 
     @Override
     public boolean isItemBarVisible(ItemStack stack) {
-        return getEnergy(stack) < maxEnergy;
+        return getEnergy(stack) < getMaxEnergy();
     }
 
     @Override
     public int getItemBarStep(ItemStack stack) {
-        return NeuralEnergyRules.computeItemBarStep(getEnergy(stack), maxEnergy);
+        return NeuralEnergyRules.computeItemBarStep(getEnergy(stack), getMaxEnergy());
     }
 
     @Override
     public int getItemBarColor(ItemStack stack) {
-        return NeuralEnergyRules.computeEnergyColorRgb(getEnergy(stack), maxEnergy);
+        return NeuralEnergyRules.computeEnergyColorRgb(getEnergy(stack), getMaxEnergy());
     }
 
     @Override
     public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
+        int resolvedMaxEnergy = getMaxEnergy();
+        int resolvedBaseRange = getBaseRange();
         int usedBw = getUsedBandwidth(stack);
         int energy = getEnergy(stack);
-        float ratio = NeuralEnergyRules.computeEnergyRatio(energy, maxEnergy);
+        float ratio = NeuralEnergyRules.computeEnergyRatio(energy, resolvedMaxEnergy);
         Formatting energyColor = ratio < NeuralEnergyRules.CRITICAL_ENERGY_RATIO
                 ? Formatting.RED
                 : (ratio < NeuralEnergyRules.LOW_ENERGY_RATIO ? Formatting.GOLD : Formatting.AQUA);
 
         tooltip.add(Text.translatable("tooltip.neurolink.interface_tier", tier, usedBw, maxBandwidth)
                 .formatted(tier >= 3 ? Formatting.GOLD : (tier == 2 ? Formatting.LIGHT_PURPLE : Formatting.DARK_AQUA)));
-        tooltip.add(Text.translatable("tooltip.neurolink.interface_energy", energy, maxEnergy)
+        tooltip.add(Text.translatable("tooltip.neurolink.interface_energy", energy, resolvedMaxEnergy)
                 .formatted(energyColor));
-        tooltip.add(Text.translatable("tooltip.neurolink.interface_range", baseRange)
+        tooltip.add(Text.translatable("tooltip.neurolink.interface_range", resolvedBaseRange)
                 .formatted(Formatting.GRAY));
         tooltip.add(Text.translatable(
                 "tooltip.neurolink.builtin_open_gui",

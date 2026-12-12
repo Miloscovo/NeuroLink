@@ -4,6 +4,7 @@ import com.neurolink.NeuroLinkMod;
 import com.neurolink.component.MobNeuralComponent;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
+import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.entity.NeuralBodyEntity;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.network.ModNetworking;
@@ -412,7 +413,7 @@ public final class NeuralProjectionManager {
 
         if (isForced) {
             comp.setOverload(0.0);
-            comp.setProjectionCooldownTicks(BACKLASH_COOLDOWN_TICKS);
+            comp.setProjectionCooldownTicks(NeuroLinkConfigManager.getActive().overload().backlashCooldownTicks());
             if (player.isAlive() && !player.isDisconnected()) {
                 float nonLethalDamage = Math.min(4.0f, Math.max(0.0f, player.getHealth() - 1.0f));
                 if (nonLethalDamage > 0.0f) {
@@ -517,7 +518,8 @@ public final class NeuralProjectionManager {
 
         if (signalRatio > OverloadCalculator.OVERLOAD_DISCONNECT_RATIO) {
             comp.setOutOfRangeTicks(comp.getOutOfRangeTicks() + 1);
-            if (comp.getOutOfRangeTicks() >= OUT_OF_RANGE_MAX_TICKS) {
+            int maxOutOfRangeTicks = NeuroLinkConfigManager.getActive().overload().outOfRangeMaxTicks();
+            if (comp.getOutOfRangeTicks() >= maxOutOfRangeTicks) {
                 disconnectProjection(player, false);
                 return;
             }

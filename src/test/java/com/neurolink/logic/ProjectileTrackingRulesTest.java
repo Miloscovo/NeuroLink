@@ -1,5 +1,7 @@
 package com.neurolink.logic;
 
+import com.neurolink.config.NeuroLinkConfig;
+import com.neurolink.config.NeuroLinkConfigManager;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
@@ -95,5 +97,31 @@ class ProjectileTrackingRulesTest {
         assertFalse(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(true, false, true, false, false, false, true, true, false));
         assertFalse(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(false, true, true, false, false, false, false, true, false));
         assertFalse(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(false, false, false, false, false, false, false, true, false));
+        assertFalse(ProjectileTrackingRules.isTargetAllowedByPvpAndTeam(false, false, true, false, false, false, false, true, false, true));
+    }
+
+    @Test
+    void customConfigRangesScaleTrackingDistanceConeAndFlightCeiling() {
+        try {
+            NeuroLinkConfig custom = new NeuroLinkConfig(
+                    NeuroLinkConfig.InterfacesConfig.DEFAULTS,
+                    NeuroLinkConfig.EnergyConfig.DEFAULTS,
+                    NeuroLinkConfig.OverloadConfig.DEFAULTS,
+                    new NeuroLinkConfig.AbilitiesConfig(20.0, 16.0, 22.0, 28.0, 24.0, 6, 80.0, 15.0),
+                    NeuroLinkConfig.ClientConfig.DEFAULTS
+            );
+            NeuroLinkConfigManager.setActiveForTesting(custom);
+            assertEquals(80.0, ProjectileTrackingRules.getMaxLockRange(), 1e-6);
+            assertEquals(96.0, ProjectileTrackingRules.getMaxFlightTrackRange(), 1e-6);
+
+            Vec3d eye = new Vec3d(0, 64, 0);
+            Vec3d look = new Vec3d(0, 0, 1);
+            // 70 blocks straight ahead is now valid when maxRange = 80
+            assertTrue(Double.isFinite(ProjectileTrackingRules.scoreLockCandidate(eye, look, new Vec3d(0, 64, 70))));
+            // 20 deg off-axis (~atan(0.36)) is rejected when half-angle = 15 deg
+            assertTrue(Double.isInfinite(ProjectileTrackingRules.scoreLockCandidate(eye, look, new Vec3d(10, 64, 25))));
+        } finally {
+            NeuroLinkConfigManager.setActiveForTesting(null);
+        }
     }
 }

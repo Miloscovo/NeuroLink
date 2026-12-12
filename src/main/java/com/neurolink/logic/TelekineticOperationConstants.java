@@ -1,5 +1,6 @@
 package com.neurolink.logic;
 
+import com.neurolink.config.NeuroLinkConfigManager;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -68,10 +69,15 @@ public final class TelekineticOperationConstants {
     }
 
     public static double getMaxRange(int interfaceTier) {
-        if (interfaceTier >= 3) {
-            return T3_MAX_RANGE;
-        }
-        return interfaceTier >= 2 ? T2_MAX_RANGE : T1_MAX_RANGE;
+        return NeuroLinkConfigManager.getActive().abilities().telekineticWorkRangeForTier(interfaceTier);
+    }
+
+    public static int getHoverEnergyCost() {
+        return NeuralEnergyRules.getTelekineticHoverCost();
+    }
+
+    public static int getActionEnergyCost() {
+        return NeuralEnergyRules.getTelekineticActionCost();
     }
 
     /**

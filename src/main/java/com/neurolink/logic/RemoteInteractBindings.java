@@ -1,5 +1,7 @@
 package com.neurolink.logic;
 
+import com.neurolink.config.NeuroLinkConfig;
+import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.item.NeuralChipItem;
 import com.neurolink.item.NeuralInterfaceItem;
 import net.minecraft.item.ItemStack;
@@ -20,6 +22,7 @@ import java.util.function.UnaryOperator;
  */
 public final class RemoteInteractBindings {
     public static final int MAX_BINDINGS = 6;
+    public static final int MAX_SUPPORTED_BINDINGS = NeuroLinkConfig.AbilitiesConfig.MAX_BINDINGS;
     public static final String BINDINGS_NBT_KEY = "NeuroLinkBoundTargets";
 
     private static final String KEY_DIM = "Dim";
@@ -46,6 +49,10 @@ public final class RemoteInteractBindings {
     private RemoteInteractBindings() {
     }
 
+    public static int getMaxBindings() {
+        return NeuroLinkConfigManager.getActive().abilities().remoteInteractMaxBindings();
+    }
+
     public static List<BoundTarget> readBindings(ItemStack chipStack) {
         if (chipStack == null || chipStack.isEmpty()) {
             return List.of();
@@ -55,8 +62,8 @@ public final class RemoteInteractBindings {
             return List.of();
         }
         NbtList list = root.getList(BINDINGS_NBT_KEY, NbtElement.COMPOUND_TYPE);
-        List<BoundTarget> result = new ArrayList<>(Math.min(MAX_BINDINGS, list.size()));
-        for (int i = 0; i < list.size() && result.size() < MAX_BINDINGS; i++) {
+        List<BoundTarget> result = new ArrayList<>(Math.min(MAX_SUPPORTED_BINDINGS, list.size()));
+        for (int i = 0; i < list.size() && result.size() < MAX_SUPPORTED_BINDINGS; i++) {
             NbtCompound entry = list.getCompound(i);
             if (!entry.contains(KEY_DIM, NbtElement.STRING_TYPE) || !entry.contains(KEY_POS, NbtElement.LONG_TYPE)) {
                 continue;
@@ -80,7 +87,7 @@ public final class RemoteInteractBindings {
             return;
         }
         NbtList list = new NbtList();
-        int limit = Math.min(MAX_BINDINGS, targets.size());
+        int limit = Math.min(MAX_SUPPORTED_BINDINGS, targets.size());
         for (int i = 0; i < limit; i++) {
             BoundTarget target = targets.get(i);
             if (target == null || target.dimensionId().isEmpty()) {
@@ -168,7 +175,7 @@ public final class RemoteInteractBindings {
 
     /**
      * Pure toggle logic: unbinds when the block (or double-chest partner) is already bound,
-     * otherwise appends up to {@link #MAX_BINDINGS}.
+     * otherwise appends up to configured {@link #getMaxBindings()}.
      */
     public static ToggleResult toggleBinding(
             List<BoundTarget> existing,
@@ -177,6 +184,19 @@ public final class RemoteInteractBindings {
             BlockPos partnerPos,
             String blockId
     ) {
+        return toggleBinding(existing, dimensionId, pos, partnerPos, blockId, getMaxBindings());
+    }
+
+    public static ToggleResult toggleBinding(
+            List<BoundTarget> existing,
+            String dimensionId,
+            BlockPos pos,
+            BlockPos partnerPos,
+            String blockId,
+            int maxBindings
+    ) {
+        int clampedMax = Math.max(NeuroLinkConfig.AbilitiesConfig.MIN_BINDINGS,
+                Math.min(MAX_SUPPORTED_BINDINGS, maxBindings));
         List<BoundTarget> base = existing == null ? List.of() : existing;
         int matchIdx = findBindingIndex(base, dimensionId, pos, partnerPos);
         if (matchIdx >= 0) {
@@ -184,7 +204,7 @@ public final class RemoteInteractBindings {
             BoundTarget removed = next.remove(matchIdx);
             return new ToggleResult(ToggleOutcome.UNBOUND, Collections.unmodifiableList(next), removed);
         }
-        if (base.size() >= MAX_BINDINGS) {
+        if (base.size() >= clampedMax) {
             return new ToggleResult(ToggleOutcome.FULL, base, null);
         }
         BoundTarget added = new BoundTarget(dimensionId, pos, blockId);

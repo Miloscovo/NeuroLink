@@ -67,7 +67,7 @@ public class NeuralChipItem extends Item {
                 tooltip.add(Text.translatable(
                         "tooltip.neurolink.remote_interact_bound_header",
                         bindings.size(),
-                        RemoteInteractBindings.MAX_BINDINGS
+                        RemoteInteractBindings.getMaxBindings()
                 ).formatted(Formatting.AQUA));
                 for (RemoteInteractBindings.BoundTarget target : bindings) {
                     Identifier blockId = Identifier.tryParse(target.blockId());

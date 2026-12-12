@@ -135,9 +135,9 @@ public final class LeftTelemetryPanelRenderer {
                     frameBorder
             );
             // Header strip & left tier indicator rail
-            context.fill(PANEL_X + 5, PANEL_Y + 1, PANEL_X + panelW - 1, PANEL_Y + 14, ArDrawHelper.COLOR_BG_HEADER);
-            context.fill(PANEL_X + 1, PANEL_Y + 5, PANEL_X + 3, PANEL_Y + panelH - 1, headerAccent);
-            context.fill(PANEL_X + 3, PANEL_Y + 14, PANEL_X + panelW - 1, PANEL_Y + 15, ArDrawHelper.withAlpha(headerAccent, 0.45f));
+            context.fill(PANEL_X + 5, PANEL_Y + 1, PANEL_X + panelW - 1, PANEL_Y + 14, ArDrawHelper.hudColor(ArDrawHelper.COLOR_BG_HEADER));
+            context.fill(PANEL_X + 1, PANEL_Y + 5, PANEL_X + 3, PANEL_Y + panelH - 1, ArDrawHelper.hudColor(headerAccent));
+            context.fill(PANEL_X + 3, PANEL_Y + 14, PANEL_X + panelW - 1, PANEL_Y + 15, ArDrawHelper.hudColor(ArDrawHelper.withAlpha(headerAccent, 0.45f)));
 
             // Row 1: Interface name + green status dot + "Connected"
             int nameX = PANEL_X + 7;
@@ -167,7 +167,7 @@ public final class LeftTelemetryPanelRenderer {
             // Optional Cooldown footer
             if (footerLines > 0) {
                 int divY = PANEL_Y + 32;
-                context.fill(PANEL_X + 6, divY, PANEL_X + panelW - 6, divY + 1, 0x449C5CD1);
+                context.fill(PANEL_X + 6, divY, PANEL_X + panelW - 6, divY + 1, ArDrawHelper.hudColor(0x449C5CD1));
                 int fy = divY + 3;
                 if (cooldownText != null) {
                     ArDrawHelper.drawScaledText(context, tr, cooldownText, PANEL_X + 6, fy, SUB_TEXT_SCALE, ArDrawHelper.COLOR_RED_ALERT);
@@ -193,7 +193,7 @@ public final class LeftTelemetryPanelRenderer {
             }
 
             if (animating) {
-                context.fill(PANEL_X, scissorBottom - 1, PANEL_X + panelW, scissorBottom, ArDrawHelper.COLOR_CYAN);
+                context.fill(PANEL_X, scissorBottom - 1, PANEL_X + panelW, scissorBottom, ArDrawHelper.hudColor(ArDrawHelper.COLOR_CYAN));
             }
         } finally {
             if (animating) {
@@ -221,7 +221,7 @@ public final class LeftTelemetryPanelRenderer {
                 ArDrawHelper.COLOR_BG_SUB,
                 accent
         );
-        context.fill(x + 1, y + 4, x + 3, y + h - 1, accent);
+        context.fill(x + 1, y + 4, x + 3, y + h - 1, ArDrawHelper.hudColor(accent));
 
         ArDrawHelper.drawItemIconScaled(context, toolStack, x + 6, y + 3, 0.56f);
 

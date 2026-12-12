@@ -4,6 +4,7 @@ import com.neurolink.client.ClientOperationHandler;
 import com.neurolink.client.ClientProjectionState;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
+import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.NeuralHudMath;
 import com.neurolink.logic.ProjectionTransitionMath;
@@ -87,13 +88,19 @@ public final class NeuralHudOverlay {
                 ? ProjectionTransitionMath.computeReturnTelemetryReveal(transitionProgress)
                 : equipBoot;
 
+        boolean enableArHud = NeuroLinkConfigManager.getActive().client().enableArHud();
         float activeOverload = projecting ? ClientProjectionState.getOverload() : ClientOperationHandler.getOperationOverload();
         boolean highOverload = activeOverload >= 75.0f;
         boolean outOfRange = projecting && ClientProjectionState.getSignalRatio() > NeuralHudMath.SIGNAL_CRITICAL_RATIO;
         int bodyAttackTicks = projecting ? ClientProjectionState.getBodyAttackAlertTicks() : 0;
         boolean alertActive = highOverload || outOfRange || bodyAttackTicks > 0;
 
-        if (isEquipped && !client.options.debugEnabled) {
+        if (!enableArHud) {
+            CrosshairArRenderer.reset();
+            ProjectileTrackingHudRenderer.reset();
+        }
+
+        if (enableArHud && isEquipped && !client.options.debugEnabled) {
             NeuralInterfaceItem iface = (NeuralInterfaceItem) equipped.getItem();
             float cornerScale = NeuralHudMath.computeVisorCornerScale(width, height);
             int primary = alertActive
@@ -129,11 +136,11 @@ public final class NeuralHudOverlay {
             );
         }
 
-        if (alertActive) {
+        if (alertActive && (enableArHud || projecting || highOverload)) {
             ArDrawHelper.drawAlertEdgeOverlay(context, width, height, highOverload, outOfRange, bodyAttackTicks);
         }
 
-        if (!projecting && isEquipped) {
+        if (enableArHud && !projecting && isEquipped) {
             LeftTelemetryPanelRenderer.render(
                     context,
                     client,
@@ -155,7 +162,7 @@ public final class NeuralHudOverlay {
             );
         }
 
-        if (isEquipped) {
+        if (enableArHud && isEquipped) {
             if (!projecting) {
                 ProjectileTrackingHudRenderer.render(context, client, tr, width, height);
             }

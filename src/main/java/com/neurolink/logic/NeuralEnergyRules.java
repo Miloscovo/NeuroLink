@@ -1,5 +1,7 @@
 package com.neurolink.logic;
 
+import com.neurolink.config.NeuroLinkConfig;
+import com.neurolink.config.NeuroLinkConfigManager;
 import net.minecraft.item.Item;
 import net.minecraft.item.Items;
 import net.minecraft.util.math.MathHelper;
@@ -43,10 +45,66 @@ public final class NeuralEnergyRules {
     }
 
     public static int getMaxEnergyForTier(int tier) {
-        if (tier >= 3) {
-            return T3_MAX_ENERGY;
+        return NeuroLinkConfigManager.getActive().interfaces().maxEnergyForTier(tier);
+    }
+
+    public static int getSignalRadiusForTier(int tier) {
+        return NeuroLinkConfigManager.getActive().interfaces().signalRadiusForTier(tier);
+    }
+
+    public static int getChargerMaxBuffer() {
+        return NeuroLinkConfigManager.getActive().interfaces().chargerMaxBuffer();
+    }
+
+    public static int getChargerRatePerTick() {
+        return NeuroLinkConfigManager.getActive().interfaces().chargerRatePerTick();
+    }
+
+    public static int scaleEnergyCost(int baseCost, double multiplier) {
+        if (baseCost <= 0 || !Double.isFinite(multiplier) || multiplier <= 0.0) {
+            return 0;
         }
-        return tier >= 2 ? T2_MAX_ENERGY : T1_MAX_ENERGY;
+        return Math.max(1, (int) Math.round(baseCost * multiplier));
+    }
+
+    public static int scaleProjectionEnergyCost(int baseCost, double projectionMultiplier, double globalMultiplier) {
+        double pMult = Double.isFinite(projectionMultiplier) && projectionMultiplier > 0.0 ? projectionMultiplier : 0.0;
+        double gMult = Double.isFinite(globalMultiplier) && globalMultiplier > 0.0 ? globalMultiplier : 0.0;
+        return scaleEnergyCost(baseCost, pMult * gMult);
+    }
+
+    public static int getRemotePullCost() {
+        NeuroLinkConfig cfg = NeuroLinkConfigManager.getActive();
+        return scaleEnergyCost(cfg.energy().remotePullCost(), cfg.energy().energyCostMultiplier());
+    }
+
+    public static int getRemoteInteractCost() {
+        NeuroLinkConfig cfg = NeuroLinkConfigManager.getActive();
+        return scaleEnergyCost(cfg.energy().remoteInteractCost(), cfg.energy().energyCostMultiplier());
+    }
+
+    public static int getProjectileTrackingCost() {
+        NeuroLinkConfig cfg = NeuroLinkConfigManager.getActive();
+        return scaleEnergyCost(cfg.energy().projectileTrackingCost(), cfg.energy().energyCostMultiplier());
+    }
+
+    public static int getTelekineticHoverCost() {
+        NeuroLinkConfig cfg = NeuroLinkConfigManager.getActive();
+        return scaleEnergyCost(cfg.energy().telekineticHoverCost(), cfg.energy().energyCostMultiplier());
+    }
+
+    public static int getTelekineticActionCost() {
+        NeuroLinkConfig cfg = NeuroLinkConfigManager.getActive();
+        return scaleEnergyCost(cfg.energy().telekineticActionCost(), cfg.energy().energyCostMultiplier());
+    }
+
+    public static int getProjectionEnergyCost(int baseMobCost) {
+        NeuroLinkConfig cfg = NeuroLinkConfigManager.getActive();
+        return scaleProjectionEnergyCost(
+                baseMobCost,
+                cfg.energy().projectionEnergyMultiplier(),
+                cfg.energy().energyCostMultiplier()
+        );
     }
 
     public static int clampEnergy(int energy, int maxEnergy) {

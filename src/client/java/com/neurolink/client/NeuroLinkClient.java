@@ -3,12 +3,14 @@ package com.neurolink.client;
 import com.neurolink.client.hud.CrosshairArRenderer;
 import com.neurolink.client.hud.NeuralHudOverlay;
 import com.neurolink.component.ModComponents;
+import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.client.render.NeuralBodyEntityRenderer;
 import com.neurolink.client.render.NeuralChargerBlockEntityRenderer;
 import com.neurolink.client.render.TelekineticBlockHighlightRenderer;
 import com.neurolink.client.render.TelekineticToolEntityRenderer;
 import com.neurolink.client.screen.NeuralChargerScreen;
 import com.neurolink.client.screen.NeuralInterfaceScreen;
+import com.neurolink.client.screen.NeuroLinkConfigScreen;
 import com.neurolink.entity.TelekineticToolEntity;
 import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.KeybindLabelFormatter.ShortKeyStrings;
@@ -18,6 +20,8 @@ import com.neurolink.registry.ModBlocks;
 import com.neurolink.registry.ModEntities;
 import com.neurolink.registry.ModScreenHandlers;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -43,6 +47,7 @@ import org.lwjgl.glfw.GLFW;
 public class NeuroLinkClient implements ClientModInitializer {
     private static KeyBinding openGuiKey;
     private static KeyBinding activeAbilityKey;
+    private static boolean openConfigScreenNextTick = false;
 
     public static KeyBinding getOpenGuiKey() {
         return openGuiKey;
@@ -169,6 +174,7 @@ public class NeuroLinkClient implements ClientModInitializer {
         registerNetworkReceivers();
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            NeuroLinkConfigManager.clearServerSync();
             ClientProjectionState.reset();
             ClientProjectionTargetHandler.reset();
             ClientProjectileTrackingHandler.reset();
@@ -179,6 +185,11 @@ public class NeuroLinkClient implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (openConfigScreenNextTick) {
+                openConfigScreenNextTick = false;
+                client.setScreen(new NeuroLinkConfigScreen(client.currentScreen));
+                return;
+            }
             if (client.player == null) {
                 return;
             }
@@ -266,6 +277,15 @@ public class NeuroLinkClient implements ClientModInitializer {
     }
 
     private static void registerNetworkReceivers() {
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
+                dispatcher.register(ClientCommandManager.literal("neurolink")
+                        .then(ClientCommandManager.literal("config")
+                                .executes(ctx -> {
+                                    openConfigScreenNextTick = true;
+                                    return 1;
+                                })))
+        );
+
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.PROJECTION_STATE_S2C, (client, handler, buf, responseSender) -> {
             boolean projecting = buf.readBoolean();
             int entityId = buf.readInt();
@@ -295,6 +315,11 @@ public class NeuroLinkClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.SERVER_RULES_S2C, (client, handler, buf, responseSender) -> {
             boolean pvpEnabled = buf.readBoolean();
             client.execute(() -> ClientProjectileTrackingHandler.setServerPvpEnabled(pvpEnabled));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.CONFIG_SYNC_S2C, (client, handler, buf, responseSender) -> {
+            var snapshot = ModNetworking.readConfigSync(buf);
+            client.execute(() -> NeuroLinkConfigManager.applyServerSync(snapshot));
         });
 
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.VITAL_SCAN_S2C, (client, handler, buf, responseSender) -> {

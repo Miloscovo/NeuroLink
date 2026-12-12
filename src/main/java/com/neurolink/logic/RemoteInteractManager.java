@@ -3,6 +3,7 @@ package com.neurolink.logic;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.registry.ModTags;
 import com.neurolink.screen.NeuralInterfaceScreenHandler;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -122,7 +123,7 @@ public final class RemoteInteractManager {
             return;
         }
 
-        executeInteract(player, comp, equipped, world, pos, state, hit, RemoteInteractRules.MAX_INTERACT_RANGE);
+        executeInteract(player, comp, equipped, world, pos, state, hit, RemoteInteractRules.getMaxInteractRange());
     }
 
     public static boolean bindBlockTarget(ServerPlayerEntity player, BlockPos rawPos) {
@@ -182,7 +183,7 @@ public final class RemoteInteractManager {
         if (result.outcome() == RemoteInteractBindings.ToggleOutcome.FULL) {
             player.sendMessage(Text.translatable(
                     "message.neurolink.remote_interact_bind_full",
-                    RemoteInteractBindings.MAX_BINDINGS
+                    RemoteInteractBindings.getMaxBindings()
             ), true);
             return false;
         }
@@ -201,7 +202,7 @@ public final class RemoteInteractManager {
                     state.getBlock().getName(),
                     pos.getX(), pos.getY(), pos.getZ(),
                     result.updated().size(),
-                    RemoteInteractBindings.MAX_BINDINGS
+                    RemoteInteractBindings.getMaxBindings()
             ), true);
         } else {
             world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
@@ -338,9 +339,10 @@ public final class RemoteInteractManager {
             BlockHitResult hit,
             double maxKeepRange
     ) {
-        if (!player.isCreative() && !NeuralInterfaceItem.hasEnergy(equipped, RemoteInteractRules.INTERACT_ENERGY_COST)) {
+        int energyCost = RemoteInteractRules.getInteractEnergyCost();
+        if (!player.isCreative() && !NeuralInterfaceItem.hasEnergy(equipped, energyCost)) {
             player.sendMessage(Text.translatable("message.neurolink.remote_interact_no_energy",
-                    RemoteInteractRules.INTERACT_ENERGY_COST), true);
+                    energyCost), true);
             return;
         }
 
@@ -371,12 +373,12 @@ public final class RemoteInteractManager {
             return;
         }
 
-        if (!NeuralInterfaceItem.tryConsumeEnergy(player, comp, RemoteInteractRules.INTERACT_ENERGY_COST)) {
+        if (!NeuralInterfaceItem.tryConsumeEnergy(player, comp, energyCost)) {
             if (screenOpened) {
                 clearSession(player, true);
             }
             player.sendMessage(Text.translatable("message.neurolink.remote_interact_no_energy",
-                    RemoteInteractRules.INTERACT_ENERGY_COST), true);
+                    energyCost), true);
             return;
         }
 
@@ -392,7 +394,7 @@ public final class RemoteInteractManager {
     private static BlockHitResult raycastInteractRange(ServerPlayerEntity player) {
         Vec3d start = player.getEyePos();
         Vec3d look = player.getRotationVec(1.0f).normalize();
-        Vec3d end = start.add(look.multiply(RemoteInteractRules.MAX_INTERACT_RANGE));
+        Vec3d end = start.add(look.multiply(RemoteInteractRules.getMaxInteractRange()));
         return player.getWorld().raycast(new RaycastContext(
                 start,
                 end,
@@ -438,6 +440,9 @@ public final class RemoteInteractManager {
         }
         ItemStack equipped = comp.getEquippedInterface();
         if (!NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_INTERACT)) {
+            return false;
+        }
+        if (player.getWorld().getBlockState(session.primaryPos()).isIn(ModTags.Blocks.REMOTE_INTERACT_BLACKLIST)) {
             return false;
         }
         double distSq = player.getEyePos().squaredDistanceTo(Vec3d.ofCenter(session.primaryPos()));
