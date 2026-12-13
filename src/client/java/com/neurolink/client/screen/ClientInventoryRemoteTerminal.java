@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -33,6 +34,7 @@ import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.Nameable;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
@@ -350,7 +352,7 @@ public final class ClientInventoryRemoteTerminal {
         // Block name trimmed cleanly so it never touches the status badge
         int textLeft = rowX + 22;
         int nameMaxW = Math.max(16, badgeX - 4 - textLeft);
-        String rawName = status.blockName.getString();
+        String rawName = status.displayName.getString();
         String trimmedName = textRenderer.getWidth(rawName) > nameMaxW
                 ? textRenderer.trimToWidth(rawName, Math.max(8, nameMaxW - textRenderer.getWidth("..."))) + "..."
                 : rawName;
@@ -394,7 +396,12 @@ public final class ClientInventoryRemoteTerminal {
         TargetStatus status = evaluateTargetStatus(client, target, maxRange);
 
         List<Text> tooltip = new ArrayList<>();
-        tooltip.add(status.blockName.copy().formatted(Formatting.AQUA));
+        if (target.hasCustomName() || !status.defaultDisplayName.getString().equals(status.baseBlockName.getString())) {
+            tooltip.add(status.displayName.copy().formatted(Formatting.AQUA)
+                    .append(Text.literal(" [" + status.baseBlockName.getString() + "]").formatted(Formatting.DARK_AQUA)));
+        } else {
+            tooltip.add(status.displayName.copy().formatted(Formatting.AQUA));
+        }
         BlockPos pos = target.pos();
         tooltip.add(Text.literal("(" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + ")  " + target.dimensionId())
                 .formatted(Formatting.GRAY));
@@ -448,9 +455,24 @@ public final class ClientInventoryRemoteTerminal {
         }
         int bindingIndex = scrollOffset + visualRow;
 
-        if (button == 1 || (button == 0 && InventoryTerminalLayout.isUnbindButtonHit(mouseX, mouseY, panelX, panelY, visualRow, visibleCount))) {
+        boolean hitUnbindBtn = InventoryTerminalLayout.isUnbindButtonHit(mouseX, mouseY, panelX, panelY, visualRow, visibleCount);
+        if (hitUnbindBtn && (button == 0 || button == 1)) {
             sendIndexPacket(ModNetworking.UNBIND_REMOTE_INTERACT_C2S, bindingIndex);
             playClickSound();
+            return true;
+        }
+
+        if (button == 1 && screen != null && bindingIndex >= 0 && bindingIndex < bindings.size()) {
+            RemoteInteractBindings.BoundTarget target = bindings.get(bindingIndex);
+            TargetStatus status = evaluateTargetStatus(client, target, getSignalRange(equipped));
+            playClickSound();
+            client.setScreen(RemoteTargetNameScreen.forRename(
+                    screen,
+                    bindingIndex,
+                    target.customName(),
+                    status.defaultDisplayName,
+                    target.pos()
+            ));
             return true;
         }
 
@@ -578,15 +600,25 @@ public final class ClientInventoryRemoteTerminal {
             }
         }
 
-        Text blockName = block != null && block != Blocks.AIR
+        Text baseBlockName = block != null && block != Blocks.AIR
                 ? block.getName()
                 : Text.literal(target.blockId());
+        Text defaultDisplayName = baseBlockName;
+        if (chunkLoaded) {
+            BlockEntity be = world.getBlockEntity(target.pos());
+            if (be instanceof Nameable nameable && nameable.hasCustomName() && nameable.getCustomName() != null) {
+                defaultDisplayName = nameable.getCustomName();
+            }
+        }
+        Text displayName = target.hasCustomName() ? Text.literal(target.customName()) : defaultDisplayName;
         Item iconItem = block != null && block.asItem() != Items.AIR ? block.asItem() : Items.ENDER_CHEST;
         ItemStack iconStack = new ItemStack(iconItem);
 
         if (!sameDim || client.player == null) {
             return new TargetStatus(
-                    blockName,
+                    displayName,
+                    defaultDisplayName,
+                    baseBlockName,
                     iconStack,
                     Text.translatable("gui.neurolink.remote_terminal_wrong_dim"),
                     0xFFFF6B6B,
@@ -599,7 +631,9 @@ public final class ClientInventoryRemoteTerminal {
         int dist = (int) Math.round(Math.sqrt(distSq));
         if (!RemoteInteractRules.isWithinRangeSq(distSq, maxRange)) {
             return new TargetStatus(
-                    blockName,
+                    displayName,
+                    defaultDisplayName,
+                    baseBlockName,
                     iconStack,
                     Text.translatable("gui.neurolink.remote_terminal_far", dist),
                     0xFFF5B041,
@@ -611,7 +645,9 @@ public final class ClientInventoryRemoteTerminal {
 
         if (!chunkLoaded) {
             return new TargetStatus(
-                    blockName,
+                    displayName,
+                    defaultDisplayName,
+                    baseBlockName,
                     iconStack,
                     Text.translatable("gui.neurolink.remote_terminal_unloaded"),
                     0xFFF5B041,
@@ -621,7 +657,9 @@ public final class ClientInventoryRemoteTerminal {
         }
 
         return new TargetStatus(
-                blockName,
+                displayName,
+                defaultDisplayName,
+                baseBlockName,
                 iconStack,
                 Text.translatable("gui.neurolink.remote_terminal_dist", dist),
                 0xFF55EFC4,
@@ -632,7 +670,9 @@ public final class ClientInventoryRemoteTerminal {
     }
 
     private record TargetStatus(
-            Text blockName,
+            Text displayName,
+            Text defaultDisplayName,
+            Text baseBlockName,
             ItemStack iconStack,
             Text badgeText,
             int badgeColor,

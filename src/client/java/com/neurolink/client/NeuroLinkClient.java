@@ -11,6 +11,7 @@ import com.neurolink.client.render.TelekineticToolEntityRenderer;
 import com.neurolink.client.screen.NeuralChargerScreen;
 import com.neurolink.client.screen.NeuralInterfaceScreen;
 import com.neurolink.client.screen.NeuroLinkConfigScreen;
+import com.neurolink.client.screen.RemoteTargetNameScreen;
 import com.neurolink.entity.TelekineticToolEntity;
 import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.KeybindLabelFormatter.ShortKeyStrings;
@@ -320,6 +321,12 @@ public class NeuroLinkClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.CONFIG_SYNC_S2C, (client, handler, buf, responseSender) -> {
             var snapshot = ModNetworking.readConfigSync(buf);
             client.execute(() -> NeuroLinkConfigManager.applyServerSync(snapshot));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.OPEN_BIND_NAMING_S2C, (client, handler, buf, responseSender) -> {
+            var pos = buf.readBlockPos();
+            var defaultName = buf.readText();
+            client.execute(() -> client.setScreen(RemoteTargetNameScreen.forBind(pos, defaultName)));
         });
 
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.VITAL_SCAN_S2C, (client, handler, buf, responseSender) -> {

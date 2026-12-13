@@ -98,4 +98,59 @@ class RemoteInteractBindingsTest {
         assertEquals(RemoteInteractBindings.ToggleOutcome.UNBOUND, unbindOld.outcome());
         assertEquals(9, unbindOld.updated().size());
     }
+
+    @Test
+    void customNameSanitizationBindNewTargetAndRenameWorkflowBehaveCleanly() {
+        assertEquals("", RemoteInteractBindings.sanitizeCustomName(null));
+        assertEquals("", RemoteInteractBindings.sanitizeCustomName("   \n\t  "));
+        assertEquals("Main Vault", RemoteInteractBindings.sanitizeCustomName("  §bMain §lVault\n "));
+        assertEquals("§", "§"); // sanity no-op
+        String overlong = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_EXTRA";
+        String clamped = RemoteInteractBindings.sanitizeCustomName(overlong);
+        assertEquals(RemoteInteractBindings.MAX_CUSTOM_NAME_LENGTH, clamped.length());
+        assertEquals("ABCDEFGHIJKLMNOPQRSTUVWXYZ012345", clamped);
+
+        RemoteInteractBindings.ToggleResult boundNamed = RemoteInteractBindings.bindNewTarget(
+                List.of(),
+                "minecraft:overworld",
+                new BlockPos(12, 64, -8),
+                null,
+                "minecraft:chest",
+                "  §eOre Vault\r\n ",
+                6
+        );
+        assertEquals(RemoteInteractBindings.ToggleOutcome.BOUND, boundNamed.outcome());
+        assertNotNull(boundNamed.affected());
+        assertTrue(boundNamed.affected().hasCustomName());
+        assertEquals("Ore Vault", boundNamed.affected().customName());
+
+        // Duplicate bind on double-chest partner returns ALREADY_BOUND cleanly
+        RemoteInteractBindings.ToggleResult dupPartner = RemoteInteractBindings.bindNewTarget(
+                boundNamed.updated(),
+                "minecraft:overworld",
+                new BlockPos(13, 64, -8),
+                new BlockPos(12, 64, -8),
+                "minecraft:chest",
+                "Ignored",
+                6
+        );
+        assertEquals(RemoteInteractBindings.ToggleOutcome.ALREADY_BOUND, dupPartner.outcome());
+        assertEquals("Ore Vault", dupPartner.updated().get(0).customName());
+
+        // Rename valid index updates name; blank clears back to default
+        List<RemoteInteractBindings.BoundTarget> renamed = RemoteInteractBindings.renameAt(
+                boundNamed.updated(), 0, "  Nether Smeltery  "
+        );
+        assertEquals("Nether Smeltery", renamed.get(0).customName());
+        assertTrue(renamed.get(0).hasCustomName());
+
+        List<RemoteInteractBindings.BoundTarget> cleared = RemoteInteractBindings.renameAt(renamed, 0, "   ");
+        assertEquals("", cleared.get(0).customName());
+        assertFalse(cleared.get(0).hasCustomName());
+
+        // Out-of-bounds index leaves list unchanged
+        List<RemoteInteractBindings.BoundTarget> invalidIndex = RemoteInteractBindings.renameAt(cleared, 5, "Noop");
+        assertEquals(1, invalidIndex.size());
+        assertFalse(invalidIndex.get(0).hasCustomName());
+    }
 }

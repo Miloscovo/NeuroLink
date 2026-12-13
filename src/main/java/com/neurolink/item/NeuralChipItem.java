@@ -73,8 +73,11 @@ public class NeuralChipItem extends Item {
                     Identifier blockId = Identifier.tryParse(target.blockId());
                     Block block = blockId != null ? Registries.BLOCK.get(blockId) : null;
                     Text blockName = block != null ? block.getName() : Text.literal(target.blockId());
+                    Text label = target.hasCustomName()
+                            ? Text.literal(target.customName() + " [").append(blockName).append("]")
+                            : blockName;
                     tooltip.add(Text.literal(" - ")
-                            .append(blockName)
+                            .append(label)
                             .append(String.format(" (%d, %d, %d)",
                                     target.pos().getX(), target.pos().getY(), target.pos().getZ()))
                             .formatted(Formatting.DARK_AQUA));

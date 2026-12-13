@@ -23,6 +23,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
@@ -37,6 +38,8 @@ public final class ModNetworking {
     public static final Identifier REMOTE_INTERACT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "remote_interact");
     public static final Identifier OPEN_BOUND_INTERACT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "open_bound_interact");
     public static final Identifier UNBIND_REMOTE_INTERACT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "unbind_remote_interact");
+    public static final Identifier BIND_REMOTE_INTERACT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "bind_remote_interact");
+    public static final Identifier RENAME_REMOTE_INTERACT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "rename_remote_interact");
     public static final Identifier TELEKINETIC_PULL_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_pull");
     public static final Identifier TELEKINETIC_TOOL_TOGGLE_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_tool_toggle");
     public static final Identifier TELEKINETIC_TOOL_RETARGET_C2S = new Identifier(NeuroLinkMod.MOD_ID, "telekinetic_tool_retarget");
@@ -50,6 +53,7 @@ public final class ModNetworking {
     public static final Identifier BODY_ATTACK_ALERT_S2C = new Identifier(NeuroLinkMod.MOD_ID, "body_attack_alert");
     public static final Identifier SERVER_RULES_S2C = new Identifier(NeuroLinkMod.MOD_ID, "server_rules");
     public static final Identifier CONFIG_SYNC_S2C = new Identifier(NeuroLinkMod.MOD_ID, "config_sync");
+    public static final Identifier OPEN_BIND_NAMING_S2C = new Identifier(NeuroLinkMod.MOD_ID, "open_bind_naming");
     public static final Identifier VITAL_SCAN_S2C = new Identifier(NeuroLinkMod.MOD_ID, "vital_scan_result");
 
     private ModNetworking() {
@@ -95,6 +99,18 @@ public final class ModNetworking {
         ServerPlayNetworking.registerGlobalReceiver(UNBIND_REMOTE_INTERACT_C2S, (server, player, handler, buf, responseSender) -> {
             int bindingIndex = buf.readableBytes() >= 4 ? buf.readInt() : -1;
             server.execute(() -> RemoteInteractManager.unbindTarget(player, bindingIndex));
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(BIND_REMOTE_INTERACT_C2S, (server, player, handler, buf, responseSender) -> {
+            BlockPos pos = buf.readBlockPos();
+            String customName = buf.readString(64);
+            server.execute(() -> RemoteInteractManager.confirmBindTarget(player, pos, customName));
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(RENAME_REMOTE_INTERACT_C2S, (server, player, handler, buf, responseSender) -> {
+            int bindingIndex = buf.readableBytes() >= 4 ? buf.readInt() : -1;
+            String customName = buf.readString(64);
+            server.execute(() -> RemoteInteractManager.renameTarget(player, bindingIndex, customName));
         });
 
         ServerPlayNetworking.registerGlobalReceiver(TELEKINETIC_PULL_C2S, (server, player, handler, buf, responseSender) -> {
@@ -205,6 +221,16 @@ public final class ModNetworking {
 
     public static NeuroLinkConfig.ServerSyncSnapshot readConfigSync(PacketByteBuf buf) {
         return NeuroLinkConfig.ServerSyncSnapshot.readFromBuf(buf);
+    }
+
+    public static void sendOpenBindNaming(ServerPlayerEntity player, BlockPos pos, Text defaultName) {
+        if (player == null || pos == null) {
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeBlockPos(pos);
+        buf.writeText(defaultName != null ? defaultName : Text.empty());
+        ServerPlayNetworking.send(player, OPEN_BIND_NAMING_S2C, buf);
     }
 
     public static void sendVitalScanResult(ServerPlayerEntity player, ScanPayload payload) {

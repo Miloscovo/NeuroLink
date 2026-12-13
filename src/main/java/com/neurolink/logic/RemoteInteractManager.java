@@ -3,6 +3,7 @@ package com.neurolink.logic;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.network.ModNetworking;
 import com.neurolink.registry.ModTags;
 import com.neurolink.screen.NeuralInterfaceScreenHandler;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
@@ -14,6 +15,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ChestBlock;
 import net.minecraft.block.DoubleBlockProperties;
+import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
@@ -28,6 +30,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.Nameable;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
@@ -165,15 +168,91 @@ public final class RemoteInteractManager {
 
         String dimId = world.getRegistryKey().getValue().toString();
         BlockPos partnerPos = resolveDoubleChestPartner(world, pos, state);
+        List<RemoteInteractBindings.BoundTarget> existing = RemoteInteractBindings.readFromEquippedInterface(equipped);
+        int matchIdx = RemoteInteractBindings.findBindingIndex(existing, dimId, pos, partnerPos);
+
+        if (matchIdx >= 0) {
+            AtomicReference<RemoteInteractBindings.BoundTarget> removedRef = new AtomicReference<>();
+            boolean mutated = RemoteInteractBindings.mutateInstalledBindings(equipped, cur -> {
+                int curIdx = RemoteInteractBindings.findBindingIndex(cur, dimId, pos, partnerPos);
+                if (curIdx < 0) {
+                    return null;
+                }
+                removedRef.set(cur.get(curIdx));
+                return RemoteInteractBindings.removeAt(cur, curIdx);
+            });
+            if (!mutated || removedRef.get() == null) {
+                return false;
+            }
+            comp.sync();
+            syncOpenInterfaceScreen(player);
+            RemoteInteractBindings.BoundTarget removed = removedRef.get();
+            Text unboundName = resolveTargetDisplayName(world, removed);
+            world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+                    SoundCategory.PLAYERS, 0.55f, 0.9f);
+            player.sendMessage(Text.translatable(
+                    "message.neurolink.remote_interact_unbound",
+                    unboundName
+            ), true);
+            return true;
+        }
+
+        int maxBindings = RemoteInteractBindings.getMaxBindings();
+        if (existing.size() >= maxBindings) {
+            player.sendMessage(Text.translatable(
+                    "message.neurolink.remote_interact_bind_full",
+                    maxBindings
+            ), true);
+            return false;
+        }
+
+        Text suggestedName = resolveBlockDefaultDisplayName(world, pos, state);
+        ModNetworking.sendOpenBindNaming(player, pos, suggestedName);
+        return true;
+    }
+
+    public static boolean confirmBindTarget(ServerPlayerEntity player, BlockPos rawPos, String customName) {
+        if (player == null || player.isDisconnected() || rawPos == null) {
+            return false;
+        }
+        PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
+        if (comp.isProjecting() || player.isSpectator()) {
+            return false;
+        }
+        ItemStack equipped = comp.getEquippedInterface();
+        if (!NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_INTERACT)) {
+            player.sendMessage(Text.translatable("message.neurolink.connector_need_chip"), true);
+            return false;
+        }
+
+        BlockPos pos = rawPos.toImmutable();
+        ServerWorld world = player.getServerWorld();
+        if (!world.isChunkLoaded(pos) || player.getEyePos().squaredDistanceTo(Vec3d.ofCenter(pos)) > 100.0) {
+            player.sendMessage(Text.translatable("message.neurolink.remote_interact_target_missing"), true);
+            return false;
+        }
+        BlockState state = world.getBlockState(pos);
+        if (!RemoteInteractRules.isBindableGuiBlock(world, pos, state)) {
+            player.sendMessage(Text.translatable("message.neurolink.remote_interact_bind_invalid"), true);
+            return false;
+        }
+        if (!world.canPlayerModifyAt(player, pos)) {
+            player.sendMessage(Text.translatable("message.neurolink.action_protected"), true);
+            return false;
+        }
+
+        String dimId = world.getRegistryKey().getValue().toString();
+        BlockPos partnerPos = resolveDoubleChestPartner(world, pos, state);
         String blockId = Registries.BLOCK.getId(state.getBlock()).toString();
+        String sanitizedName = RemoteInteractBindings.sanitizeCustomName(customName);
         AtomicReference<RemoteInteractBindings.ToggleResult> outcomeRef = new AtomicReference<>();
 
         boolean mutated = RemoteInteractBindings.mutateInstalledBindings(equipped, existing -> {
-            RemoteInteractBindings.ToggleResult result = RemoteInteractBindings.toggleBinding(
-                    existing, dimId, pos, partnerPos, blockId
+            RemoteInteractBindings.ToggleResult result = RemoteInteractBindings.bindNewTarget(
+                    existing, dimId, pos, partnerPos, blockId, sanitizedName
             );
             outcomeRef.set(result);
-            return result.outcome() == RemoteInteractBindings.ToggleOutcome.FULL ? null : result.updated();
+            return result.outcome() == RemoteInteractBindings.ToggleOutcome.BOUND ? result.updated() : null;
         });
 
         RemoteInteractBindings.ToggleResult result = outcomeRef.get();
@@ -187,32 +266,62 @@ public final class RemoteInteractManager {
             ), true);
             return false;
         }
-        if (!mutated) {
+        if (!mutated || result.outcome() != RemoteInteractBindings.ToggleOutcome.BOUND) {
             return false;
         }
 
         comp.sync();
         syncOpenInterfaceScreen(player);
+        world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE,
+                SoundCategory.PLAYERS, 0.6f, 1.45f);
+        Text shownName = result.affected() != null && result.affected().hasCustomName()
+                ? Text.literal(result.affected().customName())
+                : resolveBlockDefaultDisplayName(world, pos, state);
+        player.sendMessage(Text.translatable(
+                "message.neurolink.remote_interact_bound",
+                shownName,
+                pos.getX(), pos.getY(), pos.getZ(),
+                result.updated().size(),
+                RemoteInteractBindings.getMaxBindings()
+        ), true);
+        return true;
+    }
 
-        if (result.outcome() == RemoteInteractBindings.ToggleOutcome.BOUND) {
-            world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE,
-                    SoundCategory.PLAYERS, 0.6f, 1.45f);
+    public static void renameTarget(ServerPlayerEntity player, int index, String rawCustomName) {
+        if (player == null || player.isDisconnected() || index < 0) {
+            return;
+        }
+        PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
+        ItemStack equipped = comp.getEquippedInterface();
+        if (!NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_INTERACT)) {
+            return;
+        }
+        String sanitized = RemoteInteractBindings.sanitizeCustomName(rawCustomName);
+        AtomicReference<RemoteInteractBindings.BoundTarget> renamedRef = new AtomicReference<>();
+        boolean mutated = RemoteInteractBindings.mutateInstalledBindings(equipped, existing -> {
+            if (index >= existing.size()) {
+                return null;
+            }
+            List<RemoteInteractBindings.BoundTarget> updated = RemoteInteractBindings.renameAt(existing, index, sanitized);
+            renamedRef.set(updated.get(index));
+            return updated;
+        });
+        if (!mutated || renamedRef.get() == null) {
+            return;
+        }
+
+        comp.sync();
+        syncOpenInterfaceScreen(player);
+        player.getWorld().playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+                SoundCategory.PLAYERS, 0.5f, 1.3f);
+        if (sanitized.isEmpty()) {
             player.sendMessage(Text.translatable(
-                    "message.neurolink.remote_interact_bound",
-                    state.getBlock().getName(),
-                    pos.getX(), pos.getY(), pos.getZ(),
-                    result.updated().size(),
-                    RemoteInteractBindings.getMaxBindings()
+                    "message.neurolink.remote_interact_rename_cleared",
+                    resolveTargetDisplayName(player.getServerWorld(), renamedRef.get())
             ), true);
         } else {
-            world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
-                    SoundCategory.PLAYERS, 0.55f, 0.9f);
-            player.sendMessage(Text.translatable(
-                    "message.neurolink.remote_interact_unbound",
-                    state.getBlock().getName()
-            ), true);
+            player.sendMessage(Text.translatable("message.neurolink.remote_interact_renamed", sanitized), true);
         }
-        return true;
     }
 
     public static void openBoundTarget(ServerPlayerEntity player, int index) {
@@ -292,12 +401,40 @@ public final class RemoteInteractManager {
         comp.sync();
         syncOpenInterfaceScreen(player);
         RemoteInteractBindings.BoundTarget removed = removedRef.get();
-        Identifier blockId = Identifier.tryParse(removed.blockId());
-        Block block = blockId != null ? Registries.BLOCK.get(blockId) : null;
-        Text blockName = block != null ? block.getName() : Text.literal(removed.blockId());
+        Text blockName = resolveTargetDisplayName(player.getServerWorld(), removed);
         player.getWorld().playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
                 SoundCategory.PLAYERS, 0.5f, 0.9f);
         player.sendMessage(Text.translatable("message.neurolink.remote_interact_unbound", blockName), true);
+    }
+
+    private static Text resolveBlockDefaultDisplayName(ServerWorld world, BlockPos pos, BlockState state) {
+        if (world != null && pos != null && world.isChunkLoaded(pos)) {
+            BlockEntity be = world.getBlockEntity(pos);
+            if (be instanceof Nameable nameable && nameable.hasCustomName() && nameable.getCustomName() != null) {
+                return nameable.getCustomName();
+            }
+        }
+        return state != null ? state.getBlock().getName() : Text.empty();
+    }
+
+    private static Text resolveTargetDisplayName(ServerWorld world, RemoteInteractBindings.BoundTarget target) {
+        if (target == null) {
+            return Text.empty();
+        }
+        if (target.hasCustomName()) {
+            return Text.literal(target.customName());
+        }
+        if (world != null
+                && world.getRegistryKey().getValue().toString().equals(target.dimensionId())
+                && world.isChunkLoaded(target.pos())) {
+            BlockEntity be = world.getBlockEntity(target.pos());
+            if (be instanceof Nameable nameable && nameable.hasCustomName() && nameable.getCustomName() != null) {
+                return nameable.getCustomName();
+            }
+        }
+        Identifier blockId = Identifier.tryParse(target.blockId());
+        Block block = blockId != null ? Registries.BLOCK.get(blockId) : null;
+        return block != null ? block.getName() : Text.literal(target.blockId());
     }
 
     public static boolean isAuthorizedRemoteSession(PlayerEntity player, World world, BlockPos pos) {
