@@ -52,10 +52,8 @@ public class NeuralChargerBlock extends BlockWithEntity {
             {1.0, 0.0, 1.0, 15.0, 2.0, 15.0},     // Pedestal base foot
             {1.5, 2.0, 1.3, 14.5, 6.8, 14.6},     // Main body, corner pillars, front bezel, rear heatsink, deck bevel
             {4.0, 6.8, 4.0, 12.0, 7.6, 12.0},     // Magnetic pad well & induction core
-            {1.0, 2.0, 6.0, 3.0, 9.5, 10.0},      // Left coil mount
-            {13.0, 2.0, 6.0, 15.0, 9.5, 10.0},    // Right coil mount
-            {1.4, 9.5, 6.6, 4.2, 13.8, 9.4},      // Left arc probe & emitter tip
-            {11.8, 9.5, 6.6, 14.6, 13.8, 9.4}     // Right arc probe & emitter tip
+            {1.0, 2.0, 6.0, 3.0, 6.5, 10.0},      // Left flush terminal
+            {13.0, 2.0, 6.0, 15.0, 6.5, 10.0}     // Right flush terminal
     };
 
     private static final Map<Direction, VoxelShape> SHAPES_BY_FACING = buildShapesByFacing();

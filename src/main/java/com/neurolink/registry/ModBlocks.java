@@ -26,7 +26,7 @@ public final class ModBlocks {
                     .strength(3.5f, 6.0f)
                     .requiresTool()
                     .nonOpaque()
-                    .sounds(BlockSoundGroup.COPPER)
+                    .sounds(BlockSoundGroup.METAL)
                     .luminance(state -> state.get(NeuralChargerBlock.CHARGING) ? 10 : 0))
     );
 
