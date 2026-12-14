@@ -8,6 +8,7 @@ import com.neurolink.logic.NeuralEnergyRules;
 import com.neurolink.logic.NeuralInterfaceSpec;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.logic.RemoteInteractManager;
+import com.neurolink.logic.VirtualSpaceManager;
 import net.minecraft.client.item.TooltipContext;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -78,7 +79,7 @@ public class NeuralInterfaceItem extends Item {
         }
 
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(user);
-        if (comp.isProjecting()) {
+        if (comp.isProjecting() || comp.isDivingVirtualSpace()) {
             return TypedActionResult.fail(held);
         }
 
@@ -90,6 +91,7 @@ public class NeuralInterfaceItem extends Item {
         user.setStackInHand(hand, previous);
         if (user instanceof ServerPlayerEntity serverPlayer) {
             NeuralProjectionManager.onEquipmentChanged(serverPlayer);
+            VirtualSpaceManager.onEquipmentChanged(serverPlayer);
             RemoteInteractManager.onEquipmentChanged(serverPlayer);
         }
 

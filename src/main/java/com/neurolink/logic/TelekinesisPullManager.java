@@ -87,7 +87,7 @@ public final class TelekinesisPullManager {
         }
 
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting()) {
+        if (comp.isProjecting() || VirtualSpaceManager.isInVirtualSpace(player)) {
             return;
         }
 

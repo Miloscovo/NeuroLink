@@ -53,6 +53,16 @@ public final class ModItems {
             new NeuralChipItem(NeuralChipType.REMOTE_INTERACT, new Item.Settings())
     );
 
+    public static final NeuralChipItem CHIP_NEURAL_DIVE = register(
+            NeuralChipType.NEURAL_DIVE.id(),
+            new NeuralChipItem(NeuralChipType.NEURAL_DIVE, new Item.Settings())
+    );
+
+    public static final NeuralChipItem CHIP_SPATIAL_IMPRINT = register(
+            NeuralChipType.SPATIAL_IMPRINT.id(),
+            new NeuralChipItem(NeuralChipType.SPATIAL_IMPRINT, new Item.Settings())
+    );
+
     public static final NeuralChipItem CHIP_ASSAULT_HIJACK = register(
             NeuralChipType.ASSAULT_HIJACK.id(),
             new NeuralChipItem(NeuralChipType.ASSAULT_HIJACK, new Item.Settings())
@@ -84,6 +94,8 @@ public final class ModItems {
                         entries.add(CHIP_REMOTE_WORK);
                         entries.add(CHIP_LIGHT_LINK);
                         entries.add(CHIP_REMOTE_INTERACT);
+                        entries.add(CHIP_NEURAL_DIVE);
+                        entries.add(CHIP_SPATIAL_IMPRINT);
                         entries.add(CHIP_ASSAULT_HIJACK);
                         entries.add(CHIP_PROJECTILE_TRACKING);
                     })

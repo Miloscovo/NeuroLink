@@ -150,7 +150,7 @@ public final class TelekineticOperationManager {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting()) {
+        if (comp.isProjecting() || VirtualSpaceManager.isInVirtualSpace(player)) {
             return;
         }
 
@@ -223,7 +223,7 @@ public final class TelekineticOperationManager {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting() || !comp.hasActiveTool() || player.isSpectator()) {
+        if (comp.isProjecting() || !comp.hasActiveTool() || player.isSpectator() || VirtualSpaceManager.isInVirtualSpace(player)) {
             return;
         }
         ItemStack equipped = comp.getEquippedInterface();

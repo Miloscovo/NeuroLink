@@ -6,6 +6,7 @@ import com.neurolink.client.ClientProjectionState;
 import com.neurolink.client.ClientProjectionTargetHandler;
 import com.neurolink.client.ClientRemoteInteractHandler;
 import com.neurolink.client.ClientTelekinesisHandler;
+import com.neurolink.client.ClientVirtualSpaceState;
 import com.neurolink.client.NeuroLinkClient;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.config.NeuroLinkConfigManager;
@@ -209,8 +210,9 @@ public final class CrosshairArRenderer {
         float dtSec = dtMs / 1000.0f;
 
         boolean projecting = ClientProjectionState.isProjecting();
+        boolean inVirtualSpace = ClientVirtualSpaceState.isInVirtualSpace(client);
         boolean hasPower = NeuralInterfaceItem.getEnergy(equipped) > 0;
-        LivingEntity aimedVital = (!projecting && hasPower)
+        LivingEntity aimedVital = (!projecting && !inVirtualSpace && hasPower)
                 ? ClientProjectionTargetHandler.scanLivingTarget(client, VITAL_SCAN_RANGE, tickDelta)
                 : null;
         LivingEntity vitalTarget = (aimedVital != null && aimedVital.getId() == activeScannedEntityId)
@@ -230,6 +232,7 @@ public final class CrosshairArRenderer {
         boolean hasAimedProjMob = ClientProjectionTargetHandler.getAimedControllableMob() != null;
         boolean showActionCards = NeuroLinkConfigManager.getActive().client().showCrosshairActionCards();
         boolean suppressActionCard = projecting
+                || inVirtualSpace
                 || !showActionCards
                 || com.neurolink.logic.NeuralActionPriority.shouldSuppressSecondaryActionCard(
                         isSneaking, hasOperationChip, hasTrackingSwitch, hasAimedProjMob

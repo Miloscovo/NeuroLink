@@ -8,8 +8,10 @@ import com.neurolink.logic.MobControlExecutor;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.logic.ProjectileTrackingManager;
 import com.neurolink.logic.RemoteInteractManager;
+import com.neurolink.logic.SpatialImprintManager;
 import com.neurolink.logic.TelekinesisPullManager;
 import com.neurolink.logic.TelekineticOperationManager;
+import com.neurolink.logic.VirtualSpaceManager;
 import com.neurolink.logic.VitalScanManager;
 import com.neurolink.logic.VitalScanMath;
 import com.neurolink.logic.VitalScanMath.EffectEntry;
@@ -46,6 +48,9 @@ public final class ModNetworking {
     public static final Identifier SET_TRACKING_TARGET_C2S = new Identifier(NeuroLinkMod.MOD_ID, "set_tracking_target");
     public static final Identifier CONTROL_INPUT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "control_input");
     public static final Identifier VITAL_SCAN_C2S = new Identifier(NeuroLinkMod.MOD_ID, "vital_scan");
+    public static final Identifier NEURAL_DIVE_C2S = new Identifier(NeuroLinkMod.MOD_ID, "neural_dive");
+    public static final Identifier IMPRINT_REGION_C2S = new Identifier(NeuroLinkMod.MOD_ID, "imprint_region");
+    public static final Identifier VIRTUAL_SPACE_BUILD_ACTION_C2S = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_build_action");
 
     public static final Identifier PROJECTION_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_state");
     public static final Identifier PROJECTION_TELEMETRY_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_telemetry");
@@ -55,6 +60,7 @@ public final class ModNetworking {
     public static final Identifier CONFIG_SYNC_S2C = new Identifier(NeuroLinkMod.MOD_ID, "config_sync");
     public static final Identifier OPEN_BIND_NAMING_S2C = new Identifier(NeuroLinkMod.MOD_ID, "open_bind_naming");
     public static final Identifier VITAL_SCAN_S2C = new Identifier(NeuroLinkMod.MOD_ID, "vital_scan_result");
+    public static final Identifier VIRTUAL_SPACE_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_state");
 
     private ModNetworking() {
     }
@@ -149,6 +155,20 @@ public final class ModNetworking {
             int targetEntityId = buf.readableBytes() >= 4 ? buf.readInt() : -1;
             server.execute(() -> VitalScanManager.handleScanRequest(player, targetEntityId));
         });
+
+        ServerPlayNetworking.registerGlobalReceiver(NEURAL_DIVE_C2S, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> VirtualSpaceManager.toggleDive(player))
+        );
+
+        ServerPlayNetworking.registerGlobalReceiver(IMPRINT_REGION_C2S, (server, player, handler, buf, responseSender) -> {
+            BlockPos p1 = buf.readBlockPos();
+            BlockPos p2 = buf.readBlockPos();
+            server.execute(() -> SpatialImprintManager.handleImprintRequest(player, p1, p2));
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(VIRTUAL_SPACE_BUILD_ACTION_C2S, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> SpatialImprintManager.toggleClearOrReproduce(player))
+        );
     }
 
     public static void sendProjectionState(
@@ -231,6 +251,16 @@ public final class ModNetworking {
         buf.writeBlockPos(pos);
         buf.writeText(defaultName != null ? defaultName : Text.empty());
         ServerPlayNetworking.send(player, OPEN_BIND_NAMING_S2C, buf);
+    }
+
+    public static void sendVirtualSpaceState(ServerPlayerEntity player, boolean inVirtualSpace, int slotIndex) {
+        if (player == null) {
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeBoolean(inVirtualSpace);
+        buf.writeInt(slotIndex);
+        ServerPlayNetworking.send(player, VIRTUAL_SPACE_STATE_S2C, buf);
     }
 
     public static void sendVitalScanResult(ServerPlayerEntity player, ScanPayload payload) {

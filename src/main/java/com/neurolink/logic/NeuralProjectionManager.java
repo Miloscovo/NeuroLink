@@ -162,6 +162,9 @@ public final class NeuralProjectionManager {
     }
 
     public static void startRemoteProjection(ServerPlayerEntity player, int targetEntityId) {
+        if (player == null || VirtualSpaceManager.isInVirtualSpace(player)) {
+            return;
+        }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
         if (comp.isProjecting()) {
             disconnectProjection(player, false);

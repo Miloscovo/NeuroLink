@@ -6,6 +6,7 @@ import com.neurolink.component.ModComponents;
 import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.client.render.NeuralBodyEntityRenderer;
 import com.neurolink.client.render.NeuralChargerBlockEntityRenderer;
+import com.neurolink.client.render.SpatialSelectionRenderer;
 import com.neurolink.client.render.TelekineticBlockHighlightRenderer;
 import com.neurolink.client.render.TelekineticToolEntityRenderer;
 import com.neurolink.client.screen.NeuralChargerScreen;
@@ -48,6 +49,7 @@ import org.lwjgl.glfw.GLFW;
 public class NeuroLinkClient implements ClientModInitializer {
     private static KeyBinding openGuiKey;
     private static KeyBinding activeAbilityKey;
+    private static KeyBinding neuralDiveKey;
     private static boolean openConfigScreenNextTick = false;
 
     public static KeyBinding getOpenGuiKey() {
@@ -56,6 +58,10 @@ public class NeuroLinkClient implements ClientModInitializer {
 
     public static KeyBinding getActiveAbilityKey() {
         return activeAbilityKey;
+    }
+
+    public static KeyBinding getNeuralDiveKey() {
+        return neuralDiveKey;
     }
 
     public static String getKeyLabel(KeyBinding key, String fallback) {
@@ -101,6 +107,7 @@ public class NeuroLinkClient implements ClientModInitializer {
         com.neurolink.client.render.NeuralInterfaceRenderers.register();
         HudRenderCallback.EVENT.register(NeuralHudOverlay::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(TelekineticBlockHighlightRenderer::render);
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(SpatialSelectionRenderer::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(com.neurolink.client.render.ProjectileTrackingReticleRenderer::render);
 
         openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -113,6 +120,12 @@ public class NeuroLinkClient implements ClientModInitializer {
                 "key.neurolink.active_ability",
                 InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_R,
+                "key.categories.neurolink"
+        ));
+        neuralDiveKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.neurolink.neural_dive",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_V,
                 "key.categories.neurolink"
         ));
         KeybindLabelFormatter.setClientProvider(new KeybindLabelFormatter.KeyLabelProvider() {
@@ -169,6 +182,11 @@ public class NeuroLinkClient implements ClientModInitializer {
                         shorts
                 );
             }
+
+            @Override
+            public String neuralDiveKey() {
+                return formatKeyBinding(neuralDiveKey, "V", getLocalizedShortStrings());
+            }
         });
         TelekineticToolEntity.setClientTrailColorResolver(ClientOperationHandler::getToolOutlineColor);
 
@@ -177,6 +195,8 @@ public class NeuroLinkClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             NeuroLinkConfigManager.clearServerSync();
             ClientProjectionState.reset();
+            ClientVirtualSpaceState.reset();
+            ClientSpatialImprintHandler.reset();
             ClientProjectionTargetHandler.reset();
             ClientProjectileTrackingHandler.reset();
             ClientTelekinesisHandler.reset();
@@ -199,9 +219,17 @@ public class NeuroLinkClient implements ClientModInitializer {
             ClientTelekinesisHandler.tick(client);
             ClientRemoteInteractHandler.tick(client);
             ClientOperationHandler.tick(client);
+            ClientSpatialImprintHandler.tick(client);
             while (openGuiKey.wasPressed()) {
                 if (!ClientProjectionState.isProjecting() && !client.player.isSpectator()) {
                     ClientPlayNetworking.send(ModNetworking.OPEN_GUI_C2S, PacketByteBufs.empty());
+                }
+            }
+            while (neuralDiveKey.wasPressed()) {
+                if (isSneakModifierPressed(client)) {
+                    ClientSpatialImprintHandler.onSneakDiveKeyPressed(client);
+                } else if (!ClientProjectionState.isProjecting() && !client.player.isSpectator()) {
+                    ClientPlayNetworking.send(ModNetworking.NEURAL_DIVE_C2S, PacketByteBufs.empty());
                 }
             }
             while (activeAbilityKey.wasPressed()) {
@@ -209,6 +237,9 @@ public class NeuroLinkClient implements ClientModInitializer {
                     PacketByteBuf buf = PacketByteBufs.create();
                     buf.writeInt(-1);
                     ClientPlayNetworking.send(ModNetworking.TOGGLE_PROJECTION_C2S, buf);
+                    continue;
+                }
+                if (ClientVirtualSpaceState.isInVirtualSpace(client)) {
                     continue;
                 }
 
@@ -332,6 +363,12 @@ public class NeuroLinkClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.VITAL_SCAN_S2C, (client, handler, buf, responseSender) -> {
             var payload = ModNetworking.readVitalScanPayload(buf);
             client.execute(() -> CrosshairArRenderer.onVitalScanResult(payload));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.VIRTUAL_SPACE_STATE_S2C, (client, handler, buf, responseSender) -> {
+            boolean inVirtual = buf.readBoolean();
+            int slotIndex = buf.readInt();
+            client.execute(() -> ClientVirtualSpaceState.onStatePacket(inVirtual, slotIndex));
         });
     }
 }

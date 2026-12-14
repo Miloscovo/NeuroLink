@@ -21,7 +21,10 @@
     "SpellcastingIllagerEntityAccessor",
     "TrapdoorBlockAccessor",
     "TridentEntityAccessor",
-    "VexEntityAccessor"
+    "VexEntityAccessor",
+    "VirtualSpaceFireBlockMixin",
+    "VirtualSpaceFlowableFluidMixin",
+    "VirtualSpaceLavaFluidMixin"
   ],
   "injectors": {
     "defaultRequire": 1

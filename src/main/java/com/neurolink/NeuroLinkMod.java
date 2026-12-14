@@ -8,8 +8,10 @@ import com.neurolink.logic.ProjectileTrackingManager;
 import com.neurolink.logic.RemoteInteractManager;
 import com.neurolink.logic.TelekinesisPullManager;
 import com.neurolink.logic.TelekineticOperationManager;
+import com.neurolink.logic.VirtualSpaceManager;
 import com.neurolink.network.ModNetworking;
 import com.neurolink.registry.ModBlocks;
+import com.neurolink.registry.ModDimensions;
 import com.neurolink.registry.ModEntities;
 import com.neurolink.registry.ModItems;
 import com.neurolink.registry.ModRecipes;
@@ -33,18 +35,21 @@ public class NeuroLinkMod implements ModInitializer {
         NeuroLinkConfigManager.loadLocal();
         ModItems.register();
         ModBlocks.register();
+        ModDimensions.register();
         ModEntities.register();
         ModRecipes.register();
         ModScreenHandlers.register();
         ModNetworking.registerServerReceivers();
         NeuralChargerBlock.registerEvents();
         NeuralProjectionManager.registerEvents();
+        VirtualSpaceManager.registerEvents();
         TelekinesisPullManager.registerEvents();
         TelekineticOperationManager.registerEvents();
         RemoteInteractManager.registerEvents();
         ProjectileTrackingManager.registerEvents();
         NeuralInterfaceScreenHandler.setEquipmentChangeListener(player -> {
             NeuralProjectionManager.onEquipmentChanged(player);
+            VirtualSpaceManager.onEquipmentChanged(player);
             RemoteInteractManager.onEquipmentChanged(player);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " A ",
+    "QRQ",
+    "IPI"
+  ],
+  "key": {
+    "A": { "item": "minecraft:amethyst_shard" },
+    "Q": { "item": "minecraft:quartz" },
+    "R": { "item": "minecraft:redstone" },
+    "I": { "item": "minecraft:iron_ingot" },
+    "P": { "item": "minecraft:ender_pearl" }
+  },
+  "result": {
+    "item": "neurolink:chip_spatial_imprint",
+    "count": 1
+  }
+}

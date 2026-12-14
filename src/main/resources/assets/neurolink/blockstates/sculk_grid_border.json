@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "neurolink:block/sculk_grid_border"
+    }
+  }
+}

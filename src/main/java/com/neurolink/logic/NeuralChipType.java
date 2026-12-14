@@ -8,6 +8,8 @@ public enum NeuralChipType {
     REMOTE_WORK("chip_remote_work", 1, 2),
     LIGHT_LINK("chip_light_link", 2, 2),
     REMOTE_INTERACT("chip_remote_interact", 2, 2),
+    NEURAL_DIVE("chip_neural_dive", 2, 2),
+    SPATIAL_IMPRINT("chip_spatial_imprint", 2, 2),
     ASSAULT_HIJACK("chip_assault_hijack", 3, 3),
     PROJECTILE_TRACKING("chip_projectile_tracking", 3, 3);
 

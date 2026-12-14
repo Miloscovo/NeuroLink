@@ -1,7 +1,9 @@
 package com.neurolink.mixin;
 
 import com.neurolink.component.ModComponents;
+import com.neurolink.logic.VirtualSpaceManager;
 import net.minecraft.network.packet.c2s.play.*;
+import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -32,6 +34,10 @@ public abstract class ServerPlayNetworkHandlerMixin {
         return player != null && ModComponents.PLAYER_NEURAL.get(player).isProjecting();
     }
 
+    private boolean neurolink$isInVirtualSpace() {
+        return player != null && VirtualSpaceManager.isInVirtualSpace(player);
+    }
+
     @Inject(method = "tick", at = @At("HEAD"))
     private void neurolink$resetFloatingTicks(CallbackInfo ci) {
         if (neurolink$isProjecting()) {
@@ -54,6 +60,19 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void neurolink$blockPlayerAction(PlayerActionC2SPacket packet, CallbackInfo ci) {
         if (neurolink$isProjecting()) {
             ci.cancel();
+            return;
+        }
+        if (neurolink$isInVirtualSpace()) {
+            PlayerActionC2SPacket.Action action = packet.getAction();
+            if (action == PlayerActionC2SPacket.Action.DROP_ITEM
+                    || action == PlayerActionC2SPacket.Action.DROP_ALL_ITEMS) {
+                player.currentScreenHandler.syncState();
+                ci.cancel();
+            } else if (action == PlayerActionC2SPacket.Action.START_DESTROY_BLOCK
+                    || action == PlayerActionC2SPacket.Action.ABORT_DESTROY_BLOCK
+                    || action == PlayerActionC2SPacket.Action.STOP_DESTROY_BLOCK) {
+                ci.cancel();
+            }
         }
     }
 
@@ -88,6 +107,12 @@ public abstract class ServerPlayNetworkHandlerMixin {
     @Inject(method = "onClickSlot", at = @At("HEAD"), cancellable = true)
     private void neurolink$restrictInventoryClicks(ClickSlotC2SPacket packet, CallbackInfo ci) {
         if (neurolink$isProjecting()) {
+            ci.cancel();
+            return;
+        }
+        if (neurolink$isInVirtualSpace()
+                && (packet.getActionType() == SlotActionType.THROW || packet.getSlot() == -999)) {
+            player.currentScreenHandler.syncState();
             ci.cancel();
         }
     }

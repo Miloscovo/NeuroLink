@@ -16,7 +16,9 @@
     "MinecraftClientInputMixin",
     "MinecraftClientOutlineMixin",
     "PlayerEntityRendererMixin",
-    "SlotEnabledMixin"
+    "SlotEnabledMixin",
+    "VirtualSpaceClientWorldMixin",
+    "VirtualSpaceDimensionEffectsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

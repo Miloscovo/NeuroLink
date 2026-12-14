@@ -1,0 +1,26 @@
+{
+  "type": "neurolink:virtual_space",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "minecraft:the_void",
+      "lakes": false,
+      "features": false,
+      "structure_overrides": [],
+      "layers": [
+        {
+          "block": "minecraft:bedrock",
+          "height": 1
+        },
+        {
+          "block": "minecraft:deepslate",
+          "height": 62
+        },
+        {
+          "block": "neurolink:sculk_grid_block",
+          "height": 1
+        }
+      ]
+    }
+  }
+}

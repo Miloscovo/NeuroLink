@@ -100,7 +100,7 @@ public final class RemoteInteractManager {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting() || player.isSpectator()) {
+        if (comp.isProjecting() || player.isSpectator() || VirtualSpaceManager.isInVirtualSpace(player)) {
             return;
         }
         ItemStack equipped = comp.getEquippedInterface();
@@ -329,7 +329,7 @@ public final class RemoteInteractManager {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting() || player.isSpectator()) {
+        if (comp.isProjecting() || player.isSpectator() || VirtualSpaceManager.isInVirtualSpace(player)) {
             return;
         }
         ItemStack equipped = comp.getEquippedInterface();

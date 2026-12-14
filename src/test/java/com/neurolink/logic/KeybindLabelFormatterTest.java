@@ -89,7 +89,9 @@ class KeybindLabelFormatterTest {
     void clientProviderCombosUpdateDynamicallyAndResetCleanly() {
         assertEquals("N", KeybindLabelFormatter.getOpenGuiKeyLabel());
         assertEquals("R", KeybindLabelFormatter.getActiveAbilityKeyLabel());
+        assertEquals("V", KeybindLabelFormatter.getNeuralDiveKeyLabel());
         assertEquals("Shift+R", KeybindLabelFormatter.getSneakAbilityComboLabel());
+        assertEquals("Shift+V", KeybindLabelFormatter.getSneakDiveComboLabel());
         assertEquals("Shift + RMB", KeybindLabelFormatter.getSneakUseComboLabel());
 
         KeybindLabelFormatter.setClientProvider(new KeyLabelProvider() {
@@ -99,11 +101,14 @@ class KeybindLabelFormatterTest {
             @Override public String attackKey() { return "F"; }
             @Override public String useKey() { return "K"; }
             @Override public String attackOrUseKey() { return "F/K"; }
+            @Override public String neuralDiveKey() { return "Z"; }
         });
 
         assertEquals("G", KeybindLabelFormatter.getOpenGuiKeyLabel());
         assertEquals("M4", KeybindLabelFormatter.getActiveAbilityKeyLabel());
+        assertEquals("Z", KeybindLabelFormatter.getNeuralDiveKeyLabel());
         assertEquals("Ctrl+M4", KeybindLabelFormatter.getSneakAbilityComboLabel());
+        assertEquals("Ctrl+Z", KeybindLabelFormatter.getSneakDiveComboLabel());
         assertEquals("Ctrl + K", KeybindLabelFormatter.getSneakUseComboLabel());
     }
 
