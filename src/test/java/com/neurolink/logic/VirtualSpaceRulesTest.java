@@ -101,6 +101,15 @@ class VirtualSpaceRulesTest {
         assertEquals("neurolink:sculk_grid_block", layers.get(2).getAsJsonObject().get("block").getAsString());
     }
 
+    @Test
+    void baseLifecycleRelaxationRequiresVirtualSpaceAndVanillaCore() {
+        assertTrue(VirtualSpaceRules.shouldRelaxBaseLifecycle(true, true, true, true));
+        assertFalse(VirtualSpaceRules.shouldRelaxBaseLifecycle(false, true, true, true));
+        assertFalse(VirtualSpaceRules.shouldRelaxBaseLifecycle(true, false, true, true));
+        assertFalse(VirtualSpaceRules.shouldRelaxBaseLifecycle(true, true, false, true));
+        assertFalse(VirtualSpaceRules.shouldRelaxBaseLifecycle(true, true, true, false));
+    }
+
     private static JsonObject loadJson(String resourcePath) throws Exception {
         try (InputStream is = VirtualSpaceRulesTest.class.getResourceAsStream(resourcePath)) {
             assertNotNull(is, "Missing resource: " + resourcePath);

@@ -6,6 +6,7 @@
     "ActiveTargetGoalMixin",
     "BlazeEntityAccessor",
     "CreeperEntityAccessor",
+    "DimensionOptionsRegistryHolderMixin",
     "EntityIsolationMixin",
     "ForgingScreenHandlerCanUseMixin",
     "GuardianEntityAccessor",

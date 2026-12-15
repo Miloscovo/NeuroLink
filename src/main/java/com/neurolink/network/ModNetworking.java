@@ -8,6 +8,7 @@ import com.neurolink.logic.MobControlExecutor;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.logic.ProjectileTrackingManager;
 import com.neurolink.logic.RemoteInteractManager;
+import com.neurolink.logic.SpatialImprintAnimationMath;
 import com.neurolink.logic.SpatialImprintManager;
 import com.neurolink.logic.TelekinesisPullManager;
 import com.neurolink.logic.TelekineticOperationManager;
@@ -23,6 +24,7 @@ import net.minecraft.network.PacketByteBuf;
 import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
@@ -61,6 +63,7 @@ public final class ModNetworking {
     public static final Identifier OPEN_BIND_NAMING_S2C = new Identifier(NeuroLinkMod.MOD_ID, "open_bind_naming");
     public static final Identifier VITAL_SCAN_S2C = new Identifier(NeuroLinkMod.MOD_ID, "vital_scan_result");
     public static final Identifier VIRTUAL_SPACE_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_state");
+    public static final Identifier SPATIAL_IMPRINT_VFX_S2C = new Identifier(NeuroLinkMod.MOD_ID, "spatial_imprint_vfx");
 
     private ModNetworking() {
     }
@@ -261,6 +264,36 @@ public final class ModNetworking {
         buf.writeBoolean(inVirtualSpace);
         buf.writeInt(slotIndex);
         ServerPlayNetworking.send(player, VIRTUAL_SPACE_STATE_S2C, buf);
+    }
+
+    public static void broadcastSpatialImprintVfx(
+            ServerWorld world,
+            ServerPlayerEntity caster,
+            BlockPos min,
+            BlockPos max
+    ) {
+        if (world == null || caster == null || min == null || max == null) {
+            return;
+        }
+        double centerX = (min.getX() + max.getX() + 1) * 0.5;
+        double centerY = (min.getY() + max.getY() + 1) * 0.5;
+        double centerZ = (min.getZ() + max.getZ() + 1) * 0.5;
+        double maxDistSq = SpatialImprintAnimationMath.VFX_BROADCAST_RADIUS * SpatialImprintAnimationMath.VFX_BROADCAST_RADIUS;
+
+        for (ServerPlayerEntity target : world.getPlayers()) {
+            if (target.isDisconnected()) {
+                continue;
+            }
+            boolean isCaster = target.getUuid().equals(caster.getUuid());
+            if (!isCaster && target.squaredDistanceTo(centerX, centerY, centerZ) > maxDistSq) {
+                continue;
+            }
+            PacketByteBuf buf = PacketByteBufs.create();
+            buf.writeUuid(caster.getUuid());
+            buf.writeBlockPos(min);
+            buf.writeBlockPos(max);
+            ServerPlayNetworking.send(target, SPATIAL_IMPRINT_VFX_S2C, buf);
+        }
     }
 
     public static void sendVitalScanResult(ServerPlayerEntity player, ScanPayload payload) {

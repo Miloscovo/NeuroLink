@@ -167,6 +167,7 @@ public final class NeuralHudOverlay {
         if (enableArHud && isEquipped) {
             if (!projecting && !inVirtualSpace) {
                 ProjectileTrackingHudRenderer.render(context, client, tr, width, height);
+                com.neurolink.client.render.SpatialImprintVfxRenderer.renderCasterHud(context, client, tr, width, height);
             }
             CrosshairArRenderer.render(context, client, tr, comp, equipped, width, height, tickDelta);
         }

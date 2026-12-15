@@ -262,6 +262,9 @@
   "hud.neurolink.cockpit.skill_cooldown": "技能冷却：%s 秒",
   "hud.neurolink.cockpit.skill_generic_modded": "泛用链路 · 近战 [%s]",
   "hud.neurolink.connected": "已连接",
+  "hud.neurolink.imprint_grid_sync": "网格映射 · %s%%",
+  "hud.neurolink.imprint_scanning": "空间扫描 %s×%s×%s · %s%%",
+  "hud.neurolink.imprint_locked": "空间拓印锁定",
 
   "config.neurolink.title": "NeuroLink 神经链路配置",
   "config.neurolink.readonly_banner": "当前玩法参数由服务端控制（只读预览）",

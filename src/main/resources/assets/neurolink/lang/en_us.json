@@ -262,6 +262,9 @@
   "hud.neurolink.cockpit.skill_cooldown": "Cooldown: %ss",
   "hud.neurolink.cockpit.skill_generic_modded": "Generic Link · Melee [%s]",
   "hud.neurolink.connected": "Connected",
+  "hud.neurolink.imprint_grid_sync": "GRID SYNC · %s%%",
+  "hud.neurolink.imprint_scanning": "SCANNING %s×%s×%s · %s%%",
+  "hud.neurolink.imprint_locked": "IMPRINT LOCKED",
 
   "config.neurolink.title": "NeuroLink Configuration",
   "config.neurolink.readonly_banner": "Server-Controlled: Gameplay tabs are read-only",

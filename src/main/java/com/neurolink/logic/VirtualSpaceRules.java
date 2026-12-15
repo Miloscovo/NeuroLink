@@ -11,6 +11,9 @@ import net.minecraft.util.math.Vec3d;
  */
 public final class VirtualSpaceRules {
     public static final Identifier DIMENSION_ID = new Identifier("neurolink", "virtual_space");
+    public static final Identifier OVERWORLD_ID = new Identifier("minecraft", "overworld");
+    public static final Identifier NETHER_ID = new Identifier("minecraft", "the_nether");
+    public static final Identifier END_ID = new Identifier("minecraft", "the_end");
 
     public static final int SLOT_SPACING = 512;
     public static final int SURFACE_Y = 63;
@@ -126,5 +129,20 @@ public final class VirtualSpaceRules {
         double clampedZ = Math.max(cz - limit, Math.min(cz + limit, z));
         double clampedY = Math.max(SPAWN_Y, Math.min(MAX_ALLOWED_Y, y));
         return new Vec3d(clampedX, clampedY, clampedZ);
+    }
+
+    /**
+     * Determines whether DimensionOptionsRegistryHolder's base count-only lifecycle check
+     * may initialize as stable when NeuroLink's built-in Virtual Space is present alongside
+     * all three vanilla dimensions (per-entry getLifecycle still catches customized or third-party
+     * experimental dimensions).
+     */
+    public static boolean shouldRelaxBaseLifecycle(
+            boolean hasVirtualSpace,
+            boolean hasOverworld,
+            boolean hasNether,
+            boolean hasEnd
+    ) {
+        return hasVirtualSpace && hasOverworld && hasNether && hasEnd;
     }
 }

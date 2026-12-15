@@ -11,6 +11,7 @@ import com.neurolink.logic.SpatialImprintRules.SelectionBox;
 import com.neurolink.logic.SpatialImprintRules.SelectionCheck;
 import com.neurolink.logic.VirtualSpaceState.ActiveBuildData;
 import com.neurolink.logic.VirtualSpaceState.ImprintData;
+import com.neurolink.network.ModNetworking;
 import com.neurolink.registry.ModBlocks;
 import com.neurolink.registry.ModDimensions;
 import net.minecraft.block.Block;
@@ -182,6 +183,7 @@ public final class SpatialImprintManager {
         writeImprintSummaryToEquippedChip(equipped, saved);
         comp.sync();
 
+        ModNetworking.broadcastSpatialImprintVfx(world, player, box.min(), box.max());
         world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_SCULK_CATALYST_BLOOM,
                 SoundCategory.PLAYERS, 0.8f, 1.35f);
         player.sendMessage(Text.translatable(
