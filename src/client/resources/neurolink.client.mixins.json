@@ -3,10 +3,12 @@
   "package": "com.neurolink.client.mixin",
   "compatibilityLevel": "JAVA_17",
   "client": [
+    "BackgroundRendererMixin",
     "ClientEntityLookMixin",
     "ClientLivingEntityLookMixin",
     "ClientPlayerInputMixin",
     "EntityOutlineColorMixin",
+    "EntityRenderDispatcherMixin",
     "GameRendererMixin",
     "HeldItemRendererMixin",
     "InGameHudMixin",
@@ -18,7 +20,9 @@
     "PlayerEntityRendererMixin",
     "SlotEnabledMixin",
     "VirtualSpaceClientWorldMixin",
-    "VirtualSpaceDimensionEffectsMixin"
+    "VirtualSpaceDimensionEffectsMixin",
+    "VirtualSpaceRespawnMixin",
+    "VirtualSpaceScreenSuppressMixin"
   ],
   "injectors": {
     "defaultRequire": 1

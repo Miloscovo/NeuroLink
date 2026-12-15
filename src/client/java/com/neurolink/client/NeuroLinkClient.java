@@ -110,6 +110,7 @@ public class NeuroLinkClient implements ClientModInitializer {
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(TelekineticBlockHighlightRenderer::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(SpatialSelectionRenderer::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(SpatialImprintVfxRenderer::render);
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(ClientVirtualSpaceTransition::renderWorld);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(com.neurolink.client.render.ProjectileTrackingReticleRenderer::render);
 
         openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -200,6 +201,7 @@ public class NeuroLinkClient implements ClientModInitializer {
             ClientVirtualSpaceState.reset();
             ClientSpatialImprintHandler.reset();
             SpatialImprintVfxRenderer.reset();
+            ClientVirtualSpaceTransition.reset();
             ClientProjectionTargetHandler.reset();
             ClientProjectileTrackingHandler.reset();
             ClientTelekinesisHandler.reset();
@@ -224,6 +226,7 @@ public class NeuroLinkClient implements ClientModInitializer {
             ClientOperationHandler.tick(client);
             ClientSpatialImprintHandler.tick(client);
             SpatialImprintVfxRenderer.tick(client);
+            ClientVirtualSpaceTransition.tick(client);
             while (openGuiKey.wasPressed()) {
                 if (!ClientProjectionState.isProjecting() && !client.player.isSpectator()) {
                     ClientPlayNetworking.send(ModNetworking.OPEN_GUI_C2S, PacketByteBufs.empty());
@@ -232,7 +235,9 @@ public class NeuroLinkClient implements ClientModInitializer {
             while (neuralDiveKey.wasPressed()) {
                 if (isSneakModifierPressed(client)) {
                     ClientSpatialImprintHandler.onSneakDiveKeyPressed(client);
-                } else if (!ClientProjectionState.isProjecting() && !client.player.isSpectator()) {
+                } else if (!ClientProjectionState.isProjecting()
+                        && !ClientVirtualSpaceTransition.isBusyTransitioning()
+                        && !client.player.isSpectator()) {
                     ClientPlayNetworking.send(ModNetworking.NEURAL_DIVE_C2S, PacketByteBufs.empty());
                 }
             }
@@ -373,6 +378,26 @@ public class NeuroLinkClient implements ClientModInitializer {
             boolean inVirtual = buf.readBoolean();
             int slotIndex = buf.readInt();
             client.execute(() -> ClientVirtualSpaceState.onStatePacket(inVirtual, slotIndex));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.VIRTUAL_SPACE_TRANSITION_S2C, (client, handler, buf, responseSender) -> {
+            byte kind = buf.readByte();
+            int slotIndex = buf.readInt();
+            boolean hasBuild = buf.readBoolean();
+            int ox = hasBuild ? buf.readInt() : 0;
+            int oy = hasBuild ? buf.readInt() : 0;
+            int oz = hasBuild ? buf.readInt() : 0;
+            int w = hasBuild ? buf.readInt() : 0;
+            int h = hasBuild ? buf.readInt() : 0;
+            int d = hasBuild ? buf.readInt() : 0;
+            long dur = hasBuild ? buf.readLong() : 0L;
+            boolean hasTarget = buf.readBoolean();
+            double tx = hasTarget ? buf.readDouble() : 0.0;
+            double ty = hasTarget ? buf.readDouble() : 0.0;
+            double tz = hasTarget ? buf.readDouble() : 0.0;
+            client.execute(() -> ClientVirtualSpaceTransition.onTransitionPacket(
+                    kind, slotIndex, hasBuild, ox, oy, oz, w, h, d, dur, hasTarget, tx, ty, tz
+            ));
         });
 
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.SPATIAL_IMPRINT_VFX_S2C, (client, handler, buf, responseSender) -> {

@@ -227,6 +227,115 @@ public final class SpatialImprintRules {
     }
 
     /**
+     * Computes comfortable viewing gap in blocks in front of the player's virtual spawn (+Z)
+     * before the imprint footprint starts, scaling gently with footprint size.
+     */
+    public static int computeForwardViewDistance(int width, int depth) {
+        int maxFootprint = Math.max(Math.max(1, width), Math.max(1, depth));
+        return Math.max(6, Math.min(10, 5 + maxFootprint / 4));
+    }
+
+    /**
+     * Converts a horizontal yaw angle in degrees to 90-degree clockwise steps matching Mojang BlockRotation:
+     * 0 = South (+Z), 1 = West (-X), 2 = North (-Z), 3 = East (+X).
+     */
+    public static int rotationStepsFromYaw(float yawDegrees) {
+        return Math.floorMod(Math.round(yawDegrees / 90.0f), 4);
+    }
+
+    public static int rotatedWidth(int width, int depth, int rotationSteps) {
+        return (Math.floorMod(rotationSteps, 4) & 1) == 1 ? Math.max(1, depth) : Math.max(1, width);
+    }
+
+    public static int rotatedDepth(int width, int depth, int rotationSteps) {
+        return (Math.floorMod(rotationSteps, 4) & 1) == 1 ? Math.max(1, width) : Math.max(1, depth);
+    }
+
+    /**
+     * Rotates local (dx, dz) coordinates within a (width x depth) box by {@code rotationSteps} * 90° clockwise.
+     */
+    public static int[] rotateLocalXZ(int dx, int dz, int width, int depth, int rotationSteps) {
+        int steps = Math.floorMod(rotationSteps, 4);
+        return switch (steps) {
+            case 1 -> new int[]{depth - 1 - dz, dx};
+            case 2 -> new int[]{width - 1 - dx, depth - 1 - dz};
+            case 3 -> new int[]{dz, width - 1 - dx};
+            default -> new int[]{dx, dz};
+        };
+    }
+
+    /**
+     * Places the reproduced imprint directly ahead (+Z) of the player's spawn at slotSurfaceCenter,
+     * centered on X and framed by a 1-block glowing border ring.
+     */
+    public static PlacementFootprint computeForwardPlacement(
+            BlockPos slotSurfaceCenter,
+            int width,
+            int height,
+            int depth
+    ) {
+        return computeDirectionalForwardPlacement(slotSurfaceCenter, width, height, depth, 0);
+    }
+
+    /**
+     * Places the rotated imprint directly ahead of the player along their cardinal horizontal direction
+     * (0=+Z South, 1=-X West, 2=-Z North, 3=+X East), keeping viewing gap consistent across all orientations.
+     */
+    public static PlacementFootprint computeDirectionalForwardPlacement(
+            BlockPos slotSurfaceCenter,
+            int width,
+            int height,
+            int depth,
+            int rotationSteps
+    ) {
+        int safeW = Math.max(1, width);
+        int safeH = Math.max(1, height);
+        int safeD = Math.max(1, depth);
+        int steps = Math.floorMod(rotationSteps, 4);
+        int rotW = rotatedWidth(safeW, safeD, steps);
+        int rotD = rotatedDepth(safeW, safeD, steps);
+        int gap = computeForwardViewDistance(safeW, safeD);
+
+        int cx = slotSurfaceCenter.getX();
+        int cy = slotSurfaceCenter.getY();
+        int cz = slotSurfaceCenter.getZ();
+
+        int originX;
+        int originZ;
+        switch (steps) {
+            case 1 -> { // West (-X)
+                originX = cx - gap - rotW + 1;
+                originZ = cz - (rotD / 2);
+            }
+            case 2 -> { // North (-Z)
+                originX = cx - (rotW / 2);
+                originZ = cz - gap - rotD + 1;
+            }
+            case 3 -> { // East (+X)
+                originX = cx + gap;
+                originZ = cz - (rotD / 2);
+            }
+            default -> { // South (+Z)
+                originX = cx - (rotW / 2);
+                originZ = cz + gap;
+            }
+        }
+
+        return new PlacementFootprint(
+                originX,
+                cy + 1,
+                originZ,
+                rotW,
+                safeH,
+                rotD,
+                originX - 1,
+                originX + rotW,
+                originZ - 1,
+                originZ + rotD
+        );
+    }
+
+    /**
      * Encodes palette indices into a compact VarInt Run-Length byte stream: (runLength - 1, paletteIndex)*.
      */
     public static byte[] encodePaletteIndices(int[] indices) {

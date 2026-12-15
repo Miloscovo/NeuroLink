@@ -63,6 +63,7 @@ public final class ModNetworking {
     public static final Identifier OPEN_BIND_NAMING_S2C = new Identifier(NeuroLinkMod.MOD_ID, "open_bind_naming");
     public static final Identifier VITAL_SCAN_S2C = new Identifier(NeuroLinkMod.MOD_ID, "vital_scan_result");
     public static final Identifier VIRTUAL_SPACE_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_state");
+    public static final Identifier VIRTUAL_SPACE_TRANSITION_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_transition");
     public static final Identifier SPATIAL_IMPRINT_VFX_S2C = new Identifier(NeuroLinkMod.MOD_ID, "spatial_imprint_vfx");
 
     private ModNetworking() {
@@ -264,6 +265,68 @@ public final class ModNetworking {
         buf.writeBoolean(inVirtualSpace);
         buf.writeInt(slotIndex);
         ServerPlayNetworking.send(player, VIRTUAL_SPACE_STATE_S2C, buf);
+    }
+
+    public static void sendVirtualSpaceTransition(
+            ServerPlayerEntity player,
+            byte kind,
+            int slotIndex,
+            boolean hasBuild,
+            int originX,
+            int originY,
+            int originZ,
+            int width,
+            int height,
+            int depth,
+            long assemblyDurationMs
+    ) {
+        sendVirtualSpaceTransition(
+                player, kind, slotIndex,
+                hasBuild, originX, originY, originZ, width, height, depth, assemblyDurationMs,
+                false, 0.0, 0.0, 0.0
+        );
+    }
+
+    public static void sendVirtualSpaceTransition(
+            ServerPlayerEntity player,
+            byte kind,
+            int slotIndex,
+            boolean hasBuild,
+            int originX,
+            int originY,
+            int originZ,
+            int width,
+            int height,
+            int depth,
+            long assemblyDurationMs,
+            boolean hasTarget,
+            double targetX,
+            double targetY,
+            double targetZ
+    ) {
+        if (player == null || player.isDisconnected()) {
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeByte(kind);
+        buf.writeInt(slotIndex);
+        buf.writeBoolean(hasBuild);
+        if (hasBuild) {
+            buf.writeInt(originX);
+            buf.writeInt(originY);
+            buf.writeInt(originZ);
+            buf.writeInt(width);
+            buf.writeInt(height);
+            buf.writeInt(depth);
+            buf.writeLong(assemblyDurationMs);
+        }
+        buf.writeBoolean(hasTarget);
+        if (hasTarget) {
+            buf.writeDouble(targetX);
+            buf.writeDouble(targetY);
+            buf.writeDouble(targetZ);
+        }
+        ServerPlayNetworking.send(player, VIRTUAL_SPACE_TRANSITION_S2C, buf);
     }
 
     public static void broadcastSpatialImprintVfx(

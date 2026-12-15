@@ -17,10 +17,10 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Server-persisted Virtual Space slot allocation and palette-compressed spatial imprints per player UUID.
+ * Server-persisted Neural Network Space slot allocation and palette-compressed spatial imprints per player UUID.
  */
 public class VirtualSpaceState extends PersistentState {
-    private static final String STATE_KEY = "neurolink_virtual_space";
+    private static final String STATE_KEY = "neurolink_neural_network_space";
 
     public record ImprintData(
             int version,

@@ -5,6 +5,7 @@ import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.entity.NeuralBodyEntity;
 import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.logic.SpatialImprintManager.BuildAssemblySummary;
 import com.neurolink.logic.VirtualSpaceRules.DiveEntryCheck;
 import com.neurolink.logic.VirtualSpaceRules.SpawnCoord;
 import com.neurolink.network.ModNetworking;
@@ -60,7 +61,42 @@ public final class VirtualSpaceManager {
     private record DiveTicketRecord(RegistryKey<World> worldKey, ChunkPos chunkPos, Vec3d fallbackPos, float yaw, float pitch) {
     }
 
+    private record PendingDiveRecord(
+            String originDimId,
+            double x,
+            double y,
+            double z,
+            float yaw,
+            float pitch,
+            int slotIndex,
+            int ticksRemaining
+    ) {
+    }
+
+    private record PendingExitRecord(
+            double startX,
+            double startY,
+            double startZ,
+            double targetX,
+            double targetY,
+            double targetZ,
+            int slotIndex,
+            int totalTicks,
+            int elapsedTicks
+    ) {
+    }
+
     private static final Map<UUID, DiveTicketRecord> ACTIVE_TICKETS = new ConcurrentHashMap<>();
+    private static final Map<UUID, PendingDiveRecord> PENDING_DIVES = new ConcurrentHashMap<>();
+    private static final Map<UUID, PendingExitRecord> PENDING_EXITS = new ConcurrentHashMap<>();
+
+    public static boolean isPendingDive(UUID playerUuid) {
+        return playerUuid != null && PENDING_DIVES.containsKey(playerUuid);
+    }
+
+    public static boolean isPendingExit(UUID playerUuid) {
+        return playerUuid != null && PENDING_EXITS.containsKey(playerUuid);
+    }
 
     private VirtualSpaceManager() {
     }
@@ -80,11 +116,17 @@ public final class VirtualSpaceManager {
                 server.execute(() -> recoverOrSyncOnJoin(handler.player))
         );
 
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                exitVirtualSpace(handler.player, false, true)
-        );
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            PENDING_DIVES.remove(handler.player.getUuid());
+            PENDING_EXITS.remove(handler.player.getUuid());
+            exitVirtualSpace(handler.player, false, true);
+        });
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            PENDING_DIVES.clear();
+            PENDING_EXITS.clear();
+            SpatialImprintManager.flushAllAssemblies(server);
+            SpatialImprintManager.flushAllDisassemblies(server);
             for (ServerPlayerEntity player : List.copyOf(server.getPlayerManager().getPlayerList())) {
                 exitVirtualSpace(player, false, true);
             }
@@ -103,6 +145,12 @@ public final class VirtualSpaceManager {
         // Fatal damage while diving returns the player to their reality body before death drops resolve
         ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
             if (entity instanceof ServerPlayerEntity player) {
+                if (PENDING_DIVES.remove(player.getUuid()) != null) {
+                    ModNetworking.sendVirtualSpaceTransition(
+                            player, VirtualSpaceTransitionMath.PACKET_ABORT, -1,
+                            false, 0, 0, 0, 0, 0, 0, 0L
+                    );
+                }
                 PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
                 if (comp.isDivingVirtualSpace() || isInVirtualSpace(player)) {
                     exitVirtualSpace(player, true, false);
@@ -148,6 +196,13 @@ public final class VirtualSpaceManager {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
+        if (PENDING_DIVES.containsKey(player.getUuid()) && !hasValidDiveEquipment(player, comp)) {
+            PENDING_DIVES.remove(player.getUuid());
+            ModNetworking.sendVirtualSpaceTransition(
+                    player, VirtualSpaceTransitionMath.PACKET_ABORT, -1,
+                    false, 0, 0, 0, 0, 0, 0, 0L
+            );
+        }
         if (!comp.isDivingVirtualSpace() && !isInVirtualSpace(player)) {
             return;
         }
@@ -160,9 +215,12 @@ public final class VirtualSpaceManager {
         if (player == null || player.isDisconnected()) {
             return;
         }
+        if (PENDING_DIVES.containsKey(player.getUuid()) || PENDING_EXITS.containsKey(player.getUuid())) {
+            return;
+        }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
         if (comp.isDivingVirtualSpace() || isInVirtualSpace(player)) {
-            exitVirtualSpace(player, false, false);
+            initiateActiveExit(player);
             return;
         }
 
@@ -176,7 +234,7 @@ public final class VirtualSpaceManager {
         );
         switch (check) {
             case ALREADY_DIVING -> {
-                exitVirtualSpace(player, false, false);
+                initiateActiveExit(player);
                 return;
             }
             case PROJECTING_MOB -> {
@@ -216,18 +274,63 @@ public final class VirtualSpaceManager {
             TelekineticOperationManager.recallTool(player, true, null);
         }
 
+        VirtualSpaceState stateStore = VirtualSpaceState.get(server);
+        int slotIndex = stateStore.getOrAllocateSlot(player.getUuid());
+        // Pre-warm destination chunks & base foundation during the 1.0s reality grid transition
+        SpatialImprintManager.prepareFoundationForEntry(virtualWorld, player, stateStore, slotIndex, player.getYaw());
+
+        String originDimId = player.getWorld().getRegistryKey().getValue().toString();
+        PENDING_DIVES.put(player.getUuid(), new PendingDiveRecord(
+                originDimId,
+                player.getX(),
+                player.getY(),
+                player.getZ(),
+                player.getYaw(),
+                player.getPitch(),
+                slotIndex,
+                VirtualSpaceTransitionMath.PRE_DIVE_TICKS
+        ));
+        player.closeHandledScreen();
+        player.setVelocity(Vec3d.ZERO);
+        player.fallDistance = 0.0f;
+        ModNetworking.sendVirtualSpaceTransition(
+                player,
+                VirtualSpaceTransitionMath.PACKET_PRE_DIVE,
+                slotIndex,
+                false, 0, 0, 0, 0, 0, 0, 0L
+        );
+    }
+
+    private static void completePendingDive(ServerPlayerEntity player, PendingDiveRecord rec) {
+        if (player == null || player.isDisconnected() || !player.isAlive()) {
+            return;
+        }
+        MinecraftServer server = player.getServer();
+        if (server == null) {
+            return;
+        }
+        ServerWorld virtualWorld = server.getWorld(ModDimensions.VIRTUAL_SPACE_WORLD);
+        if (virtualWorld == null) {
+            ModNetworking.sendVirtualSpaceTransition(
+                    player, VirtualSpaceTransitionMath.PACKET_ABORT, -1,
+                    false, 0, 0, 0, 0, 0, 0, 0L
+            );
+            return;
+        }
+
+        PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
         ServerWorld originWorld = player.getServerWorld();
-        Vec3d originPos = player.getPos();
+        Vec3d originPos = new Vec3d(rec.x(), rec.y(), rec.z());
         float originYaw = player.getYaw();
         float originPitch = player.getPitch();
 
-        // Spawn reality surrogate body + force-tick its 1x1 chunk
+        // Prepare surrogate body metadata, switch player out of originWorld BEFORE spawning body
+        // so the owner never receives an entity-spawn packet overlapping themselves in originWorld.
         NeuralBodyEntity body = new NeuralBodyEntity(ModEntities.NEURAL_BODY, originWorld);
         body.refreshPositionAndAngles(originPos.x, originPos.y, originPos.z, originYaw, 32.0f);
         body.setBodyYaw(originYaw);
         body.setHeadYaw(originYaw);
         body.copyPlayerAppearance(player);
-        originWorld.spawnEntity(body);
 
         ChunkPos bodyChunk = new ChunkPos(BlockPos.ofFloored(originPos));
         originWorld.getChunkManager().addTicket(DIVE_BODY_TICKET, bodyChunk, 2, bodyChunk);
@@ -236,8 +339,6 @@ public final class VirtualSpaceManager {
         ));
 
         VirtualSpaceState stateStore = VirtualSpaceState.get(server);
-        int slotIndex = stateStore.getOrAllocateSlot(player.getUuid());
-
         boolean wasAllowFlying = player.getAbilities().allowFlying;
         boolean wasFlying = player.getAbilities().flying;
         comp.beginVirtualDive(
@@ -247,35 +348,141 @@ public final class VirtualSpaceManager {
                 body.getUuid(),
                 wasAllowFlying,
                 wasFlying,
-                slotIndex
+                rec.slotIndex()
         );
         comp.sync();
 
-        // Sync player's virtual imprint build before landing
-        SpatialImprintManager.syncBuildOnEntry(virtualWorld, player, stateStore, slotIndex);
+        BuildAssemblySummary buildInfo = SpatialImprintManager.startEntryBuildAssembly(
+                virtualWorld, player, stateStore, rec.slotIndex(), originYaw
+        );
 
-        SpawnCoord spawn = VirtualSpaceRules.computeSpawnCoord(slotIndex);
+        SpawnCoord spawn = VirtualSpaceRules.computeAlignedSpawnCoord(rec.slotIndex(), originPos.x, originPos.z);
         virtualWorld.getChunk(BlockPos.ofFloored(spawn.x(), spawn.y(), spawn.z()));
 
         player.closeHandledScreen();
         player.extinguish();
         player.fallDistance = 0.0f;
         player.setVelocity(Vec3d.ZERO);
-        player.teleport(virtualWorld, spawn.x(), spawn.y(), spawn.z(), originYaw, 0.0f);
+        player.teleport(
+                virtualWorld,
+                spawn.x(),
+                spawn.y(),
+                spawn.z(),
+                originYaw,
+                originPitch
+        );
 
+        originWorld.spawnEntity(body);
+
+        // Grant flight capability without snapping player airborne on landing
         player.getAbilities().allowFlying = true;
-        player.getAbilities().flying = true;
+        player.getAbilities().flying = false;
         player.sendAbilitiesUpdate();
 
         originWorld.playSound(null, BlockPos.ofFloored(originPos), SoundEvents.BLOCK_SCULK_SHRIEKER_SHRIEK,
                 SoundCategory.PLAYERS, 0.45f, 1.35f);
-        ModNetworking.sendVirtualSpaceState(player, true, slotIndex);
+        ModNetworking.sendVirtualSpaceTransition(
+                player,
+                VirtualSpaceTransitionMath.PACKET_ENTER_VIRTUAL,
+                rec.slotIndex(),
+                buildInfo.hasBuild(),
+                buildInfo.originX(),
+                buildInfo.originY(),
+                buildInfo.originZ(),
+                buildInfo.width(),
+                buildInfo.height(),
+                buildInfo.depth(),
+                buildInfo.assemblyDurationMs()
+        );
+        ModNetworking.sendVirtualSpaceState(player, true, rec.slotIndex());
         player.sendMessage(Text.translatable("message.neurolink.dive_started"), true);
+    }
+
+    private static void initiateActiveExit(ServerPlayerEntity player) {
+        if (player == null || player.isDisconnected()) {
+            return;
+        }
+        MinecraftServer server = player.getServer();
+        if (server == null) {
+            return;
+        }
+        PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
+        if (!comp.isDivingVirtualSpace() || !isInVirtualSpace(player)) {
+            exitVirtualSpace(player, false, false);
+            return;
+        }
+        DiveTicketRecord ticket = ACTIVE_TICKETS.get(player.getUuid());
+        ServerWorld returnWorld = resolveReturnWorld(server, comp, ticket);
+        Vec3d returnPos = resolveReturnPos(returnWorld, comp, ticket);
+        UUID bodyUuid = comp.getDiveBodyEntityUuid();
+        if (bodyUuid != null && returnWorld != null && returnWorld.getEntity(bodyUuid) instanceof NeuralBodyEntity body && body.isAlive()) {
+            returnPos = body.getPos();
+        }
+        if (returnWorld != null) {
+            returnWorld.getChunk(BlockPos.ofFloored(returnPos));
+        }
+
+        VirtualSpaceState stateStore = VirtualSpaceState.get(server);
+        int slotIndex = comp.getVirtualSpaceSlot() >= 0
+                ? comp.getVirtualSpaceSlot()
+                : stateStore.getOrAllocateSlot(player.getUuid());
+        SpawnCoord target = VirtualSpaceRules.computeAlignedSpawnCoord(slotIndex, returnPos.x, returnPos.z);
+
+        BuildAssemblySummary disSummary = SpatialImprintManager.startPreExitDisassembly(
+                player.getServerWorld(), player, stateStore
+        );
+        int totalTicks = VirtualSpaceTransitionMath.computePreExitTickCount(disSummary.hasBuild());
+        long durationMs = VirtualSpaceTransitionMath.computePreExitDurationMs(disSummary.hasBuild());
+
+        PENDING_EXITS.put(player.getUuid(), new PendingExitRecord(
+                player.getX(),
+                player.getY(),
+                player.getZ(),
+                target.x(),
+                target.y(),
+                target.z(),
+                slotIndex,
+                totalTicks,
+                0
+        ));
+
+        player.closeHandledScreen();
+        player.setVelocity(Vec3d.ZERO);
+        player.fallDistance = 0.0f;
+        if (!player.getAbilities().flying) {
+            player.getAbilities().allowFlying = true;
+            player.getAbilities().flying = true;
+            player.sendAbilitiesUpdate();
+        }
+        ModNetworking.sendVirtualSpaceTransition(
+                player,
+                VirtualSpaceTransitionMath.PACKET_PRE_EXIT,
+                slotIndex,
+                disSummary.hasBuild(),
+                disSummary.originX(),
+                disSummary.originY(),
+                disSummary.originZ(),
+                disSummary.width(),
+                disSummary.height(),
+                disSummary.depth(),
+                durationMs,
+                true,
+                target.x(),
+                target.y(),
+                target.z()
+        );
     }
 
     public static void exitVirtualSpace(ServerPlayerEntity player, boolean dyingNow, boolean silentDisconnect) {
         if (player == null) {
             return;
+        }
+        PENDING_EXITS.remove(player.getUuid());
+        if (PENDING_DIVES.remove(player.getUuid()) != null && !silentDisconnect && !player.isDisconnected()) {
+            ModNetworking.sendVirtualSpaceTransition(
+                    player, VirtualSpaceTransitionMath.PACKET_ABORT, -1,
+                    false, 0, 0, 0, 0, 0, 0, 0L
+            );
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
         DiveTicketRecord ticket = ACTIVE_TICKETS.remove(player.getUuid());
@@ -284,11 +491,16 @@ public final class VirtualSpaceManager {
         }
 
         MinecraftServer server = player.getServer();
+        if (server != null) {
+            ServerWorld vw = server.getWorld(ModDimensions.VIRTUAL_SPACE_WORLD);
+            SpatialImprintManager.flushActiveAssembly(vw, player.getUuid());
+            SpatialImprintManager.flushActiveDisassembly(server, vw, player.getUuid());
+        }
         ServerWorld returnWorld = resolveReturnWorld(server, comp, ticket);
         Vec3d returnPos = resolveReturnPos(returnWorld, comp, ticket);
-        float returnYaw = comp.getDiveReturnYaw();
-        float returnPitch = comp.getDiveReturnPitch();
-        if (ticket != null && comp.getDiveReturnDim().isEmpty()) {
+        float returnYaw = (!dyingNow && !silentDisconnect) ? player.getYaw() : comp.getDiveReturnYaw();
+        float returnPitch = (!dyingNow && !silentDisconnect) ? player.getPitch() : comp.getDiveReturnPitch();
+        if ((dyingNow || silentDisconnect) && ticket != null && comp.getDiveReturnDim().isEmpty()) {
             returnYaw = ticket.yaw();
             returnPitch = ticket.pitch();
         }
@@ -300,7 +512,9 @@ public final class VirtualSpaceManager {
                 if (entity instanceof NeuralBodyEntity body) {
                     returnWorld = sw;
                     returnPos = body.getPos();
-                    returnYaw = body.getYaw();
+                    if (dyingNow || silentDisconnect) {
+                        returnYaw = body.getYaw();
+                    }
                     body.discard();
                     break;
                 }
@@ -335,12 +549,18 @@ public final class VirtualSpaceManager {
         comp.sync();
 
         if (!player.isDisconnected()) {
-            ModNetworking.sendVirtualSpaceState(player, false, comp.getVirtualSpaceSlot());
             if (!dyingNow && !silentDisconnect) {
+                ModNetworking.sendVirtualSpaceTransition(
+                        player,
+                        VirtualSpaceTransitionMath.PACKET_EXIT_VIRTUAL,
+                        comp.getVirtualSpaceSlot(),
+                        false, 0, 0, 0, 0, 0, 0, 0L
+                );
                 returnWorld.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE,
                         SoundCategory.PLAYERS, 0.65f, 0.95f);
                 player.sendMessage(Text.translatable("message.neurolink.dive_exited"), true);
             }
+            ModNetworking.sendVirtualSpaceState(player, false, comp.getVirtualSpaceSlot());
         }
     }
 
@@ -384,8 +604,110 @@ public final class VirtualSpaceManager {
     }
 
     private static void tickServer(MinecraftServer server) {
+        tickPendingDives(server);
+        tickPendingExits(server);
+        SpatialImprintManager.tickAssemblies(server);
+        SpatialImprintManager.tickDisassemblies(server);
         for (ServerPlayerEntity player : List.copyOf(server.getPlayerManager().getPlayerList())) {
             tickPlayer(server, player);
+        }
+    }
+
+    private static void tickPendingExits(MinecraftServer server) {
+        if (PENDING_EXITS.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<UUID, PendingExitRecord> entry : List.copyOf(PENDING_EXITS.entrySet())) {
+            UUID uuid = entry.getKey();
+            PendingExitRecord rec = entry.getValue();
+            ServerPlayerEntity player = server.getPlayerManager().getPlayer(uuid);
+            if (player == null || player.isDisconnected() || !player.isAlive() || !isInVirtualSpace(player)) {
+                PENDING_EXITS.remove(uuid, rec);
+                if (player != null) {
+                    exitVirtualSpace(player, !player.isAlive(), player.isDisconnected());
+                } else {
+                    SpatialImprintManager.flushActiveDisassembly(server, server.getWorld(ModDimensions.VIRTUAL_SPACE_WORLD), uuid);
+                }
+                continue;
+            }
+
+            PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
+            if (!comp.isDivingVirtualSpace() || !hasValidDiveEquipment(player, comp)) {
+                PENDING_EXITS.remove(uuid, rec);
+                exitVirtualSpace(player, false, false);
+                continue;
+            }
+
+            int nextStep = rec.elapsedTicks() + 1;
+            float progress = VirtualSpaceTransitionMath.computePreExitHomingProgress(
+                    nextStep * 50L,
+                    rec.totalTicks() * 50L
+            );
+            double ix = rec.startX() + progress * (rec.targetX() - rec.startX());
+            double iy = rec.startY() + progress * (rec.targetY() - rec.startY());
+            double iz = rec.startZ() + progress * (rec.targetZ() - rec.startZ());
+            player.setPosition(ix, iy, iz);
+            player.setVelocity(Vec3d.ZERO);
+            player.fallDistance = 0.0f;
+
+            if (nextStep >= rec.totalTicks()) {
+                PENDING_EXITS.remove(uuid, rec);
+                exitVirtualSpace(player, false, false);
+            } else {
+                PENDING_EXITS.put(uuid, new PendingExitRecord(
+                        rec.startX(), rec.startY(), rec.startZ(),
+                        rec.targetX(), rec.targetY(), rec.targetZ(),
+                        rec.slotIndex(),
+                        rec.totalTicks(),
+                        nextStep
+                ));
+            }
+        }
+    }
+
+    private static void tickPendingDives(MinecraftServer server) {
+        if (PENDING_DIVES.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<UUID, PendingDiveRecord> entry : List.copyOf(PENDING_DIVES.entrySet())) {
+            UUID uuid = entry.getKey();
+            PendingDiveRecord rec = entry.getValue();
+            ServerPlayerEntity player = server.getPlayerManager().getPlayer(uuid);
+            if (player == null || player.isDisconnected() || !player.isAlive()) {
+                PENDING_DIVES.remove(uuid, rec);
+                continue;
+            }
+            PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
+            String curDim = player.getWorld().getRegistryKey().getValue().toString();
+            if (!rec.originDimId().equals(curDim) || comp.isProjecting() || !hasValidDiveEquipment(player, comp)) {
+                PENDING_DIVES.remove(uuid, rec);
+                ModNetworking.sendVirtualSpaceTransition(
+                        player, VirtualSpaceTransitionMath.PACKET_ABORT, -1,
+                        false, 0, 0, 0, 0, 0, 0, 0L
+                );
+                continue;
+            }
+
+            // Lock horizontal/vertical drift gently while keeping camera rotation free
+            if (player.squaredDistanceTo(rec.x(), rec.y(), rec.z()) > 0.04) {
+                player.networkHandler.requestTeleport(rec.x(), rec.y(), rec.z(), player.getYaw(), player.getPitch());
+            }
+            player.setVelocity(Vec3d.ZERO);
+            player.fallDistance = 0.0f;
+
+            int remaining = rec.ticksRemaining() - 1;
+            if (remaining <= 0) {
+                PENDING_DIVES.remove(uuid, rec);
+                completePendingDive(player, rec);
+            } else {
+                PENDING_DIVES.put(uuid, new PendingDiveRecord(
+                        rec.originDimId(),
+                        rec.x(), rec.y(), rec.z(),
+                        rec.yaw(), rec.pitch(),
+                        rec.slotIndex(),
+                        remaining
+                ));
+            }
         }
     }
 

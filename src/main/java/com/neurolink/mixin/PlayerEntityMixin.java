@@ -2,6 +2,7 @@ package com.neurolink.mixin;
 
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
+import com.neurolink.logic.VirtualSpaceManager;
 import com.neurolink.registry.ModDimensions;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.damage.DamageSource;
@@ -43,7 +44,9 @@ public abstract class PlayerEntityMixin {
             cir.setReturnValue(false);
             return;
         }
-        if ((comp.isDivingVirtualSpace() || self.getWorld().getRegistryKey().equals(ModDimensions.VIRTUAL_SPACE_WORLD))
+        if ((comp.isDivingVirtualSpace()
+                || VirtualSpaceManager.isPendingDive(self.getUuid())
+                || self.getWorld().getRegistryKey().equals(ModDimensions.VIRTUAL_SPACE_WORLD))
                 && !comp.isForwardingBodyDamage()
                 && !source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
             cir.setReturnValue(false);

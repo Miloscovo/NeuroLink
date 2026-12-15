@@ -9,7 +9,7 @@ import net.minecraft.util.math.Vec3d;
 public final class VirtualSpaceDimensionEffects extends DimensionEffects {
     public static final VirtualSpaceDimensionEffects INSTANCE = new VirtualSpaceDimensionEffects();
     public static final Vec3d CYBER_SKY_COLOR = new Vec3d(0.012, 0.032, 0.044);
-    private static final Vec3d CYBER_FOG_COLOR = new Vec3d(0.016, 0.052, 0.068);
+    public static final Vec3d CYBER_FOG_COLOR = new Vec3d(0.016, 0.052, 0.068);
 
     private VirtualSpaceDimensionEffects() {
         super(Float.NaN, false, SkyType.NONE, false, false);

@@ -1,5 +1,5 @@
 {
-  "type": "neurolink:virtual_space",
+  "type": "neurolink:neural_network_space",
   "generator": {
     "type": "minecraft:flat",
     "settings": {

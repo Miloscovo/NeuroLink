@@ -109,4 +109,53 @@ class SpatialImprintRulesTest {
         assertEquals(fp.originZ() - 1, fp.borderMinZ());
         assertEquals(fp.originZ() + box.depth(), fp.borderMaxZ());
     }
+
+    @Test
+    void forwardPlacementPositionsBuildsAheadOfPlayerAndInsidePersonalRadius() {
+        BlockPos center = VirtualSpaceRules.computeSlotCenter(1); // (512, 63, 0)
+        PlacementFootprint small = SpatialImprintRules.computeForwardPlacement(center, 3, 4, 3);
+        assertEquals(512 - 1, small.originX());
+        assertEquals(VirtualSpaceRules.SPAWN_Y, small.originY());
+        assertTrue(small.originZ() >= 6, "Small build should start cleanly in front of player spawn");
+        assertTrue(small.borderMinZ() > 0, "Border should remain completely ahead of player z=0.5");
+
+        PlacementFootprint maxT3 = SpatialImprintRules.computeForwardPlacement(center, 24, 24, 24);
+        assertEquals(512 - 12, maxT3.originX());
+        assertEquals(10, maxT3.originZ());
+        assertTrue(VirtualSpaceRules.isWithinPersonalBounds(maxT3.borderMinX(), maxT3.borderMinZ(), 1));
+        assertTrue(VirtualSpaceRules.isWithinPersonalBounds(maxT3.borderMaxX(), maxT3.borderMaxZ(), 1));
+    }
+
+    @Test
+    void directionalPlacementAndRotationStepsMatchCardinalFacingAndSubBlockAlignment() {
+        assertEquals(0, SpatialImprintRules.rotationStepsFromYaw(0.0f));
+        assertEquals(1, SpatialImprintRules.rotationStepsFromYaw(90.0f));
+        assertEquals(2, SpatialImprintRules.rotationStepsFromYaw(180.0f));
+        assertEquals(2, SpatialImprintRules.rotationStepsFromYaw(-180.0f));
+        assertEquals(3, SpatialImprintRules.rotationStepsFromYaw(-90.0f));
+        assertEquals(3, SpatialImprintRules.rotationStepsFromYaw(270.0f));
+
+        // Rotating asymmetric 4x8 footprint by 90° clockwise swaps W/D and moves front to West (-X)
+        BlockPos center = VirtualSpaceRules.computeSlotCenter(1); // (512, 63, 0)
+        PlacementFootprint west = SpatialImprintRules.computeDirectionalForwardPlacement(center, 4, 5, 8, 1);
+        assertEquals(8, west.width());
+        assertEquals(4, west.depth());
+        int expectedGap = SpatialImprintRules.computeForwardViewDistance(4, 8);
+        int westFrontEdgeX = west.originX() + west.width() - 1;
+        assertEquals(512 - expectedGap, westFrontEdgeX);
+        assertTrue(VirtualSpaceRules.isWithinPersonalBounds(west.borderMinX(), west.borderMinZ(), 1));
+
+        // 4 rotations return local (dx, dz) to origin
+        int dx = 1;
+        int dz = 6;
+        int[] r1 = SpatialImprintRules.rotateLocalXZ(dx, dz, 4, 8, 1);
+        int[] r2 = SpatialImprintRules.rotateLocalXZ(r1[0], r1[1], 8, 4, 1);
+        assertArrayEquals(SpatialImprintRules.rotateLocalXZ(dx, dz, 4, 8, 2), r2);
+
+        // Sub-block alignment preserves fractional X/Z within target slot
+        var aligned = VirtualSpaceRules.computeAlignedSpawnCoord(1, 123.75, -44.25);
+        assertEquals(512.75, aligned.x(), 1e-6);
+        assertEquals(VirtualSpaceRules.SPAWN_Y, aligned.y(), 1e-6);
+        assertEquals(0.75, aligned.z(), 1e-6);
+    }
 }

@@ -21,20 +21,25 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.Registries;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
+import net.minecraft.util.BlockRotation;
 import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Handles reality-side spatial scanning/imprinting and Virtual Space 1:1 reproduction & clearing.
@@ -42,6 +47,80 @@ import java.util.Map;
 public final class SpatialImprintManager {
     private static final double SERVER_CORNER_MAX_RANGE = SpatialImprintRules.MAX_SELECTION_RANGE + 8.0;
     private static final int PASTE_FLAGS = Block.NOTIFY_LISTENERS | Block.FORCE_STATE | Block.SKIP_DROPS;
+
+    public record BuildAssemblySummary(
+            boolean hasBuild,
+            int originX,
+            int originY,
+            int originZ,
+            int width,
+            int height,
+            int depth,
+            long assemblyDurationMs
+    ) {
+        public static final BuildAssemblySummary NONE = new BuildAssemblySummary(false, 0, 0, 0, 0, 0, 0, 0L);
+    }
+
+    private static final class BuildAssemblyTask {
+        final UUID playerUuid;
+        final RegistryKey<World> worldKey;
+        final PlacementFootprint fp;
+        final ImprintData imprint;
+        final int[] indices;
+        final int rotationSteps;
+        final int totalSteps;
+        int delayTicksRemaining;
+        int currentStep;
+        int placedLayers;
+
+        BuildAssemblyTask(
+                UUID playerUuid,
+                RegistryKey<World> worldKey,
+                PlacementFootprint fp,
+                ImprintData imprint,
+                int[] indices,
+                int rotationSteps,
+                int delayTicksRemaining,
+                int totalSteps
+        ) {
+            this.playerUuid = playerUuid;
+            this.worldKey = worldKey;
+            this.fp = fp;
+            this.imprint = imprint;
+            this.indices = indices;
+            this.rotationSteps = rotationSteps;
+            this.delayTicksRemaining = delayTicksRemaining;
+            this.totalSteps = Math.max(1, totalSteps);
+            this.currentStep = 0;
+            this.placedLayers = 0;
+        }
+    }
+
+    private static final class DisassemblyTask {
+        final UUID playerUuid;
+        final RegistryKey<World> worldKey;
+        final ActiveBuildData build;
+        final int totalSteps;
+        int currentStep;
+        int remainingLayers;
+
+        DisassemblyTask(
+                UUID playerUuid,
+                RegistryKey<World> worldKey,
+                ActiveBuildData build,
+                int totalSteps
+        ) {
+            this.playerUuid = playerUuid;
+            this.worldKey = worldKey;
+            this.build = build;
+            this.totalSteps = Math.max(1, totalSteps);
+            this.currentStep = 0;
+            this.remainingLayers = Math.max(0, build.height());
+        }
+    }
+
+    private static final Map<UUID, BuildAssemblyTask> ACTIVE_ASSEMBLIES = new ConcurrentHashMap<>();
+    private static final Map<UUID, DisassemblyTask> ACTIVE_DISASSEMBLIES = new ConcurrentHashMap<>();
 
     private SpatialImprintManager() {
     }
@@ -192,34 +271,77 @@ public final class SpatialImprintManager {
         ), true);
     }
 
-    public static void syncBuildOnEntry(
+    public static void prepareFoundationForEntry(
             ServerWorld virtualWorld,
             ServerPlayerEntity player,
             VirtualSpaceState stateStore,
-            int slotIndex
+            int slotIndex,
+            float entryYaw
     ) {
         if (virtualWorld == null || player == null || stateStore == null) {
             return;
         }
-        ImprintData imprint = stateStore.getImprint(player.getUuid());
+        ACTIVE_ASSEMBLIES.remove(player.getUuid());
+        ACTIVE_DISASSEMBLIES.remove(player.getUuid());
+        BlockPos slotCenter = VirtualSpaceRules.computeSlotCenter(slotIndex);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                virtualWorld.getChunk((slotCenter.getX() >> 4) + dx, (slotCenter.getZ() >> 4) + dz);
+            }
+        }
+
         ActiveBuildData active = stateStore.getActiveBuild(player.getUuid());
-        if (imprint == null) {
-            return;
-        }
-        if (active != null && active.renderedVersion() == imprint.version()) {
-            return;
-        }
         if (active != null && active.currentlyPresent()) {
             clearBuildFootprint(virtualWorld, active);
+            stateStore.setActiveBuild(player.getUuid(), new ActiveBuildData(
+                    active.renderedVersion(),
+                    active.originX(),
+                    active.originY(),
+                    active.originZ(),
+                    active.width(),
+                    active.height(),
+                    active.depth(),
+                    false
+            ));
         }
-        ActiveBuildData placed = pasteBuild(virtualWorld, slotIndex, imprint);
-        stateStore.setActiveBuild(player.getUuid(), placed);
+
+        ImprintData imprint = stateStore.getImprint(player.getUuid());
+        if (imprint != null) {
+            int rotSteps = SpatialImprintRules.rotationStepsFromYaw(entryYaw);
+            PlacementFootprint fp = SpatialImprintRules.computeDirectionalForwardPlacement(
+                    slotCenter, imprint.width(), imprint.height(), imprint.depth(), rotSteps
+            );
+            ensureFootprintChunksLoaded(virtualWorld, fp);
+            laySurfaceBorderFoundation(virtualWorld, fp);
+        }
+    }
+
+    public static BuildAssemblySummary startEntryBuildAssembly(
+            ServerWorld virtualWorld,
+            ServerPlayerEntity player,
+            VirtualSpaceState stateStore,
+            int slotIndex,
+            float entryYaw
+    ) {
+        if (virtualWorld == null || player == null || stateStore == null) {
+            return BuildAssemblySummary.NONE;
+        }
+        return scheduleForwardAssembly(
+                virtualWorld,
+                player.getUuid(),
+                stateStore,
+                slotIndex,
+                VirtualSpaceTransitionMath.ASSEMBLY_DELAY_TICKS,
+                entryYaw
+        );
     }
 
     public static void toggleClearOrReproduce(ServerPlayerEntity player) {
-        if (player == null || player.isDisconnected() || !VirtualSpaceManager.isInVirtualSpace(player)) {
+        if (player == null || player.isDisconnected() || !VirtualSpaceManager.isInVirtualSpace(player)
+                || VirtualSpaceManager.isPendingExit(player.getUuid())) {
             return;
         }
+        ACTIVE_DISASSEMBLIES.remove(player.getUuid());
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
         MinecraftServer server = player.getServer();
         if (server == null) {
@@ -234,21 +356,24 @@ public final class SpatialImprintManager {
                 ? comp.getVirtualSpaceSlot()
                 : stateStore.getOrAllocateSlot(player.getUuid());
 
+        boolean wasAssembling = ACTIVE_ASSEMBLIES.remove(player.getUuid()) != null;
         ActiveBuildData active = stateStore.getActiveBuild(player.getUuid());
         ImprintData imprint = stateStore.getImprint(player.getUuid());
 
-        if (active != null && active.currentlyPresent()) {
-            clearBuildFootprint(virtualWorld, active);
-            stateStore.setActiveBuild(player.getUuid(), new ActiveBuildData(
-                    active.renderedVersion(),
-                    active.originX(),
-                    active.originY(),
-                    active.originZ(),
-                    active.width(),
-                    active.height(),
-                    active.depth(),
-                    false
-            ));
+        if (wasAssembling || (active != null && active.currentlyPresent())) {
+            if (active != null) {
+                clearBuildFootprint(virtualWorld, active);
+                stateStore.setActiveBuild(player.getUuid(), new ActiveBuildData(
+                        active.renderedVersion(),
+                        active.originX(),
+                        active.originY(),
+                        active.originZ(),
+                        active.width(),
+                        active.height(),
+                        active.depth(),
+                        false
+                ));
+            }
             virtualWorld.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
                     SoundCategory.PLAYERS, 0.7f, 0.8f);
             player.sendMessage(Text.translatable("message.neurolink.virtual_space_cleared"), true);
@@ -260,73 +385,272 @@ public final class SpatialImprintManager {
             return;
         }
 
-        ActiveBuildData placed = pasteBuild(virtualWorld, slotIndex, imprint);
-        stateStore.setActiveBuild(player.getUuid(), placed);
-        virtualWorld.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_SCULK_CATALYST_BLOOM,
-                SoundCategory.PLAYERS, 0.8f, 1.4f);
-        player.sendMessage(Text.translatable(
-                "message.neurolink.virtual_space_reproduced",
-                imprint.width(), imprint.height(), imprint.depth()
-        ), true);
+        BuildAssemblySummary summary = scheduleForwardAssembly(
+                virtualWorld, player.getUuid(), stateStore, slotIndex, 0, player.getYaw()
+        );
+        if (summary.hasBuild()) {
+            ModNetworking.sendVirtualSpaceTransition(
+                    player,
+                    VirtualSpaceTransitionMath.PACKET_BUILD_ASSEMBLY,
+                    slotIndex,
+                    true,
+                    summary.originX(),
+                    summary.originY(),
+                    summary.originZ(),
+                    summary.width(),
+                    summary.height(),
+                    summary.depth(),
+                    summary.assemblyDurationMs()
+            );
+            virtualWorld.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_SCULK_CATALYST_BLOOM,
+                    SoundCategory.PLAYERS, 0.8f, 1.4f);
+            player.sendMessage(Text.translatable(
+                    "message.neurolink.virtual_space_reproduced",
+                    imprint.width(), imprint.height(), imprint.depth()
+            ), true);
+        }
     }
 
-    private static ActiveBuildData pasteBuild(ServerWorld virtualWorld, int slotIndex, ImprintData imprint) {
-        BlockPos slotCenter = VirtualSpaceRules.computeSlotCenter(slotIndex);
-        PlacementFootprint fp = SpatialImprintRules.computeCenteredPlacement(
-                slotCenter, imprint.width(), imprint.height(), imprint.depth()
-        );
-        ensureFootprintChunksLoaded(virtualWorld, fp);
-
-        int[] indices = SpatialImprintRules.decodePaletteIndices(imprint.encodedIndices(), imprint.volume());
-        List<BlockState> palette = imprint.palette();
-        BlockState gridGround = ModBlocks.SCULK_GRID_BLOCK.getDefaultState();
-        BlockState gridBorder = ModBlocks.SCULK_GRID_BORDER.getDefaultState();
-
-        BlockPos.Mutable pos = new BlockPos.Mutable();
-        // Reset surface border zone to clean sculk grid and inlay glowing perimeter ring
-        for (int z = fp.borderMinZ(); z <= fp.borderMaxZ(); z++) {
-            for (int x = fp.borderMinX(); x <= fp.borderMaxX(); x++) {
-                pos.set(x, VirtualSpaceRules.SURFACE_Y, z);
-                boolean onPerimeter = x == fp.borderMinX() || x == fp.borderMaxX()
-                        || z == fp.borderMinZ() || z == fp.borderMaxZ();
-                virtualWorld.setBlockState(pos, onPerimeter ? gridBorder : gridGround, PASTE_FLAGS);
-            }
+    public static void tickAssemblies(MinecraftServer server) {
+        if (server == null || ACTIVE_ASSEMBLIES.isEmpty()) {
+            return;
         }
-
-        int idx = 0;
-        for (int dy = 0; dy < imprint.height(); dy++) {
-            int wy = fp.originY() + dy;
-            if (wy >= virtualWorld.getTopY()) {
-                break;
+        for (BuildAssemblyTask task : List.copyOf(ACTIVE_ASSEMBLIES.values())) {
+            ServerWorld world = server.getWorld(task.worldKey);
+            if (world == null) {
+                ACTIVE_ASSEMBLIES.remove(task.playerUuid, task);
+                continue;
             }
-            for (int dz = 0; dz < imprint.depth(); dz++) {
-                int wz = fp.originZ() + dz;
-                for (int dx = 0; dx < imprint.width(); dx++) {
-                    int wx = fp.originX() + dx;
-                    int palIdx = idx < indices.length ? indices[idx] : 0;
-                    idx++;
-                    BlockState state = (palIdx >= 0 && palIdx < palette.size())
-                            ? palette.get(palIdx)
-                            : Blocks.AIR.getDefaultState();
-                    pos.set(wx, wy, wz);
-                    virtualWorld.setBlockState(pos, state, PASTE_FLAGS);
+            if (task.delayTicksRemaining > 0) {
+                task.delayTicksRemaining--;
+                continue;
+            }
+
+            task.currentStep++;
+            int height = task.imprint.height();
+            int targetLayers = VirtualSpaceTransitionMath.computeLayersPlacedAtStep(
+                    height, task.currentStep, task.totalSteps
+            );
+            if (targetLayers > task.placedLayers) {
+                pasteLayerRange(
+                        world, task.fp, task.imprint, task.indices, task.rotationSteps,
+                        task.placedLayers, targetLayers - 1
+                );
+                task.placedLayers = targetLayers;
+
+                if (task.currentStep % 3 == 1 && task.placedLayers < height) {
+                    int midX = task.fp.originX() + task.fp.width() / 2;
+                    int curY = Math.min(world.getTopY() - 1, task.fp.originY() + task.placedLayers - 1);
+                    int midZ = task.fp.originZ() + task.fp.depth() / 2;
+                    world.playSound(null, new BlockPos(midX, curY, midZ), SoundEvents.BLOCK_SCULK_PLACE,
+                            SoundCategory.PLAYERS, 0.35f, 1.15f + 0.35f * ((float) task.placedLayers / height));
                 }
             }
+
+            if (task.placedLayers >= height || task.currentStep >= task.totalSteps) {
+                if (task.placedLayers < height) {
+                    pasteLayerRange(
+                            world, task.fp, task.imprint, task.indices, task.rotationSteps,
+                            task.placedLayers, height - 1
+                    );
+                    task.placedLayers = height;
+                }
+                ACTIVE_ASSEMBLIES.remove(task.playerUuid, task);
+                emitCompletionFeedback(world, task.fp);
+            }
+        }
+    }
+
+    public static BuildAssemblySummary startPreExitDisassembly(
+            ServerWorld virtualWorld,
+            ServerPlayerEntity player,
+            VirtualSpaceState stateStore
+    ) {
+        if (virtualWorld == null || player == null || stateStore == null) {
+            return BuildAssemblySummary.NONE;
+        }
+        ACTIVE_ASSEMBLIES.remove(player.getUuid());
+        ACTIVE_DISASSEMBLIES.remove(player.getUuid());
+
+        ActiveBuildData active = stateStore.getActiveBuild(player.getUuid());
+        if (active == null || !active.currentlyPresent() || active.height() <= 0) {
+            return BuildAssemblySummary.NONE;
         }
 
-        virtualWorld.spawnParticles(
-                ParticleTypes.SCULK_SOUL,
-                slotCenter.getX() + 0.5,
-                VirtualSpaceRules.SPAWN_Y + 0.8,
-                slotCenter.getZ() + 0.5,
-                24,
-                Math.max(1.5, imprint.width() * 0.35),
-                Math.max(1.0, imprint.height() * 0.35),
-                Math.max(1.5, imprint.depth() * 0.35),
-                0.02
+        int totalSteps = VirtualSpaceTransitionMath.computePreExitTickCount(true);
+        long durationMs = VirtualSpaceTransitionMath.computePreExitDurationMs(true);
+        ACTIVE_DISASSEMBLIES.put(player.getUuid(), new DisassemblyTask(
+                player.getUuid(),
+                virtualWorld.getRegistryKey(),
+                active,
+                totalSteps
+        ));
+        return new BuildAssemblySummary(
+                true,
+                active.originX(),
+                active.originY(),
+                active.originZ(),
+                active.width(),
+                active.height(),
+                active.depth(),
+                durationMs
         );
+    }
 
-        return new ActiveBuildData(
+    public static void tickDisassemblies(MinecraftServer server) {
+        if (server == null || ACTIVE_DISASSEMBLIES.isEmpty()) {
+            return;
+        }
+        VirtualSpaceState stateStore = VirtualSpaceState.get(server);
+        for (DisassemblyTask task : List.copyOf(ACTIVE_DISASSEMBLIES.values())) {
+            ServerWorld world = server.getWorld(task.worldKey);
+            if (world == null) {
+                ACTIVE_DISASSEMBLIES.remove(task.playerUuid, task);
+                continue;
+            }
+            task.currentStep++;
+            int height = task.build.height();
+            int targetRemaining = VirtualSpaceTransitionMath.computeDisassemblyRemainingLayersAtStep(
+                    height, task.currentStep, task.totalSteps
+            );
+            if (targetRemaining < task.remainingLayers) {
+                clearLayerRange(world, task.build, targetRemaining, task.remainingLayers - 1);
+                task.remainingLayers = targetRemaining;
+
+                if (task.currentStep % 3 == 1 && task.remainingLayers > 0) {
+                    int midX = task.build.originX() + task.build.width() / 2;
+                    int curY = Math.min(world.getTopY() - 1, task.build.originY() + task.remainingLayers);
+                    int midZ = task.build.originZ() + task.build.depth() / 2;
+                    world.playSound(null, new BlockPos(midX, curY, midZ), SoundEvents.BLOCK_SCULK_BREAK,
+                            SoundCategory.PLAYERS, 0.35f, 1.50f - 0.35f * (1.0f - (float) task.remainingLayers / height));
+                }
+            }
+
+            if (task.remainingLayers <= 0 || task.currentStep >= task.totalSteps) {
+                clearBuildFootprint(world, task.build);
+                stateStore.setActiveBuild(task.playerUuid, new ActiveBuildData(
+                        task.build.renderedVersion(),
+                        task.build.originX(),
+                        task.build.originY(),
+                        task.build.originZ(),
+                        task.build.width(),
+                        task.build.height(),
+                        task.build.depth(),
+                        false
+                ));
+                ACTIVE_DISASSEMBLIES.remove(task.playerUuid, task);
+            }
+        }
+    }
+
+    public static void flushActiveDisassembly(MinecraftServer server, ServerWorld virtualWorld, UUID playerUuid) {
+        if (playerUuid == null) {
+            return;
+        }
+        DisassemblyTask task = ACTIVE_DISASSEMBLIES.remove(playerUuid);
+        if (task == null) {
+            return;
+        }
+        if (virtualWorld != null) {
+            clearBuildFootprint(virtualWorld, task.build);
+        }
+        if (server != null) {
+            VirtualSpaceState.get(server).setActiveBuild(playerUuid, new ActiveBuildData(
+                    task.build.renderedVersion(),
+                    task.build.originX(),
+                    task.build.originY(),
+                    task.build.originZ(),
+                    task.build.width(),
+                    task.build.height(),
+                    task.build.depth(),
+                    false
+            ));
+        }
+    }
+
+    public static void flushAllDisassemblies(MinecraftServer server) {
+        if (server == null || ACTIVE_DISASSEMBLIES.isEmpty()) {
+            ACTIVE_DISASSEMBLIES.clear();
+            return;
+        }
+        VirtualSpaceState stateStore = VirtualSpaceState.get(server);
+        for (DisassemblyTask task : List.copyOf(ACTIVE_DISASSEMBLIES.values())) {
+            ServerWorld world = server.getWorld(task.worldKey);
+            if (world != null) {
+                clearBuildFootprint(world, task.build);
+            }
+            stateStore.setActiveBuild(task.playerUuid, new ActiveBuildData(
+                    task.build.renderedVersion(),
+                    task.build.originX(),
+                    task.build.originY(),
+                    task.build.originZ(),
+                    task.build.width(),
+                    task.build.height(),
+                    task.build.depth(),
+                    false
+            ));
+        }
+        ACTIVE_DISASSEMBLIES.clear();
+    }
+
+    public static void flushActiveAssembly(ServerWorld virtualWorld, UUID playerUuid) {
+        if (playerUuid == null) {
+            return;
+        }
+        BuildAssemblyTask task = ACTIVE_ASSEMBLIES.remove(playerUuid);
+        if (task != null && virtualWorld != null && task.placedLayers < task.imprint.height()) {
+            pasteLayerRange(
+                    virtualWorld, task.fp, task.imprint, task.indices, task.rotationSteps,
+                    task.placedLayers, task.imprint.height() - 1
+            );
+        }
+    }
+
+    public static void flushAllAssemblies(MinecraftServer server) {
+        if (server == null || ACTIVE_ASSEMBLIES.isEmpty()) {
+            ACTIVE_ASSEMBLIES.clear();
+            return;
+        }
+        for (BuildAssemblyTask task : List.copyOf(ACTIVE_ASSEMBLIES.values())) {
+            ServerWorld world = server.getWorld(task.worldKey);
+            if (world != null && task.placedLayers < task.imprint.height()) {
+                pasteLayerRange(
+                        world, task.fp, task.imprint, task.indices, task.rotationSteps,
+                        task.placedLayers, task.imprint.height() - 1
+                );
+            }
+        }
+        ACTIVE_ASSEMBLIES.clear();
+    }
+
+    private static BuildAssemblySummary scheduleForwardAssembly(
+            ServerWorld virtualWorld,
+            UUID playerUuid,
+            VirtualSpaceState stateStore,
+            int slotIndex,
+            int delayTicks,
+            float entryYaw
+    ) {
+        ACTIVE_ASSEMBLIES.remove(playerUuid);
+        ImprintData imprint = stateStore.getImprint(playerUuid);
+        ActiveBuildData active = stateStore.getActiveBuild(playerUuid);
+        if (active != null && active.currentlyPresent()) {
+            clearBuildFootprint(virtualWorld, active);
+        }
+        if (imprint == null) {
+            return BuildAssemblySummary.NONE;
+        }
+
+        BlockPos slotCenter = VirtualSpaceRules.computeSlotCenter(slotIndex);
+        int rotSteps = SpatialImprintRules.rotationStepsFromYaw(entryYaw);
+        PlacementFootprint fp = SpatialImprintRules.computeDirectionalForwardPlacement(
+                slotCenter, imprint.width(), imprint.height(), imprint.depth(), rotSteps
+        );
+        ensureFootprintChunksLoaded(virtualWorld, fp);
+        laySurfaceBorderFoundation(virtualWorld, fp);
+
+        int[] indices = SpatialImprintRules.decodePaletteIndices(imprint.encodedIndices(), imprint.volume());
+        stateStore.setActiveBuild(playerUuid, new ActiveBuildData(
                 imprint.version(),
                 fp.originX(),
                 fp.originY(),
@@ -335,7 +659,145 @@ public final class SpatialImprintManager {
                 fp.height(),
                 fp.depth(),
                 true
+        ));
+
+        int totalSteps = VirtualSpaceTransitionMath.computeAssemblyTickCount(imprint.height());
+        long durationMs = VirtualSpaceTransitionMath.computeAssemblyDurationMs(imprint.height());
+        ACTIVE_ASSEMBLIES.put(playerUuid, new BuildAssemblyTask(
+                playerUuid,
+                virtualWorld.getRegistryKey(),
+                fp,
+                imprint,
+                indices,
+                rotSteps,
+                delayTicks,
+                totalSteps
+        ));
+
+        return new BuildAssemblySummary(
+                true,
+                fp.originX(),
+                fp.originY(),
+                fp.originZ(),
+                fp.width(),
+                fp.height(),
+                fp.depth(),
+                durationMs
         );
+    }
+
+    private static void laySurfaceBorderFoundation(ServerWorld virtualWorld, PlacementFootprint fp) {
+        BlockState gridGround = ModBlocks.SCULK_GRID_BLOCK.getDefaultState();
+        BlockState gridBorder = ModBlocks.SCULK_GRID_BORDER.getDefaultState();
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+        for (int z = fp.borderMinZ(); z <= fp.borderMaxZ(); z++) {
+            for (int x = fp.borderMinX(); x <= fp.borderMaxX(); x++) {
+                pos.set(x, VirtualSpaceRules.SURFACE_Y, z);
+                boolean onPerimeter = x == fp.borderMinX() || x == fp.borderMaxX()
+                        || z == fp.borderMinZ() || z == fp.borderMaxZ();
+                virtualWorld.setBlockState(pos, onPerimeter ? gridBorder : gridGround, PASTE_FLAGS);
+            }
+        }
+    }
+
+    private static BlockRotation blockRotationFromSteps(int steps) {
+        return switch (Math.floorMod(steps, 4)) {
+            case 1 -> BlockRotation.CLOCKWISE_90;
+            case 2 -> BlockRotation.CLOCKWISE_180;
+            case 3 -> BlockRotation.COUNTERCLOCKWISE_90;
+            default -> BlockRotation.NONE;
+        };
+    }
+
+    private static void pasteLayerRange(
+            ServerWorld virtualWorld,
+            PlacementFootprint fp,
+            ImprintData imprint,
+            int[] indices,
+            int rotationSteps,
+            int startLayer,
+            int endLayer
+    ) {
+        List<BlockState> palette = imprint.palette();
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+        int origWidth = imprint.width();
+        int origDepth = imprint.depth();
+        BlockRotation blockRot = blockRotationFromSteps(rotationSteps);
+        int maxLayer = Math.min(imprint.height() - 1, endLayer);
+
+        for (int dy = Math.max(0, startLayer); dy <= maxLayer; dy++) {
+            int wy = fp.originY() + dy;
+            if (wy >= virtualWorld.getTopY()) {
+                break;
+            }
+            int layerBase = dy * origDepth * origWidth;
+            for (int dz = 0; dz < origDepth; dz++) {
+                int rowBase = layerBase + dz * origWidth;
+                for (int dx = 0; dx < origWidth; dx++) {
+                    int idx = rowBase + dx;
+                    int palIdx = idx < indices.length ? indices[idx] : 0;
+                    BlockState state = (palIdx >= 0 && palIdx < palette.size())
+                            ? palette.get(palIdx)
+                            : Blocks.AIR.getDefaultState();
+                    if (state.isAir()) {
+                        continue;
+                    }
+                    int[] rotXZ = SpatialImprintRules.rotateLocalXZ(dx, dz, origWidth, origDepth, rotationSteps);
+                    BlockState placed = (blockRot == BlockRotation.NONE) ? state : state.rotate(blockRot);
+                    pos.set(fp.originX() + rotXZ[0], wy, fp.originZ() + rotXZ[1]);
+                    virtualWorld.setBlockState(pos, placed, PASTE_FLAGS);
+                }
+            }
+        }
+    }
+
+    private static void emitCompletionFeedback(ServerWorld virtualWorld, PlacementFootprint fp) {
+        double cx = fp.originX() + fp.width() * 0.5;
+        double cy = fp.originY() + fp.height() * 0.5;
+        double cz = fp.originZ() + fp.depth() * 0.5;
+        virtualWorld.spawnParticles(
+                ParticleTypes.SCULK_SOUL,
+                cx, cy, cz,
+                20,
+                Math.max(1.2, fp.width() * 0.35),
+                Math.max(0.8, fp.height() * 0.35),
+                Math.max(1.2, fp.depth() * 0.35),
+                0.02
+        );
+        virtualWorld.playSound(null, BlockPos.ofFloored(cx, cy, cz), SoundEvents.BLOCK_SCULK_CATALYST_BLOOM,
+                SoundCategory.PLAYERS, 0.7f, 1.45f);
+    }
+
+    private static void clearLayerRange(ServerWorld virtualWorld, ActiveBuildData build, int minLayer, int maxLayer) {
+        if (virtualWorld == null || build == null || maxLayer < minLayer) {
+            return;
+        }
+        int minX = build.originX();
+        int maxX = build.originX() + build.width() - 1;
+        int minZ = build.originZ();
+        int maxZ = build.originZ() + build.depth() - 1;
+        int bottomY = Math.max(VirtualSpaceRules.SPAWN_Y, build.originY() + Math.max(0, minLayer));
+        int topY = Math.min(virtualWorld.getTopY() - 1, build.originY() + Math.min(build.height() - 1, maxLayer));
+        if (topY < bottomY) {
+            return;
+        }
+        for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                virtualWorld.getChunk(cx, cz);
+            }
+        }
+        BlockState air = Blocks.AIR.getDefaultState();
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+        for (int y = topY; y >= bottomY; y--) {
+            for (int z = minZ; z <= maxZ; z++) {
+                for (int x = minX; x <= maxX; x++) {
+                    pos.set(x, y, z);
+                    if (!virtualWorld.getBlockState(pos).isAir()) {
+                        virtualWorld.setBlockState(pos, air, PASTE_FLAGS);
+                    }
+                }
+            }
+        }
     }
 
     private static void clearBuildFootprint(ServerWorld virtualWorld, ActiveBuildData build) {

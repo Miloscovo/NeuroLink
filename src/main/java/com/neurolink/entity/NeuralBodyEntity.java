@@ -195,6 +195,13 @@ public class NeuralBodyEntity extends PathAwareEntity {
         this.headYaw = this.bodyYaw;
 
         if (this.getWorld().isClient) {
+            Optional<UUID> ownerId = getOwnerUuid();
+            if (ownerId.isPresent()) {
+                var ownerPlayer = this.getWorld().getPlayerByUuid(ownerId.get());
+                if (ownerPlayer != null && !ModComponents.PLAYER_NEURAL.get(ownerPlayer).isProjecting()) {
+                    return;
+                }
+            }
             if (this.random.nextInt(4) == 0) {
                 this.getWorld().addParticle(
                         ParticleTypes.SCULK_SOUL,

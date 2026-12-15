@@ -81,17 +81,17 @@ class VirtualSpaceRulesTest {
 
     @Test
     void dimensionAndDimensionTypeJsonsUseValid1201SchemaKeys() throws Exception {
-        JsonObject dimType = loadJson("/data/neurolink/dimension_type/virtual_space.json");
+        JsonObject dimType = loadJson("/data/neurolink/dimension_type/neural_network_space.json");
         assertTrue(dimType.has("monster_spawn_light_level"), "Must use MC 1.20.1 key monster_spawn_light_level");
         assertFalse(dimType.has("monster_spawn_light_test"));
         assertTrue(dimType.has("monster_spawn_block_light_limit"));
         assertEquals(0, dimType.get("min_y").getAsInt());
         assertEquals(256, dimType.get("height").getAsInt());
         assertEquals(18000, dimType.get("fixed_time").getAsInt());
-        assertEquals("neurolink:virtual_space", dimType.get("effects").getAsString());
+        assertEquals("neurolink:neural_network_space", dimType.get("effects").getAsString());
 
-        JsonObject dim = loadJson("/data/neurolink/dimension/virtual_space.json");
-        assertEquals("neurolink:virtual_space", dim.get("type").getAsString());
+        JsonObject dim = loadJson("/data/neurolink/dimension/neural_network_space.json");
+        assertEquals("neurolink:neural_network_space", dim.get("type").getAsString());
         JsonObject gen = dim.getAsJsonObject("generator");
         assertEquals("minecraft:flat", gen.get("type").getAsString());
         JsonObject settings = gen.getAsJsonObject("settings");
