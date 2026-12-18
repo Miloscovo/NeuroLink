@@ -3,11 +3,11 @@ package com.neurolink.logic;
 /**
  * Pure deterministic curves, fog/sky blending, wave fronts, and bottom-up/top-down assembly scheduling
  * for seamless Neural Network Space dive entry and mirror reverse exit transitions:
- * 1) Pre-dive 32-block cyber-grid conversion wave & atmosphere cross-fade in reality (1000ms),
+ * 1) Pre-dive 48-block cyber-grid conversion wave + smooth low-terrain upward lift to foot plane (1400ms),
  * 2) Chunk-gated flatten & dissolve + horizon fog relaxation into superflat Neural Network Space (900ms),
  * 3) Forward bottom-up streamed build materialization (750-1200ms),
  * 4) Mirror reverse exit: top-down disassembly + rising reality contour & fog gather inside Neural Network Space
- *    (650-900ms), followed by seamless reality swap with 32m -> 0m inward receding wave (800ms).
+ *    (650-900ms), followed by seamless reality swap with low-terrain descent & 48m -> 0m receding wave (1050ms).
  */
 public final class VirtualSpaceTransitionMath {
     public static final byte PACKET_PRE_DIVE = 0;
@@ -17,14 +17,19 @@ public final class VirtualSpaceTransitionMath {
     public static final byte PACKET_BUILD_ASSEMBLY = 4;
     public static final byte PACKET_PRE_EXIT = 5;
 
-    public static final long PRE_DIVE_DURATION_MS = 1000L;
-    public static final int PRE_DIVE_TICKS = 20;
-    public static final float PRE_DIVE_RADIUS_BLOCKS = 32.0f;
+    public static final long PRE_DIVE_DURATION_MS = 1400L;
+    public static final int PRE_DIVE_TICKS = 28;
+    public static final long PRE_DIVE_WAVE_DURATION_MS = 950L;
+    public static final float PRE_DIVE_RADIUS_BLOCKS = 48.0f;
     public static final float PRE_DIVE_WAVE_BAND = 4.6f;
+    public static final float PRE_DIVE_VEGETATION_WAVE_BAND = 1.4f;
+    public static final float VEGETATION_CROSS_MIN = 0.02f;
+    public static final float VEGETATION_CROSS_MAX = 0.98f;
+    public static final float VEGETATION_MICRO_STAGGER_STEP = 0.00045f;
 
     public static final long FLATTEN_DURATION_MS = 900L;
     public static final float FLATTEN_WAVE_BAND = 5.4f;
-    public static final float SEAMLESS_HORIZON_FOG_END = 34.0f;
+    public static final float SEAMLESS_HORIZON_FOG_END = 50.0f;
 
     public static final long SAFETY_FLOOR_SETTLE_MS = 150L;
     public static final long SAFETY_FLOOR_FADE_MS = 350L;
@@ -40,40 +45,92 @@ public final class VirtualSpaceTransitionMath {
     public static final long PRE_EXIT_NO_BUILD_DURATION_MS = 650L;
     public static final int PRE_EXIT_NO_BUILD_TICKS = 13;
 
-    public static final long EXIT_DURATION_MS = 800L;
+    public static final long EXIT_DURATION_MS = 1050L;
+    public static final long EXIT_WAVE_DELAY_MS = 320L;
+    public static final float LIFT_SURFACE_OFFSET = 0.003f;
     public static final double ENTITY_OVERLAP_AVOID_RADIUS = 1.2;
+    public static final double ENTITY_OVERLAP_DEADZONE_RADIUS = 0.8;
+    public static final double ENTITY_CAMERA_CORE_CLIP_RADIUS = 0.35;
+    public static final long ENTITY_PRE_DIVE_DEADZONE_FADE_MS = 240L;
+    public static final long ENTITY_EXIT_DEADZONE_FADE_MS = 280L;
+    public static final long EXIT_ENTITY_CROSSFADE_MS = 260L;
+    public static final double EXIT_ENTITY_MATCH_RADIUS = 0.85;
+    public static final float ENTITY_SCAN_RING_HALF_BAND = 0.24f;
 
     private VirtualSpaceTransitionMath() {
     }
 
     /**
-     * Reality pre-dive cyber-grid conversion coverage [0..1] for exposed surfaces within 32 blocks.
-     * Reaches full 1.0 across the entire 32-block sphere before {@link #PRE_DIVE_DURATION_MS}.
+     * Reality pre-dive cyber-grid conversion coverage [0..1] for exposed surfaces within 48 blocks.
+     * Completes full 0..48m coverage by {@link #PRE_DIVE_WAVE_DURATION_MS} so low terrain can lift cleanly afterward.
      */
     public static float computePreDiveWaveIntensity(float distanceBlocks, long elapsedMs) {
+        return computePreDiveBandIntensity(distanceBlocks, elapsedMs, PRE_DIVE_WAVE_BAND);
+    }
+
+    /**
+     * Crisp, fast-locking pre-dive coverage [0..1] for vegetation so green grass turns opaque immediately
+     * when touched by the wavefront instead of fading semi-transparently across the full band.
+     */
+    public static float computePreDiveVegetationWaveIntensity(float distanceBlocks, long elapsedMs) {
+        return computePreDiveBandIntensity(distanceBlocks, elapsedMs, PRE_DIVE_VEGETATION_WAVE_BAND);
+    }
+
+    private static float computePreDiveBandIntensity(float distanceBlocks, long elapsedMs, float bandWidth) {
         if (distanceBlocks < 0.0f || distanceBlocks > PRE_DIVE_RADIUS_BLOCKS || elapsedMs < 0L) {
             return 0.0f;
         }
-        if (elapsedMs >= PRE_DIVE_DURATION_MS) {
+        if (elapsedMs >= PRE_DIVE_WAVE_DURATION_MS) {
             return 1.0f;
         }
-        float p = smoothstep((float) elapsedMs / (float) PRE_DIVE_DURATION_MS);
+        float p = smoothstep((float) elapsedMs / (float) PRE_DIVE_WAVE_DURATION_MS);
         float waveRadius = p * (PRE_DIVE_RADIUS_BLOCKS + PRE_DIVE_WAVE_BAND);
-        float raw = (waveRadius - distanceBlocks) / PRE_DIVE_WAVE_BAND;
-        return smoothstep(raw);
+        return smoothstep((waveRadius - distanceBlocks) / Math.max(0.1f, bandWidth));
     }
 
     /**
      * Luminous frontier highlight [0..1] along the expanding pre-dive cyber-grid wavefront.
      */
     public static float computePreDiveWaveFrontier(float distanceBlocks, long elapsedMs) {
-        if (distanceBlocks < 0.0f || distanceBlocks > PRE_DIVE_RADIUS_BLOCKS || elapsedMs <= 0L || elapsedMs >= PRE_DIVE_DURATION_MS) {
+        if (distanceBlocks < 0.0f || distanceBlocks > PRE_DIVE_RADIUS_BLOCKS
+                || elapsedMs <= 0L || elapsedMs >= PRE_DIVE_WAVE_DURATION_MS) {
             return 0.0f;
         }
-        float rawProgress = clamp01((float) elapsedMs / (float) PRE_DIVE_DURATION_MS);
+        float rawProgress = clamp01((float) elapsedMs / (float) PRE_DIVE_WAVE_DURATION_MS);
         float waveCenter = smoothstep(rawProgress) * (PRE_DIVE_RADIUS_BLOCKS + PRE_DIVE_WAVE_BAND) - PRE_DIVE_WAVE_BAND * 0.45f;
         float fade = Math.min(clamp01(rawProgress / 0.10f), clamp01((1.0f - rawProgress) / 0.12f));
         return bellCurve(distanceBlocks, waveCenter, 2.5f) * fade;
+    }
+
+    /**
+     * Smooth upward lift progress [0..1] raising terrain & slopes below player level up to foot plane (y = 0)
+     * in reality after the cyber-grid wave passes over each distance ring, reaching full 1.0 before swap.
+     */
+    public static float computePreDiveLowLiftFactor(float distanceBlocks, long elapsedMs) {
+        if (distanceBlocks < 0.0f || distanceBlocks > PRE_DIVE_RADIUS_BLOCKS || elapsedMs <= 0L) {
+            return 0.0f;
+        }
+        float normD = clamp01(distanceBlocks / PRE_DIVE_RADIUS_BLOCKS);
+        long startMs = 450L + Math.round(normD * 420.0f);
+        long endMs = startMs + 480L;
+        if (elapsedMs <= startMs) {
+            return 0.0f;
+        }
+        if (elapsedMs >= endMs) {
+            return 1.0f;
+        }
+        return smoothstep((float) (elapsedMs - startMs) / 480.0f);
+    }
+
+    /**
+     * Raises vertex height below the player's foot plane smoothly up toward {@link #LIFT_SURFACE_OFFSET},
+     * leaving terrain at or above foot level untouched.
+     */
+    public static float computeLowLiftedY(float origY, float liftFactor) {
+        if (origY >= LIFT_SURFACE_OFFSET || liftFactor <= 0.0f) {
+            return origY;
+        }
+        return lerp(clamp01(liftFactor), origY, LIFT_SURFACE_OFFSET);
     }
 
     /**
@@ -374,23 +431,59 @@ public final class VirtualSpaceTransitionMath {
     }
 
     /**
-     * Stage 2 reality-side receding cyber-grid wave coverage [1..0] shrinking inward from 32m -> 0m
-     * as an exact time-mirror of {@link #computePreDiveWaveIntensity}.
+     * Mirror low-terrain descent progress [1..0] in reality on exit: starts flush at foot plane (1.0)
+     * and lowers depressed terrain smoothly back down to natural world height BEFORE the inward
+     * receding wave exposes the real world underneath.
      */
-    public static float computeExitWaveIntensity(float distanceBlocks, long elapsedMs) {
+    public static float computeExitLowLiftFactor(float distanceBlocks, long elapsedMs) {
         if (distanceBlocks < 0.0f || distanceBlocks > PRE_DIVE_RADIUS_BLOCKS) {
             return 0.0f;
         }
         if (elapsedMs <= 0L) {
             return 1.0f;
         }
+        float normD = clamp01(distanceBlocks / PRE_DIVE_RADIUS_BLOCKS);
+        long startMs = 20L + Math.round((1.0f - normD) * 240.0f);
+        long endMs = startMs + 340L;
+        if (elapsedMs <= startMs) {
+            return 1.0f;
+        }
+        if (elapsedMs >= endMs) {
+            return 0.0f;
+        }
+        return 1.0f - smoothstep((float) (elapsedMs - startMs) / 340.0f);
+    }
+
+    /**
+     * Stage 2 reality-side receding cyber-grid wave coverage [1..0] shrinking inward from 48m -> 0m
+     * after outer depressed terrain finishes settling back to reality elevation.
+     */
+    public static float computeExitWaveIntensity(float distanceBlocks, long elapsedMs) {
+        return computeExitBandIntensity(distanceBlocks, elapsedMs, PRE_DIVE_WAVE_BAND);
+    }
+
+    /**
+     * Crisp receding coverage [1..0] for vegetation so covered grass stays fully opaque right up until
+     * the inward-sweeping frontier crosses it.
+     */
+    public static float computeExitVegetationWaveIntensity(float distanceBlocks, long elapsedMs) {
+        return computeExitBandIntensity(distanceBlocks, elapsedMs, PRE_DIVE_VEGETATION_WAVE_BAND);
+    }
+
+    private static float computeExitBandIntensity(float distanceBlocks, long elapsedMs, float bandWidth) {
+        if (distanceBlocks < 0.0f || distanceBlocks > PRE_DIVE_RADIUS_BLOCKS) {
+            return 0.0f;
+        }
+        if (elapsedMs <= EXIT_WAVE_DELAY_MS) {
+            return 1.0f;
+        }
         if (elapsedMs >= EXIT_DURATION_MS) {
             return 0.0f;
         }
-        float p = smoothstep((float) elapsedMs / (float) EXIT_DURATION_MS);
+        float span = (float) (EXIT_DURATION_MS - EXIT_WAVE_DELAY_MS);
+        float p = smoothstep((float) (elapsedMs - EXIT_WAVE_DELAY_MS) / span);
         float waveRadius = (1.0f - p) * (PRE_DIVE_RADIUS_BLOCKS + PRE_DIVE_WAVE_BAND);
-        float raw = (waveRadius - distanceBlocks) / PRE_DIVE_WAVE_BAND;
-        return smoothstep(raw);
+        return smoothstep((waveRadius - distanceBlocks) / Math.max(0.1f, bandWidth));
     }
 
     /**
@@ -415,14 +508,196 @@ public final class VirtualSpaceTransitionMath {
      * Luminous frontier highlight [0..1] along the inward-receding Stage 2 exit restoration wave.
      */
     public static float computeExitWaveFrontier(float distanceBlocks, long elapsedMs) {
-        if (distanceBlocks < 0.0f || distanceBlocks > PRE_DIVE_RADIUS_BLOCKS || elapsedMs <= 0L || elapsedMs >= EXIT_DURATION_MS) {
+        if (distanceBlocks < 0.0f || distanceBlocks > PRE_DIVE_RADIUS_BLOCKS
+                || elapsedMs <= EXIT_WAVE_DELAY_MS || elapsedMs >= EXIT_DURATION_MS) {
             return 0.0f;
         }
-        float rawProgress = clamp01((float) elapsedMs / (float) EXIT_DURATION_MS);
+        float span = (float) (EXIT_DURATION_MS - EXIT_WAVE_DELAY_MS);
+        float rawProgress = clamp01((float) (elapsedMs - EXIT_WAVE_DELAY_MS) / span);
         float waveCenter = (1.0f - smoothstep(rawProgress)) * (PRE_DIVE_RADIUS_BLOCKS + PRE_DIVE_WAVE_BAND)
                 - PRE_DIVE_WAVE_BAND * 0.45f;
         float fade = Math.min(clamp01(rawProgress / 0.12f), clamp01((1.0f - rawProgress) / 0.12f));
         return bellCurve(distanceBlocks, waveCenter, 2.5f) * fade;
+    }
+
+    /**
+     * Holographic cyber-grid conversion mix [0..1] for surrounding entities during PRE_DIVE_GRID.
+     */
+    public static float computePreDiveEntityHologramMix(float distanceBlocks, long elapsedMs) {
+        return computePreDiveVegetationWaveIntensity(distanceBlocks, elapsedMs);
+    }
+
+    /**
+     * Reverse holographic mix [1..0] for surrounding reality entities during EXIT_DISSOLVE.
+     */
+    public static float computeExitEntityHologramMix(float distanceBlocks, long elapsedMs) {
+        return computeExitVegetationWaveIntensity(distanceBlocks, elapsedMs);
+    }
+
+    /**
+     * Smooth near-camera deadzone visibility [0..1] preventing sudden pop-out or pop-in on entry/exit.
+     */
+    public static float computeEntityOverlapFade(double cameraDist, boolean inCameraCore, long elapsedMs, boolean entering) {
+        if (entering) {
+            if (inCameraCore || cameraDist <= ENTITY_CAMERA_CORE_CLIP_RADIUS) {
+                return 0.0f;
+            }
+            if (cameraDist >= ENTITY_OVERLAP_DEADZONE_RADIUS) {
+                return 1.0f;
+            }
+            return 1.0f - smoothstep((float) elapsedMs / (float) ENTITY_PRE_DIVE_DEADZONE_FADE_MS);
+        }
+        if (cameraDist >= ENTITY_OVERLAP_DEADZONE_RADIUS && !inCameraCore) {
+            return 1.0f;
+        }
+        long startFadeMs = Math.max(0L, EXIT_DURATION_MS - ENTITY_EXIT_DEADZONE_FADE_MS);
+        if (inCameraCore && elapsedMs < EXIT_DURATION_MS - 140L) {
+            return 0.0f;
+        }
+        if (elapsedMs <= startFadeMs) {
+            return 0.0f;
+        }
+        if (elapsedMs >= EXIT_DURATION_MS) {
+            return 1.0f;
+        }
+        return smoothstep((float) (elapsedMs - startFadeMs) / (float) ENTITY_EXIT_DEADZONE_FADE_MS);
+    }
+
+    /**
+     * Visibility [0..1] for surrounding entities during PRE_DIVE_GRID (deadzone fades smoothly out,
+     * while farther entities stay coherent to enter FLATTEN_TO_GRID collapse and dissolve naturally into fog past 50m).
+     */
+    public static float computePreDiveEntityVisibility(float distanceBlocks, double cameraDist, boolean inCameraCore, long elapsedMs) {
+        return computeEntityOverlapFade(cameraDist, inCameraCore, elapsedMs, true);
+    }
+
+    /**
+     * Visibility [0..1] for surrounding live entities during EXIT_DISSOLVE.
+     */
+    public static float computeExitEntityVisibility(float distanceBlocks, double cameraDist, boolean inCameraCore, long elapsedMs) {
+        return computeExitEntityVisibility(distanceBlocks, cameraDist, inCameraCore, elapsedMs, true);
+    }
+
+    /**
+     * Visibility [0..1] for surrounding live entities during EXIT_DISSOLVE, blending unmatched
+     * moved/newly-spawned entities smoothly in while stationary entities hand off seamlessly at 1.0.
+     */
+    public static float computeExitEntityVisibility(
+            float distanceBlocks,
+            double cameraDist,
+            boolean inCameraCore,
+            long elapsedMs,
+            boolean matchedStationarySnapshot
+    ) {
+        float deadzoneFade = computeEntityOverlapFade(cameraDist, inCameraCore, elapsedMs, false);
+        float arrivalAlpha = computeExitLiveArrivalAlpha(elapsedMs, matchedStationarySnapshot);
+        return clamp01(Math.min(deadzoneFade, arrivalAlpha));
+    }
+
+    /**
+     * Opacity fade-out [1..0] over {@link #EXIT_ENTITY_CROSSFADE_MS} for stale Stage 1 entity
+     * snapshot ghosts whose live entity wandered away or despawned before returning to reality.
+     */
+    public static float computeExitStaleGhostAlpha(long elapsedMs) {
+        if (elapsedMs <= 0L) {
+            return 1.0f;
+        }
+        if (elapsedMs >= EXIT_ENTITY_CROSSFADE_MS) {
+            return 0.0f;
+        }
+        return 1.0f - smoothstep((float) elapsedMs / (float) EXIT_ENTITY_CROSSFADE_MS);
+    }
+
+    /**
+     * Smooth condensation alpha [0..1] for live reality entities on exit; stationary entities that
+     * matched their Stage 1 rising silhouette continue seamlessly at 1.0 while moved/new entities fade in.
+     */
+    public static float computeExitLiveArrivalAlpha(long elapsedMs, boolean matchedStationarySnapshot) {
+        if (matchedStationarySnapshot) {
+            return 1.0f;
+        }
+        if (elapsedMs <= 0L) {
+            return 0.0f;
+        }
+        if (elapsedMs >= EXIT_ENTITY_CROSSFADE_MS) {
+            return 1.0f;
+        }
+        return smoothstep((float) elapsedMs / (float) EXIT_ENTITY_CROSSFADE_MS);
+    }
+
+    /**
+     * Luminous vertical scan-ring pulse envelope [0..1] as the cyber frontier sweeps over an entity.
+     */
+    public static float computeEntityScanRingIntensity(float distanceBlocks, long elapsedMs, boolean entering) {
+        if (distanceBlocks < 0.0f || distanceBlocks > PRE_DIVE_RADIUS_BLOCKS) {
+            return 0.0f;
+        }
+        if (entering) {
+            if (elapsedMs <= 0L || elapsedMs >= PRE_DIVE_WAVE_DURATION_MS) {
+                return 0.0f;
+            }
+            float rawProgress = clamp01((float) elapsedMs / (float) PRE_DIVE_WAVE_DURATION_MS);
+            float waveCenter = smoothstep(rawProgress) * (PRE_DIVE_RADIUS_BLOCKS + PRE_DIVE_WAVE_BAND) - PRE_DIVE_WAVE_BAND * 0.45f;
+            float env = Math.min(clamp01(rawProgress / 0.08f), clamp01((1.0f - rawProgress) / 0.10f));
+            return bellCurve(distanceBlocks, waveCenter, 3.8f) * env;
+        }
+        if (elapsedMs <= EXIT_WAVE_DELAY_MS || elapsedMs >= EXIT_DURATION_MS) {
+            return 0.0f;
+        }
+        float span = (float) (EXIT_DURATION_MS - EXIT_WAVE_DELAY_MS);
+        float rawProgress = clamp01((float) (elapsedMs - EXIT_WAVE_DELAY_MS) / span);
+        float waveCenter = (1.0f - smoothstep(rawProgress)) * (PRE_DIVE_RADIUS_BLOCKS + PRE_DIVE_WAVE_BAND) - PRE_DIVE_WAVE_BAND * 0.45f;
+        float env = Math.min(clamp01(rawProgress / 0.10f), clamp01((1.0f - rawProgress) / 0.10f));
+        return bellCurve(distanceBlocks, waveCenter, 3.8f) * env;
+    }
+
+    /**
+     * Vertical normalized sweep position [0..1] across an entity's height during scan-ring transit
+     * (bottom-to-top on entry, top-to-bottom on exit).
+     */
+    public static float computeEntityScanRingNormY(float distanceBlocks, long elapsedMs, boolean entering) {
+        float sweepRadius = 3.8f;
+        if (entering) {
+            if (elapsedMs <= 0L) {
+                return 0.0f;
+            }
+            if (elapsedMs >= PRE_DIVE_WAVE_DURATION_MS) {
+                return 1.0f;
+            }
+            float rawProgress = clamp01((float) elapsedMs / (float) PRE_DIVE_WAVE_DURATION_MS);
+            float waveCenter = smoothstep(rawProgress) * (PRE_DIVE_RADIUS_BLOCKS + PRE_DIVE_WAVE_BAND) - PRE_DIVE_WAVE_BAND * 0.45f;
+            return smoothstep((waveCenter - distanceBlocks + sweepRadius) / (sweepRadius * 2.0f));
+        }
+        if (elapsedMs <= EXIT_WAVE_DELAY_MS) {
+            return 1.0f;
+        }
+        if (elapsedMs >= EXIT_DURATION_MS) {
+            return 0.0f;
+        }
+        float span = (float) (EXIT_DURATION_MS - EXIT_WAVE_DELAY_MS);
+        float rawProgress = clamp01((float) (elapsedMs - EXIT_WAVE_DELAY_MS) / span);
+        float waveCenter = (1.0f - smoothstep(rawProgress)) * (PRE_DIVE_RADIUS_BLOCKS + PRE_DIVE_WAVE_BAND) - PRE_DIVE_WAVE_BAND * 0.45f;
+        return smoothstep((waveCenter - distanceBlocks + sweepRadius) / (sweepRadius * 2.0f));
+    }
+
+    /**
+     * Vertical lift offset (>= 0) keeping low-terrain entities flush atop rising/descending cyber terrain.
+     */
+    public static float computeEntityLowLiftDelta(
+            double entityBottomY,
+            double anchorY,
+            float distanceBlocks,
+            long elapsedMs,
+            boolean entering
+    ) {
+        if (entityBottomY >= anchorY) {
+            return 0.0f;
+        }
+        float origRelY = (float) (entityBottomY - anchorY);
+        float liftFactor = entering
+                ? computePreDiveLowLiftFactor(distanceBlocks, elapsedMs)
+                : computeExitLowLiftFactor(distanceBlocks, elapsedMs);
+        return Math.max(0.0f, computeLowLiftedY(origRelY, liftFactor) - origRelY);
     }
 
     private static float bellCurve(float x, float center, float radius) {
@@ -435,6 +710,46 @@ public final class VirtualSpaceTransitionMath {
         }
         float inv = 1.0f - d;
         return inv * inv;
+    }
+
+    /**
+     * Exact minimum horizontal local bound guaranteeing rotated {@code tinted_cross} models ([0.05..0.95] + offset)
+     * never protrude past cyber-grid coverage unless sealed behind an adjacent solid opaque block.
+     */
+    public static double computeVegetationLocalMinBound(double modelOffset, boolean fullyOccludedBySolid) {
+        if (fullyOccludedBySolid) {
+            return 0.0;
+        }
+        return Math.min(0.0, VEGETATION_CROSS_MIN + modelOffset);
+    }
+
+    /**
+     * Exact maximum horizontal local bound enclosing {@code tinted_cross} models ([0.05..0.95] + offset).
+     */
+    public static double computeVegetationLocalMaxBound(double modelOffset, boolean fullyOccludedBySolid) {
+        if (fullyOccludedBySolid) {
+            return 1.0;
+        }
+        return Math.max(1.0, VEGETATION_CROSS_MAX + modelOffset);
+    }
+
+    /**
+     * Full vertical upper bound ensuring tall grass/flower tips and positive vertical offsets remain enclosed.
+     */
+    public static double computeVegetationLocalMaxY(double rawOutlineMaxY, double modelOffsetY, boolean ceilingSolid) {
+        if (ceilingSolid) {
+            return 1.0;
+        }
+        return Math.max(1.0, Math.max(rawOutlineMaxY, 1.0) + Math.max(0.0, modelOffsetY) + 0.04);
+    }
+
+    /**
+     * Tiny deterministic per-cell micro-offset [0.00045..0.00360] preventing Z-fighting when adjacent
+     * expanded vegetation boxes overlap or abut solid block edges.
+     */
+    public static float computeVegetationMicroStagger(int x, int y, int z) {
+        int hash = x * 73856093 ^ y * 19349663 ^ z * 83492791;
+        return ((hash & 7) + 1) * VEGETATION_MICRO_STAGGER_STEP;
     }
 
     public static float lerp(float t, float a, float b) {

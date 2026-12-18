@@ -9,6 +9,7 @@
     "ClientPlayerInputMixin",
     "EntityOutlineColorMixin",
     "EntityRenderDispatcherMixin",
+    "EntityRendererMixin",
     "GameRendererMixin",
     "HeldItemRendererMixin",
     "InGameHudMixin",

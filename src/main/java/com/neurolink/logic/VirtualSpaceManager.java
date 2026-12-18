@@ -9,6 +9,8 @@ import com.neurolink.logic.SpatialImprintManager.BuildAssemblySummary;
 import com.neurolink.logic.VirtualSpaceRules.DiveEntryCheck;
 import com.neurolink.logic.VirtualSpaceRules.SpawnCoord;
 import com.neurolink.network.ModNetworking;
+import com.neurolink.network.ModNetworking.ExitEntityAppearance;
+import com.neurolink.network.ModNetworking.ExitLiveEntityEntry;
 import com.neurolink.registry.ModDimensions;
 import com.neurolink.registry.ModEntities;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
@@ -22,8 +24,20 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.entity.AreaEffectCloudEntity;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.MarkerEntity;
+import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.entity.mob.PhantomEntity;
+import net.minecraft.entity.mob.SlimeEntity;
+import net.minecraft.entity.passive.SheepEntity;
+import net.minecraft.entity.passive.WolfEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
@@ -37,13 +51,19 @@ import net.minecraft.util.ActionResult;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.TypedActionResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.village.VillagerData;
+import net.minecraft.village.VillagerDataContainer;
 import net.minecraft.world.World;
 
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -74,15 +94,15 @@ public final class VirtualSpaceManager {
     }
 
     private record PendingExitRecord(
-            double startX,
-            double startY,
-            double startZ,
-            double targetX,
-            double targetY,
-            double targetZ,
+            double holdX,
+            double holdY,
+            double holdZ,
             int slotIndex,
             int totalTicks,
-            int elapsedTicks
+            int elapsedTicks,
+            RegistryKey<World> returnWorldKey,
+            Vec3d returnPos,
+            Set<Integer> syncedEntityIds
     ) {
     }
 
@@ -426,7 +446,9 @@ public final class VirtualSpaceManager {
         int slotIndex = comp.getVirtualSpaceSlot() >= 0
                 ? comp.getVirtualSpaceSlot()
                 : stateStore.getOrAllocateSlot(player.getUuid());
-        SpawnCoord target = VirtualSpaceRules.computeAlignedSpawnCoord(slotIndex, returnPos.x, returnPos.z);
+        SpawnCoord localAnchor = VirtualSpaceRules.computeLocalAlignedAnchor(
+                player.getX(), player.getZ(), returnPos.x, returnPos.z
+        );
 
         BuildAssemblySummary disSummary = SpatialImprintManager.startPreExitDisassembly(
                 player.getServerWorld(), player, stateStore
@@ -434,26 +456,26 @@ public final class VirtualSpaceManager {
         int totalTicks = VirtualSpaceTransitionMath.computePreExitTickCount(disSummary.hasBuild());
         long durationMs = VirtualSpaceTransitionMath.computePreExitDurationMs(disSummary.hasBuild());
 
+        Set<Integer> syncedEntityIds = new HashSet<>();
+        List<ExitLiveEntityEntry> initialEntities = collectLiveExitEntities(
+                returnWorld, returnPos, player, syncedEntityIds
+        );
+
         PENDING_EXITS.put(player.getUuid(), new PendingExitRecord(
                 player.getX(),
                 player.getY(),
                 player.getZ(),
-                target.x(),
-                target.y(),
-                target.z(),
                 slotIndex,
                 totalTicks,
-                0
+                0,
+                returnWorld != null ? returnWorld.getRegistryKey() : World.OVERWORLD,
+                returnPos,
+                syncedEntityIds
         ));
 
         player.closeHandledScreen();
         player.setVelocity(Vec3d.ZERO);
         player.fallDistance = 0.0f;
-        if (!player.getAbilities().flying) {
-            player.getAbilities().allowFlying = true;
-            player.getAbilities().flying = true;
-            player.sendAbilitiesUpdate();
-        }
         ModNetworking.sendVirtualSpaceTransition(
                 player,
                 VirtualSpaceTransitionMath.PACKET_PRE_EXIT,
@@ -467,10 +489,11 @@ public final class VirtualSpaceManager {
                 disSummary.depth(),
                 durationMs,
                 true,
-                target.x(),
-                target.y(),
-                target.z()
+                localAnchor.x(),
+                localAnchor.y(),
+                localAnchor.z()
         );
+        ModNetworking.sendVirtualSpaceExitEntities(player, true, initialEntities);
     }
 
     public static void exitVirtualSpace(ServerPlayerEntity player, boolean dyingNow, boolean silentDisconnect) {
@@ -554,7 +577,11 @@ public final class VirtualSpaceManager {
                         player,
                         VirtualSpaceTransitionMath.PACKET_EXIT_VIRTUAL,
                         comp.getVirtualSpaceSlot(),
-                        false, 0, 0, 0, 0, 0, 0, 0L
+                        false, 0, 0, 0, 0, 0, 0, 0L,
+                        true,
+                        returnPos.x,
+                        returnPos.y,
+                        returnPos.z
                 );
                 returnWorld.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE,
                         SoundCategory.PLAYERS, 0.65f, 0.95f);
@@ -639,14 +666,9 @@ public final class VirtualSpaceManager {
             }
 
             int nextStep = rec.elapsedTicks() + 1;
-            float progress = VirtualSpaceTransitionMath.computePreExitHomingProgress(
-                    nextStep * 50L,
-                    rec.totalTicks() * 50L
-            );
-            double ix = rec.startX() + progress * (rec.targetX() - rec.startX());
-            double iy = rec.startY() + progress * (rec.targetY() - rec.startY());
-            double iz = rec.startZ() + progress * (rec.targetZ() - rec.startZ());
-            player.setPosition(ix, iy, iz);
+            if (player.squaredDistanceTo(rec.holdX(), rec.holdY(), rec.holdZ()) > 0.0025) {
+                player.setPosition(rec.holdX(), rec.holdY(), rec.holdZ());
+            }
             player.setVelocity(Vec3d.ZERO);
             player.fallDistance = 0.0f;
 
@@ -654,15 +676,151 @@ public final class VirtualSpaceManager {
                 PENDING_EXITS.remove(uuid, rec);
                 exitVirtualSpace(player, false, false);
             } else {
+                if (nextStep % VirtualSpaceExitSyncRules.SYNC_INTERVAL_TICKS == 0) {
+                    ServerWorld rw = rec.returnWorldKey() != null ? server.getWorld(rec.returnWorldKey()) : null;
+                    if (rw != null && rec.returnPos() != null) {
+                        List<ExitLiveEntityEntry> updates = collectLiveExitEntities(
+                                rw, rec.returnPos(), player, rec.syncedEntityIds()
+                        );
+                        ModNetworking.sendVirtualSpaceExitEntities(player, false, updates);
+                    }
+                }
                 PENDING_EXITS.put(uuid, new PendingExitRecord(
-                        rec.startX(), rec.startY(), rec.startZ(),
-                        rec.targetX(), rec.targetY(), rec.targetZ(),
+                        rec.holdX(), rec.holdY(), rec.holdZ(),
                         rec.slotIndex(),
                         rec.totalTicks(),
-                        nextStep
+                        nextStep,
+                        rec.returnWorldKey(),
+                        rec.returnPos(),
+                        rec.syncedEntityIds()
                 ));
             }
         }
+    }
+
+    private static List<ExitLiveEntityEntry> collectLiveExitEntities(
+            ServerWorld world,
+            Vec3d returnPos,
+            ServerPlayerEntity player,
+            Set<Integer> syncedIds
+    ) {
+        if (world == null || returnPos == null) {
+            return List.of();
+        }
+        double r = VirtualSpaceExitSyncRules.SYNC_RADIUS_BLOCKS;
+        Box bounds = new Box(
+                returnPos.x - r, returnPos.y - r, returnPos.z - r,
+                returnPos.x + r, returnPos.y + r, returnPos.z + r
+        );
+        List<Entity> candidates = world.getOtherEntities(player, bounds, e -> {
+            if (e == null || !e.isAlive() || e.isRemoved()) {
+                return false;
+            }
+            if (e instanceof AreaEffectCloudEntity || e instanceof MarkerEntity) {
+                return false;
+            }
+            if (e instanceof NeuralBodyEntity body && body.getOwnerUuid().isPresent()
+                    && body.getOwnerUuid().get().equals(player.getUuid())) {
+                return false;
+            }
+            double dx = e.getX() - returnPos.x;
+            double dz = e.getZ() - returnPos.z;
+            return VirtualSpaceExitSyncRules.isWithinSyncRadius(dx, dz);
+        });
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+
+        double[] distSq = new double[candidates.size()];
+        for (int i = 0; i < candidates.size(); i++) {
+            Entity e = candidates.get(i);
+            double dx = e.getX() - returnPos.x;
+            double dz = e.getZ() - returnPos.z;
+            distSq[i] = dx * dx + dz * dz;
+        }
+        int[] selected = VirtualSpaceExitSyncRules.selectNearestIndices(distSq, VirtualSpaceExitSyncRules.MAX_SYNC_ENTITIES);
+        List<ExitLiveEntityEntry> out = new ArrayList<>(selected.length);
+        for (int idx : selected) {
+            Entity e = candidates.get(idx);
+            boolean needApp = syncedIds == null || syncedIds.add(e.getId());
+            ExitEntityAppearance app = needApp ? buildExitEntityAppearance(e) : null;
+            float bodyYaw = e instanceof LivingEntity living ? living.bodyYaw : e.getYaw();
+            float headYaw = e.getHeadYaw();
+            out.add(new ExitLiveEntityEntry(
+                    e.getId(),
+                    e.getX() - returnPos.x,
+                    e.getY() - returnPos.y,
+                    e.getZ() - returnPos.z,
+                    bodyYaw,
+                    headYaw,
+                    e.getPitch(),
+                    needApp,
+                    app
+            ));
+        }
+        return out;
+    }
+
+    private static ExitEntityAppearance buildExitEntityAppearance(Entity entity) {
+        Identifier typeId = Registries.ENTITY_TYPE.getId(entity.getType());
+        boolean isBaby = entity instanceof LivingEntity living && living.isBaby();
+        byte kind = VirtualSpaceExitSyncRules.APPEARANCE_GENERIC;
+        int meta = 0;
+        ItemStack droppedItem = ItemStack.EMPTY;
+
+        if (entity instanceof PlayerEntity) {
+            kind = VirtualSpaceExitSyncRules.APPEARANCE_PLAYER;
+        } else if (entity instanceof SheepEntity sheep) {
+            kind = VirtualSpaceExitSyncRules.APPEARANCE_SHEEP;
+            meta = VirtualSpaceExitSyncRules.packSheepMeta(sheep.getColor().getId(), sheep.isSheared());
+        } else if (entity instanceof SlimeEntity slime) {
+            kind = VirtualSpaceExitSyncRules.APPEARANCE_SLIME;
+            meta = slime.getSize();
+        } else if (entity instanceof PhantomEntity phantom) {
+            kind = VirtualSpaceExitSyncRules.APPEARANCE_PHANTOM;
+            meta = phantom.getPhantomSize();
+        } else if (entity instanceof WolfEntity wolf) {
+            kind = VirtualSpaceExitSyncRules.APPEARANCE_WOLF;
+            meta = wolf.isTamed() ? wolf.getCollarColor().getId() : -1;
+        } else if (entity instanceof VillagerDataContainer vdc) {
+            kind = VirtualSpaceExitSyncRules.APPEARANCE_VILLAGER;
+            VillagerData vd = vdc.getVillagerData();
+            meta = VirtualSpaceExitSyncRules.packVillagerMeta(
+                    Registries.VILLAGER_TYPE.getRawId(vd.getType()),
+                    Registries.VILLAGER_PROFESSION.getRawId(vd.getProfession()),
+                    vd.getLevel()
+            );
+        } else if (entity instanceof ArmorStandEntity stand) {
+            kind = VirtualSpaceExitSyncRules.APPEARANCE_ARMOR_STAND;
+            meta = stand.isSmall() ? 1 : 0;
+        } else if (entity instanceof ItemEntity item) {
+            kind = VirtualSpaceExitSyncRules.APPEARANCE_ITEM;
+            droppedItem = ModNetworking.sanitizeVisualItemStack(item.getStack());
+        }
+
+        ItemStack[] equipment = new ItemStack[ModNetworking.EXIT_EQUIPMENT_SLOTS.length];
+        if (entity instanceof LivingEntity living) {
+            for (int i = 0; i < ModNetworking.EXIT_EQUIPMENT_SLOTS.length; i++) {
+                EquipmentSlot slot = ModNetworking.EXIT_EQUIPMENT_SLOTS[i];
+                equipment[i] = ModNetworking.sanitizeVisualItemStack(living.getEquippedStack(slot));
+            }
+        } else {
+            for (int i = 0; i < equipment.length; i++) {
+                equipment[i] = ItemStack.EMPTY;
+            }
+        }
+
+        return new ExitEntityAppearance(
+                typeId,
+                entity.getUuid(),
+                isBaby,
+                kind,
+                meta,
+                entity.getWidth(),
+                entity.getHeight(),
+                droppedItem,
+                equipment
+        );
     }
 
     private static void tickPendingDives(MinecraftServer server) {

@@ -400,6 +400,11 @@ public class NeuroLinkClient implements ClientModInitializer {
             ));
         });
 
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.VIRTUAL_SPACE_EXIT_ENTITIES_S2C, (client, handler, buf, responseSender) -> {
+            var payload = ModNetworking.readExitLiveEntitiesPayload(buf);
+            client.execute(() -> ClientVirtualSpaceTransition.onExitLiveEntitiesPacket(payload));
+        });
+
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.SPATIAL_IMPRINT_VFX_S2C, (client, handler, buf, responseSender) -> {
             java.util.UUID casterUuid = buf.readUuid();
             net.minecraft.util.math.BlockPos min = buf.readBlockPos();

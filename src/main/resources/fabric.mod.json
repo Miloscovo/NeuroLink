@@ -9,6 +9,7 @@
   ],
   "license": "MIT",
   "icon": "assets/neurolink/icon.png",
+  "accessWidener": "neurolink.accesswidener",
   "environment": "*",
   "entrypoints": {
     "main": [

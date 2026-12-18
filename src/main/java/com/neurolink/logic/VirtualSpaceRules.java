@@ -68,6 +68,20 @@ public final class VirtualSpaceRules {
         return new SpawnCoord(center.getX() + fracX, SPAWN_Y, center.getZ() + fracZ);
     }
 
+    /**
+     * Aligns an arbitrary in-dimension horizontal position to the nearest voxel lattice point
+     * sharing the sub-block fractional offset of the reality origin, keeping the player stationary.
+     */
+    public static SpawnCoord computeLocalAlignedAnchor(double localX, double localZ, double originX, double originZ) {
+        double fracX = originX - Math.floor(originX);
+        double fracZ = originZ - Math.floor(originZ);
+        return new SpawnCoord(
+                Math.round(localX - fracX) + fracX,
+                SPAWN_Y,
+                Math.round(localZ - fracZ) + fracZ
+        );
+    }
+
     public static DiveEntryCheck evaluateDiveEntry(
             ItemStack equipped,
             boolean isProjecting,

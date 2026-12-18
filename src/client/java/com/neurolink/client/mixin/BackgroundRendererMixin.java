@@ -76,7 +76,7 @@ public abstract class BackgroundRendererMixin {
                 long preExitDuration = ClientVirtualSpaceTransition.getPreExitDurationMs();
                 float origStart = RenderSystem.getShaderFogStart();
                 float origEnd = RenderSystem.getShaderFogEnd();
-                float targetStart = Math.min(origStart, 18.0f);
+                float targetStart = Math.min(origStart, 26.0f);
                 long lockMs = Math.max(1L, (long) (preExitDuration * 0.90f));
                 float p = VirtualSpaceTransitionMath.smoothstep((float) preExitElapsed / (float) lockMs);
                 RenderSystem.setShaderFogStart(VirtualSpaceTransitionMath.lerp(p, origStart, targetStart));
@@ -89,7 +89,7 @@ public abstract class BackgroundRendererMixin {
             if (flattenElapsed >= 0L && flattenElapsed < 750L) {
                 float origStart = RenderSystem.getShaderFogStart();
                 float origEnd = RenderSystem.getShaderFogEnd();
-                float targetStart = Math.min(origStart, 18.0f);
+                float targetStart = Math.min(origStart, 26.0f);
                 float p = VirtualSpaceTransitionMath.smoothstep((float) flattenElapsed / 750.0f);
                 RenderSystem.setShaderFogStart(VirtualSpaceTransitionMath.lerp(p, targetStart, origStart));
                 RenderSystem.setShaderFogEnd(VirtualSpaceTransitionMath.computeVirtualEntryFogEnd(origEnd, flattenElapsed));
@@ -101,7 +101,7 @@ public abstract class BackgroundRendererMixin {
         if (blend > 0.001f) {
             float origStart = RenderSystem.getShaderFogStart();
             float origEnd = RenderSystem.getShaderFogEnd();
-            float targetStart = Math.min(origStart, 18.0f);
+            float targetStart = Math.min(origStart, 26.0f);
             RenderSystem.setShaderFogStart(VirtualSpaceTransitionMath.lerp(blend, origStart, targetStart));
             RenderSystem.setShaderFogEnd(VirtualSpaceTransitionMath.computeBlendedHorizonFogEnd(origEnd, blend));
         }

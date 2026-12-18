@@ -32,6 +32,13 @@ class VirtualSpaceRulesTest {
         assertEquals(512.5, spawn1.x(), 1e-6);
         assertEquals(VirtualSpaceRules.SPAWN_Y, spawn1.y(), 1e-6);
         assertEquals(0.5, spawn1.z(), 1e-6);
+
+        SpawnCoord local = VirtualSpaceRules.computeLocalAlignedAnchor(534.7, -18.2, -350.35, 412.80);
+        assertEquals(VirtualSpaceRules.SPAWN_Y, local.y(), 1e-6);
+        assertEquals(0.65, local.x() - Math.floor(local.x()), 1e-6);
+        assertEquals(0.80, local.z() - Math.floor(local.z()), 1e-6);
+        assertTrue(Math.abs(local.x() - 534.7) <= 0.500001);
+        assertTrue(Math.abs(local.z() - (-18.2)) <= 0.500001);
     }
 
     @Test

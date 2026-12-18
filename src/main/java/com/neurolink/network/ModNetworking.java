@@ -12,6 +12,7 @@ import com.neurolink.logic.SpatialImprintAnimationMath;
 import com.neurolink.logic.SpatialImprintManager;
 import com.neurolink.logic.TelekinesisPullManager;
 import com.neurolink.logic.TelekineticOperationManager;
+import com.neurolink.logic.VirtualSpaceExitSyncRules;
 import com.neurolink.logic.VirtualSpaceManager;
 import com.neurolink.logic.VitalScanManager;
 import com.neurolink.logic.VitalScanMath;
@@ -20,6 +21,11 @@ import com.neurolink.logic.VitalScanMath.ScanPayload;
 import com.neurolink.screen.NeuralInterfaceScreenHandler;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
 import net.minecraft.server.MinecraftServer;
@@ -32,6 +38,7 @@ import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Defines C2S and S2C networking channels and registers server packet receivers.
@@ -64,7 +71,58 @@ public final class ModNetworking {
     public static final Identifier VITAL_SCAN_S2C = new Identifier(NeuroLinkMod.MOD_ID, "vital_scan_result");
     public static final Identifier VIRTUAL_SPACE_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_state");
     public static final Identifier VIRTUAL_SPACE_TRANSITION_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_transition");
+    public static final Identifier VIRTUAL_SPACE_EXIT_ENTITIES_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_exit_entities");
     public static final Identifier SPATIAL_IMPRINT_VFX_S2C = new Identifier(NeuroLinkMod.MOD_ID, "spatial_imprint_vfx");
+
+    public static final EquipmentSlot[] EXIT_EQUIPMENT_SLOTS = {
+            EquipmentSlot.MAINHAND,
+            EquipmentSlot.OFFHAND,
+            EquipmentSlot.FEET,
+            EquipmentSlot.LEGS,
+            EquipmentSlot.CHEST,
+            EquipmentSlot.HEAD
+    };
+
+    /**
+     * Lightweight visual-only appearance metadata synced once per entity when exiting Neural Network Space.
+     */
+    public record ExitEntityAppearance(
+            Identifier entityTypeId,
+            UUID uuid,
+            boolean isBaby,
+            byte appearanceKind,
+            int variantMeta,
+            float width,
+            float height,
+            ItemStack droppedItem,
+            ItemStack[] equipment
+    ) {
+    }
+
+    /**
+     * Tracked reality entity coordinates, facing angles, and optional initial appearance payload.
+     */
+    public record ExitLiveEntityEntry(
+            int entityId,
+            double relX,
+            double relY,
+            double relZ,
+            float bodyYaw,
+            float headYaw,
+            float pitch,
+            boolean includeAppearance,
+            ExitEntityAppearance appearance
+    ) {
+    }
+
+    /**
+     * Server-to-client snapshot or incremental update of surviving entities around the reality exit anchor.
+     */
+    public record ExitLiveEntitiesPayload(
+            boolean replaceAll,
+            List<ExitLiveEntityEntry> entries
+    ) {
+    }
 
     private ModNetworking() {
     }
@@ -428,5 +486,146 @@ public final class ModNetworking {
                 hasMount, mountSpeed, mountJump,
                 effects
         );
+    }
+
+    /**
+     * Copies only safe visual tags (dye color, trim, potion tint, custom model, capped enchant glint)
+     * so container items never transmit inventories or oversized NBT across exit sync packets.
+     */
+    public static ItemStack sanitizeVisualItemStack(ItemStack orig) {
+        if (orig == null || orig.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack clean = new ItemStack(orig.getItem(), Math.max(1, Math.min(orig.getCount(), 64)));
+        if (orig.hasNbt()) {
+            NbtCompound src = orig.getNbt();
+            NbtCompound dst = new NbtCompound();
+            if (src.contains("display", NbtElement.COMPOUND_TYPE)) {
+                NbtCompound dispSrc = src.getCompound("display");
+                if (dispSrc.contains("color", NbtElement.INT_TYPE)) {
+                    NbtCompound dispDst = new NbtCompound();
+                    dispDst.putInt("color", dispSrc.getInt("color"));
+                    dst.put("display", dispDst);
+                }
+            }
+            if (src.contains("Trim", NbtElement.COMPOUND_TYPE)) {
+                NbtCompound trim = src.getCompound("Trim");
+                if (trim.getSize() <= 4) {
+                    dst.put("Trim", trim.copy());
+                }
+            }
+            if (src.contains("CustomModelData", NbtElement.INT_TYPE)) {
+                dst.putInt("CustomModelData", src.getInt("CustomModelData"));
+            }
+            if (src.contains("Potion", NbtElement.STRING_TYPE)) {
+                dst.putString("Potion", src.getString("Potion"));
+            }
+            if (src.contains("CustomPotionColor", NbtElement.INT_TYPE)) {
+                dst.putInt("CustomPotionColor", src.getInt("CustomPotionColor"));
+            }
+            if (src.contains("Enchantments", NbtElement.LIST_TYPE)) {
+                NbtList ench = src.getList("Enchantments", NbtElement.COMPOUND_TYPE);
+                if (!ench.isEmpty()) {
+                    NbtList glintOnly = new NbtList();
+                    glintOnly.add(new NbtCompound());
+                    dst.put("Enchantments", glintOnly);
+                }
+            }
+            if (!dst.isEmpty()) {
+                clean.setNbt(dst);
+            }
+        }
+        return clean;
+    }
+
+    public static void sendVirtualSpaceExitEntities(
+            ServerPlayerEntity player,
+            boolean replaceAll,
+            List<ExitLiveEntityEntry> entries
+    ) {
+        if (player == null || player.isDisconnected()) {
+            return;
+        }
+        List<ExitLiveEntityEntry> safe = entries != null ? entries : List.of();
+        int count = Math.min(safe.size(), VirtualSpaceExitSyncRules.MAX_SYNC_ENTITIES);
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeBoolean(replaceAll);
+        buf.writeVarInt(count);
+        for (int i = 0; i < count; i++) {
+            ExitLiveEntityEntry e = safe.get(i);
+            buf.writeInt(e.entityId());
+            buf.writeFloat((float) e.relX());
+            buf.writeFloat((float) e.relY());
+            buf.writeFloat((float) e.relZ());
+            buf.writeFloat(e.bodyYaw());
+            buf.writeFloat(e.headYaw());
+            buf.writeFloat(e.pitch());
+            boolean hasApp = e.includeAppearance() && e.appearance() != null;
+            buf.writeBoolean(hasApp);
+            if (hasApp) {
+                ExitEntityAppearance app = e.appearance();
+                buf.writeIdentifier(app.entityTypeId());
+                buf.writeUuid(app.uuid());
+                buf.writeBoolean(app.isBaby());
+                buf.writeByte(app.appearanceKind());
+                buf.writeInt(app.variantMeta());
+                buf.writeFloat(app.width());
+                buf.writeFloat(app.height());
+                if (app.appearanceKind() == VirtualSpaceExitSyncRules.APPEARANCE_ITEM) {
+                    buf.writeItemStack(app.droppedItem() != null ? app.droppedItem() : ItemStack.EMPTY);
+                }
+                ItemStack[] eq = app.equipment();
+                int mask = 0;
+                for (int s = 0; s < EXIT_EQUIPMENT_SLOTS.length; s++) {
+                    if (eq != null && s < eq.length && eq[s] != null && !eq[s].isEmpty()) {
+                        mask |= (1 << s);
+                    }
+                }
+                buf.writeByte(mask);
+                for (int s = 0; s < EXIT_EQUIPMENT_SLOTS.length; s++) {
+                    if ((mask & (1 << s)) != 0) {
+                        buf.writeItemStack(eq[s]);
+                    }
+                }
+            }
+        }
+        ServerPlayNetworking.send(player, VIRTUAL_SPACE_EXIT_ENTITIES_S2C, buf);
+    }
+
+    public static ExitLiveEntitiesPayload readExitLiveEntitiesPayload(PacketByteBuf buf) {
+        boolean replaceAll = buf.readBoolean();
+        int rawCount = Math.max(0, Math.min(buf.readVarInt(), VirtualSpaceExitSyncRules.MAX_SYNC_ENTITIES));
+        List<ExitLiveEntityEntry> entries = new ArrayList<>(rawCount);
+        for (int i = 0; i < rawCount; i++) {
+            int entityId = buf.readInt();
+            double relX = buf.readFloat();
+            double relY = buf.readFloat();
+            double relZ = buf.readFloat();
+            float bodyYaw = buf.readFloat();
+            float headYaw = buf.readFloat();
+            float pitch = buf.readFloat();
+            boolean hasApp = buf.readBoolean();
+            ExitEntityAppearance app = null;
+            if (hasApp) {
+                Identifier typeId = buf.readIdentifier();
+                UUID uuid = buf.readUuid();
+                boolean isBaby = buf.readBoolean();
+                byte kind = buf.readByte();
+                int meta = buf.readInt();
+                float width = buf.readFloat();
+                float height = buf.readFloat();
+                ItemStack dropped = kind == VirtualSpaceExitSyncRules.APPEARANCE_ITEM
+                        ? buf.readItemStack()
+                        : ItemStack.EMPTY;
+                int mask = buf.readByte() & 0x3F;
+                ItemStack[] eq = new ItemStack[EXIT_EQUIPMENT_SLOTS.length];
+                for (int s = 0; s < EXIT_EQUIPMENT_SLOTS.length; s++) {
+                    eq[s] = (mask & (1 << s)) != 0 ? buf.readItemStack() : ItemStack.EMPTY;
+                }
+                app = new ExitEntityAppearance(typeId, uuid, isBaby, kind, meta, width, height, dropped, eq);
+            }
+            entries.add(new ExitLiveEntityEntry(entityId, relX, relY, relZ, bodyYaw, headYaw, pitch, hasApp, app));
+        }
+        return new ExitLiveEntitiesPayload(replaceAll, entries);
     }
 }

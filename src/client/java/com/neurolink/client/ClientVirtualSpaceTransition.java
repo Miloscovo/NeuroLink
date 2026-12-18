@@ -2,9 +2,12 @@ package com.neurolink.client;
 
 import com.neurolink.NeuroLinkMod;
 import com.neurolink.client.hud.ArDrawHelper;
+import com.neurolink.client.render.EntityHologramTransitionRenderer;
+import com.neurolink.client.render.EntityHologramTransitionRenderer.EntityTransitionState;
 import com.neurolink.entity.NeuralBodyEntity;
 import com.neurolink.logic.VirtualSpaceRules;
 import com.neurolink.logic.VirtualSpaceTransitionMath;
+import com.neurolink.network.ModNetworking.ExitLiveEntitiesPayload;
 import com.neurolink.registry.ModBlocks;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.block.BambooSaplingBlock;
@@ -12,7 +15,9 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockRenderType;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.PlantBlock;
+import net.minecraft.block.SeagrassBlock;
 import net.minecraft.block.SugarCaneBlock;
+import net.minecraft.block.TallSeagrassBlock;
 import net.minecraft.block.VineBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -38,6 +43,8 @@ import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkSection;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
@@ -54,14 +61,14 @@ import java.util.List;
  *   in Neural Network Space, followed by an inward 32m -> 0m receding wave back in reality.
  */
 public final class ClientVirtualSpaceTransition {
-    private static final Identifier SCULK_GRID_TEXTURE = new Identifier(NeuroLinkMod.MOD_ID, "textures/block/sculk_grid_block.png");
-    private static final Identifier SCULK_GRID_BORDER_TEXTURE = new Identifier(NeuroLinkMod.MOD_ID, "textures/block/sculk_grid_border.png");
+    public static final Identifier SCULK_GRID_TEXTURE = new Identifier(NeuroLinkMod.MOD_ID, "textures/block/sculk_grid_block.png");
+    public static final Identifier SCULK_GRID_BORDER_TEXTURE = new Identifier(NeuroLinkMod.MOD_ID, "textures/block/sculk_grid_border.png");
 
     private static final float GRID_FACE_NUDGE = 0.003f;
     private static final float FRONTIER_NUDGE = 0.0045f;
     private static final double BOUNDARY_EPS = 0.002;
-    private static final int MAX_CAPTURED_FACES = 32000;
-    private static final int[] SHELL_STEPS = {12, 19, 25, 29, 32};
+    private static final int MAX_CAPTURED_FACES = 80000;
+    private static final int[] SHELL_STEPS = {12, 20, 28, 36, 42, 48};
     private static final Box FULL_BLOCK_BOX = new Box(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
 
     public enum Phase {
@@ -83,7 +90,8 @@ public final class ClientVirtualSpaceTransition {
             float cx, float cy, float cz,
             float distance,
             float horizDist,
-            boolean nonSolidOutline
+            boolean nonSolidOutline,
+            boolean isVegetation
     ) {
     }
 
@@ -129,13 +137,11 @@ public final class ClientVirtualSpaceTransition {
 
     private static AssemblySpec activeDisassembly = null;
     private static long preExitDurationMs = VirtualSpaceTransitionMath.PRE_EXIT_NO_BUILD_DURATION_MS;
-    private static double preExitStartX = 0.5;
-    private static double preExitStartY = VirtualSpaceRules.SPAWN_Y;
-    private static double preExitStartZ = 0.5;
     private static double preExitTargetX = 0.5;
     private static double preExitTargetY = VirtualSpaceRules.SPAWN_Y;
     private static double preExitTargetZ = 0.5;
     private static long lastRespawnExitMs = -1L;
+    private static boolean exitAnchorSynced = false;
 
     private ClientVirtualSpaceTransition() {
     }
@@ -148,6 +154,7 @@ public final class ClientVirtualSpaceTransition {
         bakedShellIndex = 0;
         CAPTURED_FACES.clear();
         ENTRY_SNAPSHOT_FACES.clear();
+        EntityHologramTransitionRenderer.clearSnapshots();
         virtualEnterMs = -1L;
         virtualChunksReadyMs = -1L;
         pendingEntryAssembly = null;
@@ -156,6 +163,7 @@ public final class ClientVirtualSpaceTransition {
         activeDisassembly = null;
         preExitDurationMs = VirtualSpaceTransitionMath.PRE_EXIT_NO_BUILD_DURATION_MS;
         lastRespawnExitMs = -1L;
+        exitAnchorSynced = false;
     }
 
     public static boolean shouldSuppressLoadingScreens() {
@@ -175,41 +183,142 @@ public final class ClientVirtualSpaceTransition {
     }
 
     /**
-     * Prevents own surrogate body / nameplate rendering outside mob-projection and suppresses
-     * overlapping origin entities near camera or player body during dive/exit transitions.
+     * Prevents own surrogate body rendering outside mob-projection and handles entity transition state
+     * across reality entry, flattening, and reality exit restoration.
      */
+    public static EntityTransitionState evaluateEntityTransitionState(Entity entity) {
+        if (entity == null) {
+            return EntityTransitionState.NONE;
+        }
+        boolean ownSurrogate = isOwnSurrogateBody(entity);
+        boolean activeReality = isActiveRealityEntityTransition();
+        if (!ownSurrogate && !activeReality) {
+            return EntityTransitionState.NONE;
+        }
+        long elapsed = activeReality ? Math.max(0L, System.currentTimeMillis() - phaseStartMs) : 0L;
+        boolean entering = phase == Phase.PRE_DIVE_GRID;
+        return EntityHologramTransitionRenderer.evaluateEntityState(
+                entity,
+                entering,
+                activeReality,
+                elapsed,
+                originAnchorX,
+                originAnchorY,
+                originAnchorZ,
+                snapshotAnchorX,
+                snapshotAnchorZ,
+                ownSurrogate
+        );
+    }
+
     public static boolean shouldSuppressEntityRender(Entity entity) {
         if (entity == null) {
             return false;
         }
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc == null || mc.player == null) {
+        if (isOwnSurrogateBody(entity)) {
+            return true;
+        }
+        if (!isActiveRealityEntityTransition()) {
             return false;
         }
-        if (entity instanceof NeuralBodyEntity body) {
-            if (body.getOwnerUuid().isPresent()
-                    && body.getOwnerUuid().get().equals(mc.player.getUuid())
-                    && !ClientProjectionState.isProjecting()) {
-                return true;
-            }
+        return evaluateEntityTransitionState(entity).suppressAll();
+    }
+
+    public static boolean shouldHideEntityExtras(Entity entity) {
+        if (entity == null) {
+            return false;
         }
-        if (phase != Phase.NONE && phase != Phase.ASSEMBLING_BUILD
-                && entity != mc.player && entity != mc.cameraEntity) {
-            Box eb = entity.getBoundingBox();
-            Vec3d camPos = mc.gameRenderer.getCamera().getPos();
-            double avoid = VirtualSpaceTransitionMath.ENTITY_OVERLAP_AVOID_RADIUS;
-            if (VirtualSpaceTransitionMath.isPointWithinExpandedBounds(
-                    eb.minX, eb.minY, eb.minZ, eb.maxX, eb.maxY, eb.maxZ,
-                    camPos.x, camPos.y, camPos.z, avoid
-            )) {
-                return true;
-            }
-            if (entity.squaredDistanceTo(mc.player) < avoid * avoid
-                    || eb.intersects(mc.player.getBoundingBox().expand(0.65))) {
-                return true;
-            }
+        if (phase == Phase.PRE_EXIT_REVERSE || isOwnSurrogateBody(entity)) {
+            return true;
         }
-        return false;
+        if (!isActiveRealityEntityTransition()) {
+            return false;
+        }
+        return evaluateEntityTransitionState(entity).hideExtras();
+    }
+
+    public static float getEntityLowLiftDelta(Entity entity) {
+        if (entity == null || !isActiveRealityEntityTransition()) {
+            return 0.0f;
+        }
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null || mc.player == null || entity == mc.player || entity == mc.cameraEntity || isOwnSurrogateBody(entity)) {
+            return 0.0f;
+        }
+        float horizDist = (float) Math.hypot(entity.getX() - originAnchorX, entity.getZ() - originAnchorZ);
+        long elapsed = Math.max(0L, System.currentTimeMillis() - phaseStartMs);
+        return VirtualSpaceTransitionMath.computeEntityLowLiftDelta(
+                entity.getY(),
+                originAnchorY,
+                horizDist,
+                elapsed,
+                phase == Phase.PRE_DIVE_GRID
+        );
+    }
+
+    public static VertexConsumerProvider beginEntityHologramScope(
+            Entity entity,
+            MatrixStack matrices,
+            VertexConsumerProvider provider
+    ) {
+        if (entity == null || matrices == null || provider == null || !isActiveRealityEntityTransition()) {
+            return provider;
+        }
+        EntityTransitionState state = evaluateEntityTransitionState(entity);
+        if (state.suppressAll()) {
+            return provider;
+        }
+        long elapsed = Math.max(0L, System.currentTimeMillis() - phaseStartMs);
+        boolean captureWindow = phase == Phase.PRE_DIVE_GRID
+                && elapsed >= VirtualSpaceTransitionMath.PRE_DIVE_WAVE_DURATION_MS - 150L;
+        if (!state.needsHologramWrap() && !captureWindow) {
+            return provider;
+        }
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null || mc.gameRenderer == null || mc.gameRenderer.getCamera() == null) {
+            return provider;
+        }
+        Vec3d cam = mc.gameRenderer.getCamera().getPos();
+        double horizDist = Math.hypot(entity.getX() - originAnchorX, entity.getZ() - originAnchorZ);
+        return EntityHologramTransitionRenderer.wrapIfActive(
+                provider, matrices, state, captureWindow,
+                entity.getId(),
+                entity.getX() - originAnchorX,
+                entity.getZ() - originAnchorZ,
+                horizDist,
+                cam.x, cam.y, cam.z,
+                originAnchorX, originAnchorY, originAnchorZ
+        );
+    }
+
+    public static VertexConsumerProvider unwrapEntityVertexConsumers(VertexConsumerProvider provider) {
+        return EntityHologramTransitionRenderer.unwrap(provider);
+    }
+
+    public static void finishEntityHologramScope(MatrixStack matrices, VertexConsumerProvider provider) {
+        EntityHologramTransitionRenderer.finishEntityScope(matrices, provider);
+    }
+
+    private static boolean isOwnSurrogateBody(Entity entity) {
+        if (!(entity instanceof NeuralBodyEntity body)) {
+            return false;
+        }
+        MinecraftClient mc = MinecraftClient.getInstance();
+        return mc != null
+                && mc.player != null
+                && body.getOwnerUuid().isPresent()
+                && body.getOwnerUuid().get().equals(mc.player.getUuid())
+                && !ClientProjectionState.isProjecting();
+    }
+
+    private static boolean isActiveRealityEntityTransition() {
+        if (phase != Phase.PRE_DIVE_GRID && phase != Phase.EXIT_DISSOLVE) {
+            return false;
+        }
+        MinecraftClient mc = MinecraftClient.getInstance();
+        return mc != null
+                && mc.world != null
+                && !VirtualSpaceRules.isVirtualSpaceDimension(mc.world.getRegistryKey().getValue());
     }
 
     public static long getPreExitElapsedMs() {
@@ -245,14 +354,13 @@ public final class ClientVirtualSpaceTransition {
         if (mc != null && mc.player != null) {
             preservedYaw = mc.player.getYaw();
             preservedPitch = mc.player.getPitch();
-            if (enteringVirtualSpace && phase == Phase.PRE_DIVE_GRID) {
-                originAnchorX = mc.player.getX();
-                originAnchorY = mc.player.getY();
-                originAnchorZ = mc.player.getZ();
-            }
+        }
+        if (enteringVirtualSpace && phase == Phase.PRE_DIVE_GRID) {
+            EntityHologramTransitionRenderer.promoteFrameSnapshot();
         }
         if (!enteringVirtualSpace && phase == Phase.PRE_DIVE_GRID) {
             CAPTURED_FACES.clear();
+            EntityHologramTransitionRenderer.clearSnapshots();
         }
     }
 
@@ -290,6 +398,7 @@ public final class ClientVirtualSpaceTransition {
             playSound(client, SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE, 1.25f, 0.35f);
         } else {
             CAPTURED_FACES.clear();
+            EntityHologramTransitionRenderer.promoteLiveExitTrackersForDissolve();
             bakedShellIndex = 0;
             activeAssembly = null;
             pendingEntryAssembly = null;
@@ -299,18 +408,26 @@ public final class ClientVirtualSpaceTransition {
             phase = Phase.EXIT_DISSOLVE;
             phaseStartMs = now;
             lastRespawnExitMs = now;
+            exitAnchorSynced = false;
+            originAnchorX = snapshotAnchorX;
+            originAnchorY = snapshotAnchorY;
+            originAnchorZ = snapshotAnchorZ;
             if (client != null && client.player != null) {
-                originAnchorX = client.player.getX();
-                originAnchorY = client.player.getY();
-                originAnchorZ = client.player.getZ();
                 client.player.setYaw(preservedYaw);
                 client.player.setPitch(preservedPitch);
                 client.player.prevYaw = preservedYaw;
                 client.player.prevPitch = preservedPitch;
-                bakeExitAvailableShells(client);
             }
             playSound(client, SoundEvents.BLOCK_BEACON_DEACTIVATE, 1.15f, 0.38f);
         }
+    }
+
+    public static void onExitLiveEntitiesPacket(ExitLiveEntitiesPayload payload) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.world == null) {
+            return;
+        }
+        EntityHologramTransitionRenderer.applyExitLiveEntitiesPacket(payload, client.world, System.currentTimeMillis());
     }
 
     public static void onTransitionPacket(
@@ -361,13 +478,14 @@ public final class ClientVirtualSpaceTransition {
                 }
                 CAPTURED_FACES.clear();
                 ENTRY_SNAPSHOT_FACES.clear();
+                EntityHologramTransitionRenderer.clearSnapshots();
                 pendingEntryAssembly = null;
                 activeAssembly = null;
                 activeDisassembly = null;
                 virtualEnterMs = -1L;
                 virtualChunksReadyMs = -1L;
                 originAnchorX = client.player.getX();
-                originAnchorY = client.player.getY();
+                originAnchorY = stabilizeGroundAnchorY(client.world, client.player);
                 originAnchorZ = client.player.getZ();
                 snapshotAnchorX = originAnchorX;
                 snapshotAnchorY = originAnchorY;
@@ -406,18 +524,16 @@ public final class ClientVirtualSpaceTransition {
                     ENTRY_SNAPSHOT_FACES.addAll(CAPTURED_FACES);
                 }
                 CAPTURED_FACES.clear();
+                EntityHologramTransitionRenderer.archiveEntrySnapshotForExit();
                 pendingEntryAssembly = null;
                 activeAssembly = null;
-                preExitStartX = client.player.getX();
-                preExitStartY = client.player.getY();
-                preExitStartZ = client.player.getZ();
                 if (hasTarget) {
                     preExitTargetX = targetX;
                     preExitTargetY = targetY;
                     preExitTargetZ = targetZ;
                 } else {
-                    VirtualSpaceRules.SpawnCoord aligned = VirtualSpaceRules.computeAlignedSpawnCoord(
-                            activeSlotIndex, snapshotAnchorX, snapshotAnchorZ
+                    VirtualSpaceRules.SpawnCoord aligned = VirtualSpaceRules.computeLocalAlignedAnchor(
+                            client.player.getX(), client.player.getZ(), snapshotAnchorX, snapshotAnchorZ
                     );
                     preExitTargetX = aligned.x();
                     preExitTargetY = aligned.y();
@@ -440,6 +556,15 @@ public final class ClientVirtualSpaceTransition {
             }
             case VirtualSpaceTransitionMath.PACKET_EXIT_VIRTUAL -> {
                 if (phase == Phase.EXIT_DISSOLVE && lastRespawnExitMs > 0L && (now - lastRespawnExitMs) < 500L) {
+                    if (hasTarget && client != null) {
+                        originAnchorX = targetX;
+                        originAnchorY = targetY;
+                        originAnchorZ = targetZ;
+                        exitAnchorSynced = true;
+                        CAPTURED_FACES.clear();
+                        bakedShellIndex = 0;
+                        bakeExitAvailableShells(client);
+                    }
                     return;
                 }
                 CAPTURED_FACES.clear();
@@ -451,10 +576,17 @@ public final class ClientVirtualSpaceTransition {
                 virtualChunksReadyMs = -1L;
                 phase = Phase.EXIT_DISSOLVE;
                 phaseStartMs = now;
-                if (client != null && client.player != null) {
+                if (hasTarget) {
+                    originAnchorX = targetX;
+                    originAnchorY = targetY;
+                    originAnchorZ = targetZ;
+                    exitAnchorSynced = true;
+                    bakeExitAvailableShells(client);
+                } else if (client != null && client.player != null) {
                     originAnchorX = client.player.getX();
                     originAnchorY = client.player.getY();
                     originAnchorZ = client.player.getZ();
+                    exitAnchorSynced = true;
                     bakeExitAvailableShells(client);
                 }
             }
@@ -513,6 +645,7 @@ public final class ClientVirtualSpaceTransition {
                         ENTRY_SNAPSHOT_FACES.addAll(CAPTURED_FACES);
                         CAPTURED_FACES.clear();
                     }
+                    EntityHologramTransitionRenderer.archiveEntrySnapshotForExit();
                     if (activeAssembly != null) {
                         phase = Phase.ASSEMBLING_BUILD;
                         phaseStartMs = assemblyStartMs;
@@ -538,14 +671,6 @@ public final class ClientVirtualSpaceTransition {
                 if (!VirtualSpaceRules.isVirtualSpaceDimension(client.world.getRegistryKey().getValue())) {
                     return;
                 }
-                float p = VirtualSpaceTransitionMath.computePreExitHomingProgress(elapsed, preExitDurationMs);
-                double nx = MathHelper.lerp(p, preExitStartX, preExitTargetX);
-                double ny = MathHelper.lerp(p, preExitStartY, preExitTargetY);
-                double nz = MathHelper.lerp(p, preExitStartZ, preExitTargetZ);
-                client.player.prevX = client.player.getX();
-                client.player.prevY = client.player.getY();
-                client.player.prevZ = client.player.getZ();
-                client.player.setPos(nx, ny, nz);
                 client.player.setVelocity(Vec3d.ZERO);
                 client.player.fallDistance = 0.0f;
                 if (activeDisassembly != null) {
@@ -558,15 +683,27 @@ public final class ClientVirtualSpaceTransition {
                 }
             }
             case EXIT_DISSOLVE -> {
-                if (!VirtualSpaceRules.isVirtualSpaceDimension(client.world.getRegistryKey().getValue())
-                        && bakedShellIndex < SHELL_STEPS.length) {
-                    bakeExitAvailableShells(client);
+                if (!VirtualSpaceRules.isVirtualSpaceDimension(client.world.getRegistryKey().getValue())) {
+                    if (!exitAnchorSynced
+                            && (client.player.squaredDistanceTo(0.0, 0.0, 0.0) > 1.0 || client.player.age >= 2)) {
+                        originAnchorX = client.player.getX();
+                        originAnchorY = client.player.getY();
+                        originAnchorZ = client.player.getZ();
+                        exitAnchorSynced = true;
+                        CAPTURED_FACES.clear();
+                        bakedShellIndex = 0;
+                    }
+                    if (exitAnchorSynced && bakedShellIndex < SHELL_STEPS.length) {
+                        bakeExitAvailableShells(client);
+                    }
                 }
                 spawnExitWaveParticles(client.world, elapsed);
                 if (elapsed >= VirtualSpaceTransitionMath.EXIT_DURATION_MS) {
                     CAPTURED_FACES.clear();
                     ENTRY_SNAPSHOT_FACES.clear();
+                    EntityHologramTransitionRenderer.clearSnapshots();
                     activeDisassembly = null;
+                    exitAnchorSynced = false;
                     phase = Phase.NONE;
                 }
             }
@@ -591,7 +728,14 @@ public final class ClientVirtualSpaceTransition {
         Vec3d cam = context.camera().getPos();
 
         switch (phase) {
-            case PRE_DIVE_GRID -> renderPreDiveRealityGrid(matrices, consumers, cam, elapsed);
+            case PRE_DIVE_GRID -> {
+                renderPreDiveRealityGrid(matrices, consumers, cam, elapsed);
+                if (elapsed >= VirtualSpaceTransitionMath.PRE_DIVE_WAVE_DURATION_MS - 150L) {
+                    EntityHologramTransitionRenderer.commitFrameSnapshot();
+                } else {
+                    EntityHologramTransitionRenderer.discardLiveFrame();
+                }
+            }
             case FLATTEN_TO_GRID -> {
                 updateVirtualChunksReady(context.world(), now);
                 renderVirtualSpaceFlattenPass(matrices, consumers, cam, elapsed, computeSafetyAlpha(now));
@@ -769,7 +913,7 @@ public final class ClientVirtualSpaceTransition {
             return;
         }
         double flatFloorY = VirtualSpaceRules.SURFACE_Y + 1.001;
-        double span = 44.0;
+        double span = 58.0;
         MatrixStack.Entry entry = matrices.peek();
         RenderLayer gridLayer = RenderLayer.getEntityTranslucent(SCULK_GRID_TEXTURE, false);
         VertexConsumer gridConsumer = consumers.getBuffer(gridLayer);
@@ -810,28 +954,21 @@ public final class ClientVirtualSpaceTransition {
         boolean drewGrid = false;
 
         for (RelativeFace f : CAPTURED_FACES) {
-            double cx = originAnchorX + f.cx;
-            double cy = originAnchorY + f.cy;
-            double cz = originAnchorZ + f.cz;
-            if (((cx - cam.x) * f.nx + (cy - cam.y) * f.ny + (cz - cam.z) * f.nz) >= 0.08) {
-                continue;
-            }
-            float intensity = VirtualSpaceTransitionMath.computePreDiveWaveIntensity(f.distance, elapsed);
+            float intensity = f.isVegetation
+                    ? VirtualSpaceTransitionMath.computePreDiveVegetationWaveIntensity(f.distance, elapsed)
+                    : VirtualSpaceTransitionMath.computePreDiveWaveIntensity(f.distance, elapsed);
             if (intensity <= 0.01f) {
                 continue;
             }
-            int alpha = MathHelper.clamp(Math.round(intensity * (f.nonSolidOutline ? 250.0f : 255.0f)), 0, 255);
-            emitQuad(
+            float lift = VirtualSpaceTransitionMath.computePreDiveLowLiftFactor(f.distance, elapsed);
+            int alpha = MathHelper.clamp(Math.round(intensity * (f.isVegetation ? 255.0f : (f.nonSolidOutline ? 250.0f : 255.0f))), 0, 255);
+            if (emitLiftedGridFaceAndSkirt(
                     gridConsumer, posMat, normMat, cam,
-                    originAnchorX + f.x1, originAnchorY + f.y1, originAnchorZ + f.z1,
-                    originAnchorX + f.x2, originAnchorY + f.y2, originAnchorZ + f.z2,
-                    originAnchorX + f.x3, originAnchorY + f.y3, originAnchorZ + f.z3,
-                    originAnchorX + f.x4, originAnchorY + f.y4, originAnchorZ + f.z4,
-                    f.u0, f.v0, f.u1, f.v1,
-                    f.nx, f.ny, f.nz,
-                    255, 255, 255, alpha
-            );
-            drewGrid = true;
+                    originAnchorX, originAnchorY, originAnchorZ,
+                    f, lift, alpha
+            )) {
+                drewGrid = true;
+            }
         }
         if (drewGrid && consumers instanceof VertexConsumerProvider.Immediate immediate) {
             immediate.draw(gridLayer);
@@ -843,31 +980,19 @@ public final class ClientVirtualSpaceTransition {
         double delta = FRONTIER_NUDGE - GRID_FACE_NUDGE;
 
         for (RelativeFace f : CAPTURED_FACES) {
-            double cx = originAnchorX + f.cx;
-            double cy = originAnchorY + f.cy;
-            double cz = originAnchorZ + f.cz;
-            if (((cx - cam.x) * f.nx + (cy - cam.y) * f.ny + (cz - cam.z) * f.nz) >= 0.08) {
-                continue;
-            }
             float glow = VirtualSpaceTransitionMath.computePreDiveWaveFrontier(f.distance, elapsed);
             if (glow <= 0.04f) {
                 continue;
             }
-            double ox = f.nx * delta;
-            double oy = f.ny * delta;
-            double oz = f.nz * delta;
+            float lift = VirtualSpaceTransitionMath.computePreDiveLowLiftFactor(f.distance, elapsed);
             int alpha = MathHelper.clamp(Math.round(glow * 225.0f), 0, 255);
-            emitQuad(
+            if (emitLiftedFrontierFace(
                     borderConsumer, posMat, normMat, cam,
-                    originAnchorX + f.x1 + ox, originAnchorY + f.y1 + oy, originAnchorZ + f.z1 + oz,
-                    originAnchorX + f.x2 + ox, originAnchorY + f.y2 + oy, originAnchorZ + f.z2 + oz,
-                    originAnchorX + f.x3 + ox, originAnchorY + f.y3 + oy, originAnchorZ + f.z3 + oz,
-                    originAnchorX + f.x4 + ox, originAnchorY + f.y4 + oy, originAnchorZ + f.z4 + oz,
-                    f.u0, f.v0, f.u1, f.v1,
-                    f.nx, f.ny, f.nz,
-                    80, 245, 255, alpha
-            );
-            drewBorder = true;
+                    originAnchorX, originAnchorY, originAnchorZ,
+                    f, lift, delta, alpha
+            )) {
+                drewBorder = true;
+            }
         }
         if (drewBorder && consumers instanceof VertexConsumerProvider.Immediate immediate) {
             immediate.draw(borderLayer);
@@ -890,7 +1015,7 @@ public final class ClientVirtualSpaceTransition {
         }
 
         float snapAlpha = VirtualSpaceTransitionMath.computeFlattenSnapshotAlpha(elapsed);
-        if (CAPTURED_FACES.isEmpty() || snapAlpha <= 0.01f) {
+        if ((CAPTURED_FACES.isEmpty() && !EntityHologramTransitionRenderer.hasSnapshot()) || snapAlpha <= 0.01f) {
             return;
         }
 
@@ -963,6 +1088,11 @@ public final class ClientVirtualSpaceTransition {
         if (drewPulse && consumers instanceof VertexConsumerProvider.Immediate immediate) {
             immediate.draw(borderLayer);
         }
+
+        EntityHologramTransitionRenderer.renderFlattenedEntitiesPass(
+                matrices, consumers, cam,
+                anchorX, anchorZ, flatFloorY, heightScale, snapAlpha, elapsed
+        );
     }
 
     private static void renderPreExitReversePass(
@@ -977,7 +1107,7 @@ public final class ClientVirtualSpaceTransition {
         }
 
         float snapAlpha = VirtualSpaceTransitionMath.computeReverseSnapshotAlpha(elapsed, duration);
-        if (ENTRY_SNAPSHOT_FACES.isEmpty() || snapAlpha <= 0.01f) {
+        if ((ENTRY_SNAPSHOT_FACES.isEmpty() && !EntityHologramTransitionRenderer.hasExitSnapshot()) || snapAlpha <= 0.01f) {
             return;
         }
 
@@ -1053,6 +1183,11 @@ public final class ClientVirtualSpaceTransition {
         if (drewPulse && consumers instanceof VertexConsumerProvider.Immediate immediate) {
             immediate.draw(borderLayer);
         }
+
+        EntityHologramTransitionRenderer.renderPreExitReverseEntitiesPass(
+                matrices, consumers, cam,
+                anchorX, anchorZ, flatFloorY, heightScale, snapAlpha, elapsed, duration
+        );
     }
 
     private static void renderDisassemblyLaserPass(
@@ -1261,56 +1396,42 @@ public final class ClientVirtualSpaceTransition {
         boolean drewGrid = false;
 
         for (RelativeFace f : CAPTURED_FACES) {
-            double cx = originAnchorX + f.cx;
-            double cy = originAnchorY + f.cy;
-            double cz = originAnchorZ + f.cz;
-            if (((cx - cam.x) * f.nx + (cy - cam.y) * f.ny + (cz - cam.z) * f.nz) >= 0.08) {
-                continue;
-            }
-            float intensity = VirtualSpaceTransitionMath.computeExitWaveIntensity(f.distance, elapsed);
+            float intensity = f.isVegetation
+                    ? VirtualSpaceTransitionMath.computeExitVegetationWaveIntensity(f.distance, elapsed)
+                    : VirtualSpaceTransitionMath.computeExitWaveIntensity(f.distance, elapsed);
             if (intensity <= 0.01f) {
                 continue;
             }
-            int alpha = MathHelper.clamp(Math.round(intensity * (f.nonSolidOutline ? 250.0f : 255.0f)), 0, 255);
-            emitQuad(
+            float lift = VirtualSpaceTransitionMath.computeExitLowLiftFactor(f.distance, elapsed);
+            int alpha = MathHelper.clamp(Math.round(intensity * (f.isVegetation ? 255.0f : (f.nonSolidOutline ? 250.0f : 255.0f))), 0, 255);
+            if (emitLiftedGridFaceAndSkirt(
                     gridConsumer, posMat, normMat, cam,
-                    originAnchorX + f.x1, originAnchorY + f.y1, originAnchorZ + f.z1,
-                    originAnchorX + f.x2, originAnchorY + f.y2, originAnchorZ + f.z2,
-                    originAnchorX + f.x3, originAnchorY + f.y3, originAnchorZ + f.z3,
-                    originAnchorX + f.x4, originAnchorY + f.y4, originAnchorZ + f.z4,
-                    f.u0, f.v0, f.u1, f.v1,
-                    f.nx, f.ny, f.nz,
-                    255, 255, 255, alpha
-            );
-            drewGrid = true;
+                    originAnchorX, originAnchorY, originAnchorZ,
+                    f, lift, alpha
+            )) {
+                drewGrid = true;
+            }
         }
         if (useSnapshotFallback) {
             for (RelativeFace f : ENTRY_SNAPSHOT_FACES) {
                 if (f.distance <= liveCoveredRadius) {
                     continue;
                 }
-                double cx = snapshotAnchorX + f.cx;
-                double cy = snapshotAnchorY + f.cy;
-                double cz = snapshotAnchorZ + f.cz;
-                if (((cx - cam.x) * f.nx + (cy - cam.y) * f.ny + (cz - cam.z) * f.nz) >= 0.08) {
-                    continue;
-                }
-                float intensity = VirtualSpaceTransitionMath.computeExitWaveIntensity(f.distance, elapsed);
+                float intensity = f.isVegetation
+                        ? VirtualSpaceTransitionMath.computeExitVegetationWaveIntensity(f.distance, elapsed)
+                        : VirtualSpaceTransitionMath.computeExitWaveIntensity(f.distance, elapsed);
                 if (intensity <= 0.01f) {
                     continue;
                 }
-                int alpha = MathHelper.clamp(Math.round(intensity * (f.nonSolidOutline ? 250.0f : 255.0f)), 0, 255);
-                emitQuad(
+                float lift = VirtualSpaceTransitionMath.computeExitLowLiftFactor(f.distance, elapsed);
+                int alpha = MathHelper.clamp(Math.round(intensity * (f.isVegetation ? 255.0f : (f.nonSolidOutline ? 250.0f : 255.0f))), 0, 255);
+                if (emitLiftedGridFaceAndSkirt(
                         gridConsumer, posMat, normMat, cam,
-                        snapshotAnchorX + f.x1, snapshotAnchorY + f.y1, snapshotAnchorZ + f.z1,
-                        snapshotAnchorX + f.x2, snapshotAnchorY + f.y2, snapshotAnchorZ + f.z2,
-                        snapshotAnchorX + f.x3, snapshotAnchorY + f.y3, snapshotAnchorZ + f.z3,
-                        snapshotAnchorX + f.x4, snapshotAnchorY + f.y4, snapshotAnchorZ + f.z4,
-                        f.u0, f.v0, f.u1, f.v1,
-                        f.nx, f.ny, f.nz,
-                        255, 255, 255, alpha
-                );
-                drewGrid = true;
+                        snapshotAnchorX, snapshotAnchorY, snapshotAnchorZ,
+                        f, lift, alpha
+                )) {
+                    drewGrid = true;
+                }
             }
         }
         if (drewGrid && consumers instanceof VertexConsumerProvider.Immediate immediate) {
@@ -1323,35 +1444,239 @@ public final class ClientVirtualSpaceTransition {
         double delta = FRONTIER_NUDGE - GRID_FACE_NUDGE;
 
         for (RelativeFace f : CAPTURED_FACES) {
-            double cx = originAnchorX + f.cx;
-            double cy = originAnchorY + f.cy;
-            double cz = originAnchorZ + f.cz;
-            if (((cx - cam.x) * f.nx + (cy - cam.y) * f.ny + (cz - cam.z) * f.nz) >= 0.08) {
-                continue;
-            }
             float glow = VirtualSpaceTransitionMath.computeExitWaveFrontier(f.distance, elapsed);
             if (glow <= 0.04f) {
                 continue;
             }
-            double ox = f.nx * delta;
-            double oy = f.ny * delta;
-            double oz = f.nz * delta;
+            float lift = VirtualSpaceTransitionMath.computeExitLowLiftFactor(f.distance, elapsed);
             int alpha = MathHelper.clamp(Math.round(glow * 225.0f), 0, 255);
-            emitQuad(
+            if (emitLiftedFrontierFace(
                     borderConsumer, posMat, normMat, cam,
-                    originAnchorX + f.x1 + ox, originAnchorY + f.y1 + oy, originAnchorZ + f.z1 + oz,
-                    originAnchorX + f.x2 + ox, originAnchorY + f.y2 + oy, originAnchorZ + f.z2 + oz,
-                    originAnchorX + f.x3 + ox, originAnchorY + f.y3 + oy, originAnchorZ + f.z3 + oz,
-                    originAnchorX + f.x4 + ox, originAnchorY + f.y4 + oy, originAnchorZ + f.z4 + oz,
-                    f.u0, f.v0, f.u1, f.v1,
-                    f.nx, f.ny, f.nz,
-                    80, 245, 255, alpha
-            );
-            drewBorder = true;
+                    originAnchorX, originAnchorY, originAnchorZ,
+                    f, lift, delta, alpha
+            )) {
+                drewBorder = true;
+            }
         }
         if (drewBorder && consumers instanceof VertexConsumerProvider.Immediate immediate) {
             immediate.draw(borderLayer);
         }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc != null && mc.world != null) {
+            EntityHologramTransitionRenderer.renderExitCrossfadeGhostsPass(
+                    matrices, consumers, cam, mc.world, mc.player,
+                    snapshotAnchorX, snapshotAnchorY, snapshotAnchorZ, elapsed
+            );
+        }
+    }
+
+    private static double stabilizeGroundAnchorY(
+            ClientWorld world,
+            net.minecraft.client.network.ClientPlayerEntity player
+    ) {
+        double py = player.getY();
+        if (world == null || player.isOnGround() || player.isSubmergedInWater() || player.getAbilities().flying) {
+            return py;
+        }
+        int bx = MathHelper.floor(player.getX());
+        int bz = MathHelper.floor(player.getZ());
+        if (!world.isChunkLoaded(bx >> 4, bz >> 4)) {
+            return py;
+        }
+        int startY = MathHelper.floor(py);
+        int minScanY = Math.max(world.getBottomY(), MathHelper.floor(py - 1.6));
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+        for (int y = startY; y >= minScanY; y--) {
+            pos.set(bx, y, bz);
+            VoxelShape col = world.getBlockState(pos).getCollisionShape(world, pos);
+            if (!col.isEmpty()) {
+                double topY = y + col.getMax(Direction.Axis.Y);
+                if (topY <= py + 0.05 && (py - topY) <= 1.6) {
+                    return topY;
+                }
+            }
+        }
+        return py;
+    }
+
+    private static boolean emitLiftedGridFaceAndSkirt(
+            VertexConsumer consumer,
+            Matrix4f posMat,
+            Matrix3f normMat,
+            Vec3d cam,
+            double ax, double ay, double az,
+            RelativeFace f,
+            float lift,
+            int alpha
+    ) {
+        if (f.ny < -0.5f && f.y1 < -0.05f && lift > 0.1f) {
+            return false;
+        }
+
+        boolean drawn = false;
+        if (f.ny > 0.5f) {
+            float liftedY = VirtualSpaceTransitionMath.computeLowLiftedY(f.y1, lift);
+            double cy = ay + liftedY;
+            double cx = ax + f.cx;
+            double cz = az + f.cz;
+            if (((cx - cam.x) * f.nx + (cy - cam.y) * f.ny + (cz - cam.z) * f.nz) < 0.08) {
+                emitQuad(
+                        consumer, posMat, normMat, cam,
+                        ax + f.x1, cy, az + f.z1,
+                        ax + f.x2, cy, az + f.z2,
+                        ax + f.x3, cy, az + f.z3,
+                        ax + f.x4, cy, az + f.z4,
+                        f.u0, f.v0, f.u1, f.v1,
+                        f.nx, f.ny, f.nz,
+                        255, 255, 255, alpha
+                );
+                drawn = true;
+            }
+            if (f.y1 < -0.05f && lift > 0.01f && lift < 0.995f) {
+                double skirtTop = cy - GRID_FACE_NUDGE;
+                double skirtBot = ay + f.y1 - 1.05;
+                if (skirtTop - skirtBot > 0.03) {
+                    float xMin = Math.min(f.x1, f.x3);
+                    float xMax = Math.max(f.x1, f.x3);
+                    float zMin = Math.min(f.z1, f.z2);
+                    float zMax = Math.max(f.z1, f.z2);
+                    float midY = (float) ((skirtTop + skirtBot) * 0.5);
+                    float midX = (xMin + xMax) * 0.5f;
+                    float midZ = (zMin + zMax) * 0.5f;
+                    float vSpan = (float) Math.min(4.0, Math.max(0.1, skirtTop - skirtBot));
+                    float uSpan = Math.max(0.05f, Math.abs(f.u1 - f.u0));
+                    float wSpan = Math.max(0.05f, Math.abs(f.v1 - f.v0));
+
+                    if (((ax + midX - cam.x) * 0.0 + (midY - cam.y) * 0.0 + (az + zMin - cam.z) * -1.0) < 0.08) {
+                        double z = az + zMin;
+                        emitQuad(
+                                consumer, posMat, normMat, cam,
+                                ax + xMax, skirtTop, z, ax + xMax, skirtBot, z,
+                                ax + xMin, skirtBot, z, ax + xMin, skirtTop, z,
+                                0.0f, 0.0f, uSpan, vSpan, 0.0f, 0.0f, -1.0f,
+                                235, 255, 255, alpha
+                        );
+                        drawn = true;
+                    }
+                    if (((ax + midX - cam.x) * 0.0 + (midY - cam.y) * 0.0 + (az + zMax - cam.z) * 1.0) < 0.08) {
+                        double z = az + zMax;
+                        emitQuad(
+                                consumer, posMat, normMat, cam,
+                                ax + xMin, skirtTop, z, ax + xMin, skirtBot, z,
+                                ax + xMax, skirtBot, z, ax + xMax, skirtTop, z,
+                                0.0f, 0.0f, uSpan, vSpan, 0.0f, 0.0f, 1.0f,
+                                235, 255, 255, alpha
+                        );
+                        drawn = true;
+                    }
+                    if (((ax + xMin - cam.x) * -1.0 + (midY - cam.y) * 0.0 + (az + midZ - cam.z) * 0.0) < 0.08) {
+                        double x = ax + xMin;
+                        emitQuad(
+                                consumer, posMat, normMat, cam,
+                                x, skirtTop, az + zMin, x, skirtBot, az + zMin,
+                                x, skirtBot, az + zMax, x, skirtTop, az + zMax,
+                                0.0f, 0.0f, wSpan, vSpan, -1.0f, 0.0f, 0.0f,
+                                235, 255, 255, alpha
+                        );
+                        drawn = true;
+                    }
+                    if (((ax + xMax - cam.x) * 1.0 + (midY - cam.y) * 0.0 + (az + midZ - cam.z) * 0.0) < 0.08) {
+                        double x = ax + xMax;
+                        emitQuad(
+                                consumer, posMat, normMat, cam,
+                                x, skirtTop, az + zMax, x, skirtBot, az + zMax,
+                                x, skirtBot, az + zMin, x, skirtTop, az + zMin,
+                                0.0f, 0.0f, wSpan, vSpan, 1.0f, 0.0f, 0.0f,
+                                235, 255, 255, alpha
+                        );
+                        drawn = true;
+                    }
+                }
+            }
+            return drawn;
+        }
+
+        if (Math.abs(f.ny) < 0.5f) {
+            float lyTop = VirtualSpaceTransitionMath.computeLowLiftedY(f.y1, lift);
+            float lyBot = f.y2;
+            double cy = ay + (lyTop + lyBot) * 0.5;
+            double cx = ax + f.cx;
+            double cz = az + f.cz;
+            if (((cx - cam.x) * f.nx + (cy - cam.y) * f.ny + (cz - cam.z) * f.nz) >= 0.08) {
+                return false;
+            }
+            float vTop = f.v0 - Math.max(0.0f, lyTop - f.y1);
+            emitQuad(
+                    consumer, posMat, normMat, cam,
+                    ax + f.x1, ay + lyTop, az + f.z1,
+                    ax + f.x2, ay + lyBot, az + f.z2,
+                    ax + f.x3, ay + lyBot, az + f.z3,
+                    ax + f.x4, ay + lyTop, az + f.z4,
+                    f.u0, vTop, f.u1, f.v1,
+                    f.nx, f.ny, f.nz,
+                    255, 255, 255, alpha
+            );
+            return true;
+        }
+
+        double cx = ax + f.cx;
+        double cy = ay + f.cy;
+        double cz = az + f.cz;
+        if (((cx - cam.x) * f.nx + (cy - cam.y) * f.ny + (cz - cam.z) * f.nz) >= 0.08) {
+            return false;
+        }
+        emitQuad(
+                consumer, posMat, normMat, cam,
+                ax + f.x1, ay + f.y1, az + f.z1,
+                ax + f.x2, ay + f.y2, az + f.z2,
+                ax + f.x3, ay + f.y3, az + f.z3,
+                ax + f.x4, ay + f.y4, az + f.z4,
+                f.u0, f.v0, f.u1, f.v1,
+                f.nx, f.ny, f.nz,
+                255, 255, 255, alpha
+        );
+        return true;
+    }
+
+    private static boolean emitLiftedFrontierFace(
+            VertexConsumer consumer,
+            Matrix4f posMat,
+            Matrix3f normMat,
+            Vec3d cam,
+            double ax, double ay, double az,
+            RelativeFace f,
+            float lift,
+            double delta,
+            int alpha
+    ) {
+        if (f.ny < -0.5f && f.y1 < -0.05f && lift > 0.1f) {
+            return false;
+        }
+        float ly1 = VirtualSpaceTransitionMath.computeLowLiftedY(f.y1, lift);
+        float ly2 = Math.abs(f.ny) < 0.5f ? f.y2 : ly1;
+        float ly3 = Math.abs(f.ny) < 0.5f ? f.y3 : ly1;
+        float ly4 = ly1;
+        double ox = f.nx * delta;
+        double oy = f.ny * delta;
+        double oz = f.nz * delta;
+        double cx = ax + f.cx;
+        double cy = ay + (ly1 + ly2) * 0.5;
+        double cz = az + f.cz;
+        if (((cx - cam.x) * f.nx + (cy - cam.y) * f.ny + (cz - cam.z) * f.nz) >= 0.08) {
+            return false;
+        }
+        emitQuad(
+                consumer, posMat, normMat, cam,
+                ax + f.x1 + ox, ay + ly1 + oy, az + f.z1 + oz,
+                ax + f.x2 + ox, ay + ly2 + oy, az + f.z2 + oz,
+                ax + f.x3 + ox, ay + ly3 + oy, az + f.z3 + oz,
+                ax + f.x4 + ox, ay + ly4 + oy, az + f.z4 + oz,
+                f.u0, f.v0, f.u1, f.v1,
+                f.nx, f.ny, f.nz,
+                80, 245, 255, alpha
+        );
+        return true;
     }
 
     private static void bakeExitAvailableShells(MinecraftClient client) {
@@ -1384,92 +1709,159 @@ public final class ClientVirtualSpaceTransition {
         int oy = MathHelper.floor(originAnchorY);
         int oz = MathHelper.floor(originAnchorZ);
 
-        int minY = Math.max(world.getBottomY(), oy - nextR);
-        int maxY = Math.min(world.getTopY() - 1, oy + nextR);
+        int worldMinY = world.getBottomY();
+        int worldMaxY = world.getTopY() - 1;
 
         BlockPos.Mutable pos = new BlockPos.Mutable();
         BlockPos.Mutable npos = new BlockPos.Mutable();
         float prevSq = prevR * prevR;
         float nextSq = nextR * nextR;
 
-        for (int dy = minY - oy; dy <= maxY - oy; dy++) {
-            int y = oy + dy;
-            for (int dz = -nextR; dz <= nextR; dz++) {
-                int z = oz + dz;
-                for (int dx = -nextR; dx <= nextR; dx++) {
-                    float horizSq = dx * dx + dz * dz;
-                    float distSq = horizSq + dy * dy;
-                    if (distSq > nextSq || (prevR > 0 && distSq <= prevSq)) {
-                        continue;
-                    }
-                    if (CAPTURED_FACES.size() >= MAX_CAPTURED_FACES) {
-                        return;
-                    }
-                    int x = ox + dx;
-                    if (!world.isChunkLoaded(x >> 4, z >> 4)) {
-                        continue;
-                    }
-                    pos.set(x, y, z);
-                    BlockState state = world.getBlockState(pos);
-                    if (state.isAir()
-                            || !state.getFluidState().isEmpty()
-                            || state.getRenderType() == BlockRenderType.INVISIBLE) {
-                        continue;
-                    }
+        for (int dz = -nextR; dz <= nextR; dz++) {
+            int z = oz + dz;
+            int cz = z >> 4;
+            for (int dx = -nextR; dx <= nextR; dx++) {
+                float horizSq = dx * dx + dz * dz;
+                if (horizSq > nextSq) {
+                    continue;
+                }
+                int x = ox + dx;
+                int cx = x >> 4;
+                if (!world.isChunkLoaded(cx, cz)) {
+                    continue;
+                }
+                Chunk chunk = world.getChunk(cx, cz);
+                int maxSpanY = MathHelper.floor(Math.sqrt(nextSq - horizSq));
+                int colMinY = Math.max(worldMinY, oy - maxSpanY);
+                int colMaxY = Math.min(worldMaxY, oy + maxSpanY);
+                int secBottomY = colMinY & ~15;
 
-                    boolean fullOpaque = state.isOpaqueFullCube(world, pos);
-                    boolean fullShape = fullOpaque;
-                    boolean nonSolidOutline = false;
-                    Box bb;
-                    if (fullOpaque) {
-                        bb = FULL_BLOCK_BOX;
-                    } else {
-                        VoxelShape outline = state.getOutlineShape(world, pos);
-                        if (outline.isEmpty()) {
+                for (int sy = secBottomY; sy <= colMaxY; sy += 16) {
+                    int secIdx = world.getSectionIndex(sy);
+                    if (secIdx < 0 || secIdx >= chunk.getSectionArray().length) {
+                        continue;
+                    }
+                    ChunkSection section = chunk.getSection(secIdx);
+                    if (section == null || section.isEmpty()) {
+                        continue;
+                    }
+                    int yStart = Math.max(colMinY, sy);
+                    int yEnd = Math.min(colMaxY, sy + 15);
+                    for (int y = yStart; y <= yEnd; y++) {
+                        int dy = y - oy;
+                        float distSq = horizSq + dy * dy;
+                        if (distSq > nextSq || (prevR > 0 && distSq <= prevSq)) {
                             continue;
                         }
-                        Box rawBb = outline.getBoundingBox();
-                        if (isFullCellVegetation(state, rawBb)) {
+                        if (CAPTURED_FACES.size() >= MAX_CAPTURED_FACES) {
+                            return;
+                        }
+                        pos.set(x, y, z);
+                        BlockState state = world.getBlockState(pos);
+                        boolean isVeg = isVegetationBlock(state);
+                        if (state.isAir()
+                                || (!state.getFluidState().isEmpty() && !(state.getBlock() instanceof SeagrassBlock || state.getBlock() instanceof TallSeagrassBlock))
+                                || state.getRenderType() == BlockRenderType.INVISIBLE) {
+                            continue;
+                        }
+
+                        boolean fullOpaque = state.isOpaqueFullCube(world, pos);
+                        boolean fullShape = fullOpaque;
+                        boolean nonSolidOutline = false;
+                        Box bb;
+                        if (fullOpaque) {
                             bb = FULL_BLOCK_BOX;
-                            fullShape = true;
+                        } else if (isVeg) {
+                            VoxelShape outline = state.getOutlineShape(world, pos);
+                            Box rawBb = outline.isEmpty() ? FULL_BLOCK_BOX : outline.getBoundingBox();
+                            bb = computeEnclosingVegetationBox(world, pos, state, rawBb, npos);
+                            fullShape = bb.minX >= -BOUNDARY_EPS && bb.maxX <= 1.0 + BOUNDARY_EPS
+                                    && bb.minZ >= -BOUNDARY_EPS && bb.maxZ <= 1.0 + BOUNDARY_EPS
+                                    && bb.minY >= -BOUNDARY_EPS && bb.maxY <= 1.0 + BOUNDARY_EPS;
                         } else {
+                            VoxelShape outline = state.getOutlineShape(world, pos);
+                            if (outline.isEmpty()) {
+                                continue;
+                            }
                             fullShape = Block.isShapeFullCube(outline);
                             nonSolidOutline = state.getCollisionShape(world, pos).isEmpty();
-                            bb = rawBb;
+                            bb = outline.getBoundingBox();
                             if ((bb.maxX - bb.minX) < 0.05 || (bb.maxY - bb.minY) < 0.05 || (bb.maxZ - bb.minZ) < 0.05) {
                                 continue;
                             }
                         }
-                    }
 
-                    float dist = (float) Math.sqrt(distSq);
-                    float horizDist = (float) Math.sqrt(horizSq);
-                    double rxBase = x - originAnchorX;
-                    double ryBase = y - originAnchorY;
-                    double rzBase = z - originAnchorZ;
+                        float dist = (float) Math.sqrt(distSq);
+                        float horizDist = (float) Math.sqrt(horizSq);
+                        double rxBase = x - originAnchorX;
+                        double ryBase = y - originAnchorY;
+                        double rzBase = z - originAnchorZ;
 
-                    for (Direction dir : Direction.values()) {
-                        if (dist > skipDownDist && dir == Direction.DOWN) {
-                            continue;
-                        }
-                        if (touchesBoundary(bb, dir, fullShape)) {
-                            npos.set(x + dir.getOffsetX(), y + dir.getOffsetY(), z + dir.getOffsetZ());
-                            if (isFullGridCell(world, npos)) {
+                        for (Direction dir : Direction.values()) {
+                            if (dist > skipDownDist && dir == Direction.DOWN) {
                                 continue;
                             }
+                            if (!isVeg && touchesBoundary(bb, dir, fullShape)) {
+                                npos.set(x + dir.getOffsetX(), y + dir.getOffsetY(), z + dir.getOffsetZ());
+                                if (isSolidOpaqueCell(world, npos)) {
+                                    continue;
+                                }
+                            } else if (isVeg && dir == Direction.DOWN && touchesBoundary(bb, dir, fullShape)) {
+                                npos.set(x, y - 1, z);
+                                if (isSolidOpaqueCell(world, npos)) {
+                                    continue;
+                                }
+                            }
+                            CAPTURED_FACES.add(createRelativeFace(rxBase, ryBase, rzBase, bb, dir, dist, horizDist, nonSolidOutline, isVeg));
                         }
-                        CAPTURED_FACES.add(createRelativeFace(rxBase, ryBase, rzBase, bb, dir, dist, horizDist, nonSolidOutline));
                     }
                 }
             }
         }
     }
 
-    private static boolean isFullCellVegetation(BlockState state, Box outlineBb) {
-        if (state == null || outlineBb == null) {
-            return false;
-        }
-        if ((outlineBb.maxY - outlineBb.minY) < 0.30) {
+    private static Box computeEnclosingVegetationBox(
+            ClientWorld world,
+            BlockPos pos,
+            BlockState state,
+            Box rawBb,
+            BlockPos.Mutable probe
+    ) {
+        Vec3d off = state.getModelOffset(world, pos);
+        int x = pos.getX();
+        int y = pos.getY();
+        int z = pos.getZ();
+
+        boolean solidNegX = isSolidOpaqueCellAt(world, probe, x - 1, y, z)
+                && (off.z >= -0.02 || isSolidOpaqueCellAt(world, probe, x - 1, y, z - 1))
+                && (off.z <= 0.02 || isSolidOpaqueCellAt(world, probe, x - 1, y, z + 1));
+        boolean solidPosX = isSolidOpaqueCellAt(world, probe, x + 1, y, z)
+                && (off.z >= -0.02 || isSolidOpaqueCellAt(world, probe, x + 1, y, z - 1))
+                && (off.z <= 0.02 || isSolidOpaqueCellAt(world, probe, x + 1, y, z + 1));
+        boolean solidNegZ = isSolidOpaqueCellAt(world, probe, x, y, z - 1)
+                && (off.x >= -0.02 || isSolidOpaqueCellAt(world, probe, x - 1, y, z - 1))
+                && (off.x <= 0.02 || isSolidOpaqueCellAt(world, probe, x + 1, y, z - 1));
+        boolean solidPosZ = isSolidOpaqueCellAt(world, probe, x, y, z + 1)
+                && (off.x >= -0.02 || isSolidOpaqueCellAt(world, probe, x - 1, y, z + 1))
+                && (off.x <= 0.02 || isSolidOpaqueCellAt(world, probe, x + 1, y, z + 1));
+
+        boolean floorSolid = isSolidOpaqueCellAt(world, probe, x, y - 1, z);
+        boolean ceilingSolid = isSolidOpaqueCellAt(world, probe, x, y + 1, z);
+
+        double stagger = VirtualSpaceTransitionMath.computeVegetationMicroStagger(x, y, z);
+        double minX = VirtualSpaceTransitionMath.computeVegetationLocalMinBound(off.x, solidNegX) - stagger;
+        double maxX = VirtualSpaceTransitionMath.computeVegetationLocalMaxBound(off.x, solidPosX) + stagger;
+        double minZ = VirtualSpaceTransitionMath.computeVegetationLocalMinBound(off.z, solidNegZ) - stagger;
+        double maxZ = VirtualSpaceTransitionMath.computeVegetationLocalMaxBound(off.z, solidPosZ) + stagger;
+        double minY = floorSolid ? 0.0 : Math.min(0.0, off.y - 0.02);
+        double maxY = VirtualSpaceTransitionMath.computeVegetationLocalMaxY(rawBb.maxY, off.y, ceilingSolid)
+                + (ceilingSolid ? 0.0 : stagger);
+
+        return new Box(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    private static boolean isVegetationBlock(BlockState state) {
+        if (state == null) {
             return false;
         }
         Block block = state.getBlock();
@@ -1479,24 +1871,23 @@ public final class ClientVirtualSpaceTransition {
                 || block instanceof BambooSaplingBlock;
     }
 
-    private static boolean isFullGridCell(ClientWorld world, BlockPos pos) {
+    private static boolean isSolidOpaqueCellAt(ClientWorld world, BlockPos.Mutable probe, int x, int y, int z) {
+        probe.set(x, y, z);
+        return isSolidOpaqueCell(world, probe);
+    }
+
+    private static boolean isSolidOpaqueCell(ClientWorld world, BlockPos pos) {
         if (!world.isChunkLoaded(pos.getX() >> 4, pos.getZ() >> 4)) {
             return false;
         }
         BlockState state = world.getBlockState(pos);
         if (state.isAir()
                 || !state.getFluidState().isEmpty()
-                || state.getRenderType() == BlockRenderType.INVISIBLE) {
+                || state.getRenderType() == BlockRenderType.INVISIBLE
+                || isVegetationBlock(state)) {
             return false;
         }
-        if (state.isOpaqueFullCube(world, pos)) {
-            return true;
-        }
-        VoxelShape outline = state.getOutlineShape(world, pos);
-        if (outline.isEmpty()) {
-            return false;
-        }
-        return Block.isShapeFullCube(outline) || isFullCellVegetation(state, outline.getBoundingBox());
+        return state.isOpaqueFullCube(world, pos);
     }
 
     private static boolean touchesBoundary(Box bb, Direction dir, boolean fullShape) {
@@ -1504,18 +1895,18 @@ public final class ClientVirtualSpaceTransition {
             return true;
         }
         return switch (dir) {
-            case DOWN -> bb.minY <= BOUNDARY_EPS;
-            case UP -> bb.maxY >= 1.0 - BOUNDARY_EPS;
-            case NORTH -> bb.minZ <= BOUNDARY_EPS;
-            case SOUTH -> bb.maxZ >= 1.0 - BOUNDARY_EPS;
-            case WEST -> bb.minX <= BOUNDARY_EPS;
-            case EAST -> bb.maxX >= 1.0 - BOUNDARY_EPS;
+            case DOWN -> bb.minY <= BOUNDARY_EPS && bb.minY >= -BOUNDARY_EPS;
+            case UP -> bb.maxY >= 1.0 - BOUNDARY_EPS && bb.maxY <= 1.0 + BOUNDARY_EPS;
+            case NORTH -> bb.minZ <= BOUNDARY_EPS && bb.minZ >= -BOUNDARY_EPS;
+            case SOUTH -> bb.maxZ >= 1.0 - BOUNDARY_EPS && bb.maxZ <= 1.0 + BOUNDARY_EPS;
+            case WEST -> bb.minX <= BOUNDARY_EPS && bb.minX >= -BOUNDARY_EPS;
+            case EAST -> bb.maxX >= 1.0 - BOUNDARY_EPS && bb.maxX <= 1.0 + BOUNDARY_EPS;
         };
     }
 
     private static RelativeFace createRelativeFace(
             double rxBase, double ryBase, double rzBase,
-            Box bb, Direction dir, float dist, float horizDist, boolean nonSolidOutline
+            Box bb, Direction dir, float dist, float horizDist, boolean nonSolidOutline, boolean isVegetation
     ) {
         float x0 = (float) (rxBase + bb.minX);
         float y0 = (float) (ryBase + bb.minY);
@@ -1531,7 +1922,7 @@ public final class ClientVirtualSpaceTransition {
                         x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0,
                         (float) bb.minX, (float) bb.minZ, (float) bb.maxX, (float) bb.maxZ,
                         0.0f, 1.0f, 0.0f,
-                        (x0 + x1) * 0.5f, y, (z0 + z1) * 0.5f, dist, horizDist, nonSolidOutline
+                        (x0 + x1) * 0.5f, y, (z0 + z1) * 0.5f, dist, horizDist, nonSolidOutline, isVegetation
                 );
             }
             case DOWN -> {
@@ -1540,7 +1931,7 @@ public final class ClientVirtualSpaceTransition {
                         x0, y, z1, x0, y, z0, x1, y, z0, x1, y, z1,
                         (float) bb.minX, (float) bb.minZ, (float) bb.maxX, (float) bb.maxZ,
                         0.0f, -1.0f, 0.0f,
-                        (x0 + x1) * 0.5f, y, (z0 + z1) * 0.5f, dist, horizDist, nonSolidOutline
+                        (x0 + x1) * 0.5f, y, (z0 + z1) * 0.5f, dist, horizDist, nonSolidOutline, isVegetation
                 );
             }
             case NORTH -> {
@@ -1549,7 +1940,7 @@ public final class ClientVirtualSpaceTransition {
                         x1, y1, z, x1, y0, z, x0, y0, z, x0, y1, z,
                         (float) (1.0 - bb.maxX), (float) (1.0 - bb.maxY), (float) (1.0 - bb.minX), (float) (1.0 - bb.minY),
                         0.0f, 0.0f, -1.0f,
-                        (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, z, dist, horizDist, nonSolidOutline
+                        (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, z, dist, horizDist, nonSolidOutline, isVegetation
                 );
             }
             case SOUTH -> {
@@ -1558,7 +1949,7 @@ public final class ClientVirtualSpaceTransition {
                         x0, y1, z, x0, y0, z, x1, y0, z, x1, y1, z,
                         (float) bb.minX, (float) (1.0 - bb.maxY), (float) bb.maxX, (float) (1.0 - bb.minY),
                         0.0f, 0.0f, 1.0f,
-                        (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, z, dist, horizDist, nonSolidOutline
+                        (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, z, dist, horizDist, nonSolidOutline, isVegetation
                 );
             }
             case WEST -> {
@@ -1567,7 +1958,7 @@ public final class ClientVirtualSpaceTransition {
                         x, y1, z0, x, y0, z0, x, y0, z1, x, y1, z1,
                         (float) bb.minZ, (float) (1.0 - bb.maxY), (float) bb.maxZ, (float) (1.0 - bb.minY),
                         -1.0f, 0.0f, 0.0f,
-                        x, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f, dist, horizDist, nonSolidOutline
+                        x, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f, dist, horizDist, nonSolidOutline, isVegetation
                 );
             }
             case EAST -> {
@@ -1576,7 +1967,7 @@ public final class ClientVirtualSpaceTransition {
                         x, y1, z1, x, y0, z1, x, y0, z0, x, y1, z0,
                         (float) (1.0 - bb.maxZ), (float) (1.0 - bb.maxY), (float) (1.0 - bb.minZ), (float) (1.0 - bb.minY),
                         1.0f, 0.0f, 0.0f,
-                        x, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f, dist, horizDist, nonSolidOutline
+                        x, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f, dist, horizDist, nonSolidOutline, isVegetation
                 );
             }
         };
