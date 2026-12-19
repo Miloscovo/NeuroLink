@@ -78,38 +78,64 @@ class VirtualSpaceTransitionMathTest {
     }
 
     @Test
-    void preExitReverseRiseFogAndTopDownDisassemblyMirrorEntry() {
+    void preExitReverseRiseFogAndTopDownDisassemblyAreStrictlySequential() {
         long withBuildDur = VirtualSpaceTransitionMath.computePreExitDurationMs(true);
+        long disDur = VirtualSpaceTransitionMath.computePreExitDisassemblyDurationMs(true);
+        long terrainStart = VirtualSpaceTransitionMath.computePreExitTerrainStartMs(true);
+        long terrainDur = VirtualSpaceTransitionMath.computePreExitTerrainDurationMs();
+
         assertEquals(VirtualSpaceTransitionMath.PRE_EXIT_WITH_BUILD_DURATION_MS, withBuildDur);
+        assertEquals(1700L, withBuildDur);
+        assertEquals(34, VirtualSpaceTransitionMath.computePreExitTickCount(true));
+        assertEquals(900L, disDur);
+        assertEquals(18, VirtualSpaceTransitionMath.computePreExitDisassemblyTickCount(true));
+        assertEquals(1050L, terrainStart);
+        assertEquals(650L, terrainDur);
         assertEquals(VirtualSpaceTransitionMath.PRE_EXIT_NO_BUILD_DURATION_MS,
                 VirtualSpaceTransitionMath.computePreExitDurationMs(false));
+        assertEquals(0L, VirtualSpaceTransitionMath.computePreExitDisassemblyDurationMs(false));
+        assertEquals(0, VirtualSpaceTransitionMath.computePreExitDisassemblyTickCount(false));
+        assertEquals(0L, VirtualSpaceTransitionMath.computePreExitTerrainStartMs(false));
 
-        assertEquals(0.0f, VirtualSpaceTransitionMath.computePreExitHomingProgress(0L, withBuildDur), 1e-6f);
-        assertEquals(1.0f, VirtualSpaceTransitionMath.computePreExitHomingProgress(withBuildDur, withBuildDur), 1e-6f);
+        // During disassembly (0..900ms) and buffer gap (900..1050ms), terrain phase stays strictly dormant
+        assertFalse(VirtualSpaceTransitionMath.isPreExitInTerrainPhase(0L, true));
+        assertFalse(VirtualSpaceTransitionMath.isPreExitInTerrainPhase(disDur, true));
+        assertFalse(VirtualSpaceTransitionMath.isPreExitInTerrainPhase(terrainStart - 1L, true));
+        assertEquals(0L, VirtualSpaceTransitionMath.computePreExitTerrainElapsedMs(0L, true));
+        assertEquals(0L, VirtualSpaceTransitionMath.computePreExitTerrainElapsedMs(disDur, true));
+        assertEquals(0L, VirtualSpaceTransitionMath.computePreExitTerrainElapsedMs(terrainStart, true));
 
-        assertEquals(0.0f, VirtualSpaceTransitionMath.computeReverseHeightScale(0L, withBuildDur), 1e-6f);
-        float midRise = VirtualSpaceTransitionMath.computeReverseHeightScale(withBuildDur / 2L, withBuildDur);
-        assertTrue(midRise > 0.2f && midRise < 0.8f);
-        assertEquals(1.0f, VirtualSpaceTransitionMath.computeReverseHeightScale(withBuildDur, withBuildDur), 1e-6f);
-
-        assertEquals(0.0f, VirtualSpaceTransitionMath.computeReverseSnapshotAlpha(0L, withBuildDur), 1e-6f);
-        assertEquals(1.0f, VirtualSpaceTransitionMath.computeReverseSnapshotAlpha(withBuildDur / 2L, withBuildDur), 1e-6f);
-
-        assertEquals(192.0f, VirtualSpaceTransitionMath.computePreExitFogEnd(192.0f, 0L, withBuildDur), 1e-4f);
-        assertEquals(VirtualSpaceTransitionMath.SEAMLESS_HORIZON_FOG_END,
-                VirtualSpaceTransitionMath.computePreExitFogEnd(192.0f, withBuildDur, withBuildDur), 1e-4f);
-
-        assertEquals(1.0f, VirtualSpaceTransitionMath.computePreExitDisassemblyScanYNormalized(0L, withBuildDur), 1e-6f);
-        assertEquals(0.0f, VirtualSpaceTransitionMath.computePreExitDisassemblyScanYNormalized(withBuildDur, withBuildDur), 1e-6f);
-
-        int steps = VirtualSpaceTransitionMath.computePreExitTickCount(true);
+        // Disassembly beam finishes at disDur (900ms), and layer count reaches 0 at step 18
+        assertEquals(1.0f, VirtualSpaceTransitionMath.computePreExitDisassemblyScanYNormalized(0L, disDur), 1e-6f);
+        assertEquals(0.0f, VirtualSpaceTransitionMath.computePreExitDisassemblyScanYNormalized(disDur, disDur), 1e-6f);
+        int disSteps = VirtualSpaceTransitionMath.computePreExitDisassemblyTickCount(true);
         int prev = 19;
-        for (int s = 1; s <= steps; s++) {
-            int rem = VirtualSpaceTransitionMath.computeDisassemblyRemainingLayersAtStep(19, s, steps);
+        for (int s = 1; s <= disSteps; s++) {
+            int rem = VirtualSpaceTransitionMath.computeDisassemblyRemainingLayersAtStep(19, s, disSteps);
             assertTrue(rem <= prev && rem >= 0);
             prev = rem;
         }
         assertEquals(0, prev);
+
+        // Once terrain phase starts at 1050ms, rise/alpha/fog transition cleanly over 650ms
+        assertTrue(VirtualSpaceTransitionMath.isPreExitInTerrainPhase(terrainStart, true));
+        assertTrue(VirtualSpaceTransitionMath.isPreExitInTerrainPhase(0L, false));
+        long terrainMid = VirtualSpaceTransitionMath.computePreExitTerrainElapsedMs(terrainStart + terrainDur / 2L, true);
+        assertEquals(terrainDur / 2L, terrainMid);
+        assertEquals(0.0f, VirtualSpaceTransitionMath.computeReverseHeightScale(0L, terrainDur), 1e-6f);
+        float midRise = VirtualSpaceTransitionMath.computeReverseHeightScale(terrainMid, terrainDur);
+        assertTrue(midRise > 0.2f && midRise < 0.8f);
+        assertEquals(1.0f, VirtualSpaceTransitionMath.computeReverseHeightScale(terrainDur, terrainDur), 1e-6f);
+
+        assertEquals(0.0f, VirtualSpaceTransitionMath.computeReverseSnapshotAlpha(0L, terrainDur), 1e-6f);
+        assertEquals(1.0f, VirtualSpaceTransitionMath.computeReverseSnapshotAlpha(terrainMid, terrainDur), 1e-6f);
+
+        assertEquals(192.0f, VirtualSpaceTransitionMath.computePreExitFogEnd(192.0f, 0L, terrainDur), 1e-4f);
+        assertEquals(VirtualSpaceTransitionMath.SEAMLESS_HORIZON_FOG_END,
+                VirtualSpaceTransitionMath.computePreExitFogEnd(192.0f, terrainDur, terrainDur), 1e-4f);
+
+        assertEquals(0.0f, VirtualSpaceTransitionMath.computePreExitHomingProgress(0L, withBuildDur), 1e-6f);
+        assertEquals(1.0f, VirtualSpaceTransitionMath.computePreExitHomingProgress(withBuildDur, withBuildDur), 1e-6f);
     }
 
     @Test

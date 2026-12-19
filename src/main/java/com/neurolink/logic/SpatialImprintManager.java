@@ -482,8 +482,8 @@ public final class SpatialImprintManager {
             return BuildAssemblySummary.NONE;
         }
 
-        int totalSteps = VirtualSpaceTransitionMath.computePreExitTickCount(true);
-        long durationMs = VirtualSpaceTransitionMath.computePreExitDurationMs(true);
+        int totalSteps = VirtualSpaceTransitionMath.computePreExitDisassemblyTickCount(true);
+        long durationMs = VirtualSpaceTransitionMath.computePreExitDisassemblyDurationMs(true);
         ACTIVE_DISASSEMBLIES.put(player.getUuid(), new DisassemblyTask(
                 player.getUuid(),
                 virtualWorld.getRegistryKey(),

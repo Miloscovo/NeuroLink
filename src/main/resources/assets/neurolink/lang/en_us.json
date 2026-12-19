@@ -284,7 +284,8 @@
   "hud.neurolink.dive_grid_sync": "NEURAL DIVE · GRID %s%%",
   "hud.neurolink.dive_flattening": "CONSTRUCTING NEURAL NETWORK GRID",
   "hud.neurolink.virtual_materialize": "MATERIALIZING %s×%s×%s · %s%%",
-  "hud.neurolink.dive_disassembling": "NEURAL NETWORK SPACE · REVERSING",
+  "hud.neurolink.dive_disassembling": "NEURAL NETWORK SPACE · DISASSEMBLING",
+  "hud.neurolink.dive_terrain_rebuilding": "NEURAL NETWORK SPACE · REBUILDING TERRAIN",
   "hud.neurolink.dive_returning": "RETURNING TO REALITY",
 
   "config.neurolink.title": "NeuroLink Configuration",

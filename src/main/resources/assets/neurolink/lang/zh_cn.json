@@ -284,7 +284,8 @@
   "hud.neurolink.dive_grid_sync": "神经潜行 · 网格映射 %s%%",
   "hud.neurolink.dive_flattening": "神经网络空间超平坦构筑中...",
   "hud.neurolink.virtual_materialize": "区域重构 %s×%s×%s · %s%%",
-  "hud.neurolink.dive_disassembling": "神经网络空间 · 逆向回溯重构中...",
+  "hud.neurolink.dive_disassembling": "神经网络空间 · 正在拆解空间建筑...",
+  "hud.neurolink.dive_terrain_rebuilding": "神经网络空间 · 正在重构现实地形...",
   "hud.neurolink.dive_returning": "神经网络空间 · 返回现实",
 
   "config.neurolink.title": "NeuroLink 神经链路配置",

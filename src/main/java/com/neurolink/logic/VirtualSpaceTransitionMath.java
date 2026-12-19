@@ -6,8 +6,9 @@ package com.neurolink.logic;
  * 1) Pre-dive 48-block cyber-grid conversion wave + smooth low-terrain upward lift to foot plane (1400ms),
  * 2) Chunk-gated flatten & dissolve + horizon fog relaxation into superflat Neural Network Space (900ms),
  * 3) Forward bottom-up streamed build materialization (750-1200ms),
- * 4) Mirror reverse exit: top-down disassembly + rising reality contour & fog gather inside Neural Network Space
- *    (650-900ms), followed by seamless reality swap with low-terrain descent & 48m -> 0m receding wave (1050ms).
+ * 4) Mirror reverse exit: if a build is present, complete top-down disassembly first (900ms) + calm flat-grid
+ *    buffer (150ms) before starting rising reality contour, entities, wave & fog gather (650ms),
+ *    followed by seamless reality swap with low-terrain descent & 48m -> 0m receding wave (1050ms).
  */
 public final class VirtualSpaceTransitionMath {
     public static final byte PACKET_PRE_DIVE = 0;
@@ -40,10 +41,16 @@ public final class VirtualSpaceTransitionMath {
     public static final int MIN_ASSEMBLY_TICKS = 15;
     public static final int MAX_ASSEMBLY_TICKS = 24;
 
-    public static final long PRE_EXIT_WITH_BUILD_DURATION_MS = 900L;
-    public static final int PRE_EXIT_WITH_BUILD_TICKS = 18;
+    public static final long PRE_EXIT_DISASSEMBLY_DURATION_MS = 900L;
+    public static final int PRE_EXIT_DISASSEMBLY_TICKS = 18;
+    public static final long PRE_EXIT_BUFFER_DURATION_MS = 150L;
+    public static final int PRE_EXIT_BUFFER_TICKS = 3;
     public static final long PRE_EXIT_NO_BUILD_DURATION_MS = 650L;
     public static final int PRE_EXIT_NO_BUILD_TICKS = 13;
+    public static final long PRE_EXIT_WITH_BUILD_DURATION_MS =
+            PRE_EXIT_DISASSEMBLY_DURATION_MS + PRE_EXIT_BUFFER_DURATION_MS + PRE_EXIT_NO_BUILD_DURATION_MS;
+    public static final int PRE_EXIT_WITH_BUILD_TICKS =
+            PRE_EXIT_DISASSEMBLY_TICKS + PRE_EXIT_BUFFER_TICKS + PRE_EXIT_NO_BUILD_TICKS;
 
     public static final long EXIT_DURATION_MS = 1050L;
     public static final long EXIT_WAVE_DELAY_MS = 320L;
@@ -318,6 +325,34 @@ public final class VirtualSpaceTransitionMath {
 
     public static int computePreExitTickCount(boolean hasBuild) {
         return hasBuild ? PRE_EXIT_WITH_BUILD_TICKS : PRE_EXIT_NO_BUILD_TICKS;
+    }
+
+    public static long computePreExitDisassemblyDurationMs(boolean hasBuild) {
+        return hasBuild ? PRE_EXIT_DISASSEMBLY_DURATION_MS : 0L;
+    }
+
+    public static int computePreExitDisassemblyTickCount(boolean hasBuild) {
+        return hasBuild ? PRE_EXIT_DISASSEMBLY_TICKS : 0;
+    }
+
+    public static long computePreExitTerrainStartMs(boolean hasBuild) {
+        return hasBuild ? PRE_EXIT_DISASSEMBLY_DURATION_MS + PRE_EXIT_BUFFER_DURATION_MS : 0L;
+    }
+
+    public static long computePreExitTerrainDurationMs() {
+        return PRE_EXIT_NO_BUILD_DURATION_MS;
+    }
+
+    public static long computePreExitTerrainElapsedMs(long elapsedMs, boolean hasBuild) {
+        if (elapsedMs <= 0L) {
+            return 0L;
+        }
+        long startMs = computePreExitTerrainStartMs(hasBuild);
+        return elapsedMs <= startMs ? 0L : elapsedMs - startMs;
+    }
+
+    public static boolean isPreExitInTerrainPhase(long elapsedMs, boolean hasBuild) {
+        return elapsedMs >= computePreExitTerrainStartMs(hasBuild);
     }
 
     /**

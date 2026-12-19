@@ -72,16 +72,19 @@ public abstract class BackgroundRendererMixin {
         }
         if (client.world.getRegistryKey().equals(ModDimensions.VIRTUAL_SPACE_WORLD)) {
             if (ClientVirtualSpaceTransition.isPreExiting()) {
-                long preExitElapsed = ClientVirtualSpaceTransition.getPreExitElapsedMs();
-                long preExitDuration = ClientVirtualSpaceTransition.getPreExitDurationMs();
+                long terrainElapsed = ClientVirtualSpaceTransition.getPreExitTerrainElapsedMs();
+                if (terrainElapsed <= 0L) {
+                    return;
+                }
+                long terrainDuration = ClientVirtualSpaceTransition.getPreExitTerrainDurationMs();
                 float origStart = RenderSystem.getShaderFogStart();
                 float origEnd = RenderSystem.getShaderFogEnd();
                 float targetStart = Math.min(origStart, 26.0f);
-                long lockMs = Math.max(1L, (long) (preExitDuration * 0.90f));
-                float p = VirtualSpaceTransitionMath.smoothstep((float) preExitElapsed / (float) lockMs);
+                long lockMs = Math.max(1L, (long) (terrainDuration * 0.90f));
+                float p = VirtualSpaceTransitionMath.smoothstep((float) terrainElapsed / (float) lockMs);
                 RenderSystem.setShaderFogStart(VirtualSpaceTransitionMath.lerp(p, origStart, targetStart));
                 RenderSystem.setShaderFogEnd(
-                        VirtualSpaceTransitionMath.computePreExitFogEnd(origEnd, preExitElapsed, preExitDuration)
+                        VirtualSpaceTransitionMath.computePreExitFogEnd(origEnd, terrainElapsed, terrainDuration)
                 );
                 return;
             }

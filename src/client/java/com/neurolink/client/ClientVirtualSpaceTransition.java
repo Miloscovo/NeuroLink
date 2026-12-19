@@ -137,6 +137,7 @@ public final class ClientVirtualSpaceTransition {
 
     private static AssemblySpec activeDisassembly = null;
     private static long preExitDurationMs = VirtualSpaceTransitionMath.PRE_EXIT_NO_BUILD_DURATION_MS;
+    private static boolean preExitTerrainStarted = false;
     private static double preExitTargetX = 0.5;
     private static double preExitTargetY = VirtualSpaceRules.SPAWN_Y;
     private static double preExitTargetZ = 0.5;
@@ -162,6 +163,7 @@ public final class ClientVirtualSpaceTransition {
         assemblyStartMs = 0L;
         activeDisassembly = null;
         preExitDurationMs = VirtualSpaceTransitionMath.PRE_EXIT_NO_BUILD_DURATION_MS;
+        preExitTerrainStarted = false;
         lastRespawnExitMs = -1L;
         exitAnchorSynced = false;
     }
@@ -329,6 +331,17 @@ public final class ClientVirtualSpaceTransition {
         return preExitDurationMs;
     }
 
+    public static long getPreExitTerrainElapsedMs() {
+        if (phase != Phase.PRE_EXIT_REVERSE) {
+            return 0L;
+        }
+        return VirtualSpaceTransitionMath.computePreExitTerrainElapsedMs(getPreExitElapsedMs(), activeDisassembly != null);
+    }
+
+    public static long getPreExitTerrainDurationMs() {
+        return VirtualSpaceTransitionMath.computePreExitTerrainDurationMs();
+    }
+
     public static float getRealityCyberBlend() {
         long now = System.currentTimeMillis();
         if (phase == Phase.PRE_DIVE_GRID) {
@@ -482,6 +495,7 @@ public final class ClientVirtualSpaceTransition {
                 pendingEntryAssembly = null;
                 activeAssembly = null;
                 activeDisassembly = null;
+                preExitTerrainStarted = false;
                 virtualEnterMs = -1L;
                 virtualChunksReadyMs = -1L;
                 originAnchorX = client.player.getX();
@@ -547,6 +561,7 @@ public final class ClientVirtualSpaceTransition {
                 activeDisassembly = hasBuild
                         ? new AssemblySpec(buildOriginX, buildOriginY, buildOriginZ, width, height, depth, preExitDurationMs)
                         : null;
+                preExitTerrainStarted = !hasBuild;
                 phase = Phase.PRE_EXIT_REVERSE;
                 phaseStartMs = now;
                 playSound(client, SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 0.90f, 0.42f);
@@ -572,6 +587,7 @@ public final class ClientVirtualSpaceTransition {
                 activeAssembly = null;
                 pendingEntryAssembly = null;
                 activeDisassembly = null;
+                preExitTerrainStarted = false;
                 virtualEnterMs = -1L;
                 virtualChunksReadyMs = -1L;
                 phase = Phase.EXIT_DISSOLVE;
@@ -673,10 +689,21 @@ public final class ClientVirtualSpaceTransition {
                 }
                 client.player.setVelocity(Vec3d.ZERO);
                 client.player.fallDistance = 0.0f;
-                if (activeDisassembly != null) {
-                    spawnDisassemblyParticles(client.world, activeDisassembly, elapsed, preExitDurationMs);
-                } else {
-                    spawnReverseRiseParticles(client.world, elapsed, preExitDurationMs);
+                boolean hasBuild = activeDisassembly != null;
+                long disDuration = VirtualSpaceTransitionMath.computePreExitDisassemblyDurationMs(hasBuild);
+                long terrainStartMs = VirtualSpaceTransitionMath.computePreExitTerrainStartMs(hasBuild);
+                if (hasBuild && elapsed < disDuration) {
+                    spawnDisassemblyParticles(client.world, activeDisassembly, elapsed, disDuration);
+                } else if (elapsed >= terrainStartMs) {
+                    if (!preExitTerrainStarted) {
+                        preExitTerrainStarted = true;
+                        if (hasBuild) {
+                            playSound(client, SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 0.78f, 0.28f);
+                        }
+                    }
+                    long terrainElapsed = elapsed - terrainStartMs;
+                    long terrainDuration = VirtualSpaceTransitionMath.computePreExitTerrainDurationMs();
+                    spawnReverseRiseParticles(client.world, terrainElapsed, terrainDuration);
                 }
                 if (elapsed > preExitDurationMs + 1800L) {
                     reset();
@@ -823,11 +850,23 @@ public final class ClientVirtualSpaceTransition {
                 accent = ArDrawHelper.COLOR_AMETHYST_BRIGHT;
             }
             case PRE_EXIT_REVERSE -> {
-                float p = VirtualSpaceTransitionMath.clamp01((float) elapsed / (float) Math.max(1L, preExitDurationMs));
-                env = VirtualSpaceTransitionMath.smoothstep(p / 0.16f);
-                statusLabel = Text.translatable("hud.neurolink.dive_disassembling");
-                barProgress = 1.0f - p;
-                accent = activeDisassembly != null ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN_SOFT;
+                boolean hasBuild = activeDisassembly != null;
+                if (hasBuild && !VirtualSpaceTransitionMath.isPreExitInTerrainPhase(elapsed, true)) {
+                    long disDuration = Math.max(1L, VirtualSpaceTransitionMath.computePreExitDisassemblyDurationMs(true));
+                    float dp = VirtualSpaceTransitionMath.clamp01((float) elapsed / (float) disDuration);
+                    env = VirtualSpaceTransitionMath.smoothstep(dp / 0.14f);
+                    statusLabel = Text.translatable("hud.neurolink.dive_disassembling");
+                    barProgress = 1.0f - dp;
+                    accent = ArDrawHelper.COLOR_AMETHYST_BRIGHT;
+                } else {
+                    long terrainElapsed = VirtualSpaceTransitionMath.computePreExitTerrainElapsedMs(elapsed, hasBuild);
+                    long terrainDuration = Math.max(1L, VirtualSpaceTransitionMath.computePreExitTerrainDurationMs());
+                    float tp = VirtualSpaceTransitionMath.clamp01((float) terrainElapsed / (float) terrainDuration);
+                    env = hasBuild ? 1.0f : VirtualSpaceTransitionMath.smoothstep(tp / 0.16f);
+                    statusLabel = Text.translatable("hud.neurolink.dive_terrain_rebuilding");
+                    barProgress = 1.0f - tp;
+                    accent = ArDrawHelper.COLOR_CYAN_SOFT;
+                }
             }
             case EXIT_DISSOLVE -> {
                 env = VirtualSpaceTransitionMath.computeExitDissolveAlpha(elapsed);
@@ -1101,12 +1140,20 @@ public final class ClientVirtualSpaceTransition {
             Vec3d cam,
             long elapsed
     ) {
-        long duration = Math.max(1L, preExitDurationMs);
-        if (activeDisassembly != null) {
-            renderDisassemblyLaserPass(matrices, consumers, cam, activeDisassembly, elapsed, duration);
+        boolean hasBuild = activeDisassembly != null;
+        long disDuration = VirtualSpaceTransitionMath.computePreExitDisassemblyDurationMs(hasBuild);
+        if (hasBuild && elapsed < disDuration) {
+            renderDisassemblyLaserPass(matrices, consumers, cam, activeDisassembly, elapsed, disDuration);
+            return;
         }
+        long terrainStartMs = VirtualSpaceTransitionMath.computePreExitTerrainStartMs(hasBuild);
+        if (elapsed < terrainStartMs) {
+            return;
+        }
+        long terrainElapsed = elapsed - terrainStartMs;
+        long duration = Math.max(1L, VirtualSpaceTransitionMath.computePreExitTerrainDurationMs());
 
-        float snapAlpha = VirtualSpaceTransitionMath.computeReverseSnapshotAlpha(elapsed, duration);
+        float snapAlpha = VirtualSpaceTransitionMath.computeReverseSnapshotAlpha(terrainElapsed, duration);
         if ((ENTRY_SNAPSHOT_FACES.isEmpty() && !EntityHologramTransitionRenderer.hasExitSnapshot()) || snapAlpha <= 0.01f) {
             return;
         }
@@ -1114,7 +1161,7 @@ public final class ClientVirtualSpaceTransition {
         double anchorX = preExitTargetX;
         double anchorZ = preExitTargetZ;
         double flatFloorY = VirtualSpaceRules.SURFACE_Y + 1.003;
-        float heightScale = VirtualSpaceTransitionMath.computeReverseHeightScale(elapsed, duration);
+        float heightScale = VirtualSpaceTransitionMath.computeReverseHeightScale(terrainElapsed, duration);
         MatrixStack.Entry entry = matrices.peek();
         Matrix4f posMat = entry.getPositionMatrix();
         Matrix3f normMat = entry.getNormalMatrix();
@@ -1159,7 +1206,7 @@ public final class ClientVirtualSpaceTransition {
             if (Math.max(Math.max(f.y1, f.y2), Math.max(f.y3, f.y4)) < -0.05f) {
                 continue;
             }
-            float glow = VirtualSpaceTransitionMath.computeReverseWaveGlow(f.horizDist, elapsed, duration);
+            float glow = VirtualSpaceTransitionMath.computeReverseWaveGlow(f.horizDist, terrainElapsed, duration);
             if (glow <= 0.04f || (heightScale < 0.04f && Math.abs(f.ny) < 0.5f)) {
                 continue;
             }
@@ -1186,7 +1233,7 @@ public final class ClientVirtualSpaceTransition {
 
         EntityHologramTransitionRenderer.renderPreExitReverseEntitiesPass(
                 matrices, consumers, cam,
-                anchorX, anchorZ, flatFloorY, heightScale, snapAlpha, elapsed, duration
+                anchorX, anchorZ, flatFloorY, heightScale, snapAlpha, terrainElapsed, duration
         );
     }
 
