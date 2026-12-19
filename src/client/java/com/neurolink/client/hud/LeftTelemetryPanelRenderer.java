@@ -122,20 +122,30 @@ public final class LeftTelemetryPanelRenderer {
         } else if (ClientSpatialImprintHandler.hasActiveSelection()) {
             SelectionBox box = ClientSpatialImprintHandler.getPreviewBox();
             boolean validSel = ClientSpatialImprintHandler.isPreviewBoxValid(client);
-            virtualAccent = validSel ? ArDrawHelper.COLOR_CYAN : ArDrawHelper.COLOR_RED_ALERT;
+            boolean holdingScanner = ClientSpatialImprintHandler.isHoldingScannerInMainHand(client);
+            virtualAccent = !validSel
+                    ? ArDrawHelper.COLOR_RED_ALERT
+                    : (holdingScanner ? ArDrawHelper.COLOR_CYAN : ArDrawHelper.COLOR_CYAN_DIM);
             if (box != null) {
-                boolean p2Locked = ClientSpatialImprintHandler.getCornerP2() != null;
-                virtualBannerText = p2Locked
-                        ? Text.translatable(
-                                "hud.neurolink.imprint_selection_locked",
-                                box.width(), box.height(), box.depth(),
-                                KeybindLabelFormatter.getSneakDiveComboLabel()
-                        )
-                        : Text.translatable(
-                                "hud.neurolink.imprint_selection_live",
-                                box.width(), box.height(), box.depth(),
-                                KeybindLabelFormatter.getSneakDiveComboLabel()
-                        );
+                if (!holdingScanner) {
+                    virtualBannerText = Text.translatable(
+                            "hud.neurolink.imprint_selection_paused",
+                            box.width(), box.height(), box.depth()
+                    );
+                } else {
+                    boolean p2Locked = ClientSpatialImprintHandler.getCornerP2() != null;
+                    virtualBannerText = p2Locked
+                            ? Text.translatable(
+                                    "hud.neurolink.imprint_selection_locked",
+                                    box.width(), box.height(), box.depth(),
+                                    KeybindLabelFormatter.getSneakUseComboLabel()
+                            )
+                            : Text.translatable(
+                                    "hud.neurolink.imprint_selection_live",
+                                    box.width(), box.height(), box.depth(),
+                                    KeybindLabelFormatter.getUseKeyLabel()
+                            );
+                }
                 maxRowW = Math.max(maxRowW, 12 + Math.round(tr.getWidth(virtualBannerText) * SUB_TEXT_SCALE));
             }
         }

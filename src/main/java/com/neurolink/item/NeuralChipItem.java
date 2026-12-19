@@ -52,7 +52,8 @@ public class NeuralChipItem extends Item {
         String sneakAbilityCombo = KeybindLabelFormatter.getSneakAbilityComboLabel();
         String sneakUseCombo = KeybindLabelFormatter.getSneakUseComboLabel();
         String diveKeyLabel = KeybindLabelFormatter.getNeuralDiveKeyLabel();
-        String sneakDiveCombo = KeybindLabelFormatter.getSneakDiveComboLabel();
+        String attackKeyLabel = KeybindLabelFormatter.getAttackKeyLabel();
+        String useKeyLabel = KeybindLabelFormatter.getUseKeyLabel();
         Text desc = switch (chipType) {
             case REMOTE_PULL, PROJECTILE_TRACKING ->
                     Text.translatable("tooltip.neurolink." + chipType.id(), keyLabel);
@@ -65,7 +66,7 @@ public class NeuralChipItem extends Item {
             case NEURAL_DIVE ->
                     Text.translatable("tooltip.neurolink." + chipType.id(), diveKeyLabel);
             case SPATIAL_IMPRINT ->
-                    Text.translatable("tooltip.neurolink." + chipType.id(), sneakDiveCombo);
+                    Text.translatable("tooltip.neurolink." + chipType.id(), attackKeyLabel, useKeyLabel, sneakUseCombo);
         };
         tooltip.add(desc.copy().formatted(Formatting.GRAY));
 

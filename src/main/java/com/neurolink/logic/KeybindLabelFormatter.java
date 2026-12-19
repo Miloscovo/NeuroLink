@@ -121,6 +121,10 @@ public final class KeybindLabelFormatter {
         return formatPlusCombo(getSneakKeyLabel(), getNeuralDiveKeyLabel());
     }
 
+    public static String getSneakAttackComboLabel() {
+        return formatPlusCombo(getSneakKeyLabel(), getAttackKeyLabel());
+    }
+
     /**
      * Formats a single bound key into a compact HUD/tooltip label:
      * - Unbound keys keep Minecraft's native localized label (e.g. "Not Bound" / "未指定")

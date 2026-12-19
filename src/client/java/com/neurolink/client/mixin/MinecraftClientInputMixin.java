@@ -1,6 +1,7 @@
 package com.neurolink.client.mixin;
 
 import com.neurolink.client.ClientProjectionState;
+import com.neurolink.client.ClientSpatialImprintHandler;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.GameOptions;
 import net.minecraft.client.option.KeyBinding;
@@ -41,12 +42,24 @@ public abstract class MinecraftClientInputMixin {
         if (ClientProjectionState.isProjecting()) {
             ClientProjectionState.triggerAttackClick();
             cir.setReturnValue(false);
+            return;
+        }
+        if (ClientSpatialImprintHandler.handleScannerAttackClick((MinecraftClient) (Object) this)) {
+            options.attackKey.setPressed(false);
+            drainKey(options.attackKey);
+            cir.setReturnValue(false);
         }
     }
 
     @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
     private void neurolink$blockDirectItemUse(CallbackInfo ci) {
         if (ClientProjectionState.isProjecting()) {
+            ci.cancel();
+            return;
+        }
+        if (ClientSpatialImprintHandler.handleScannerUseClick((MinecraftClient) (Object) this)) {
+            options.useKey.setPressed(false);
+            drainKey(options.useKey);
             ci.cancel();
         }
     }

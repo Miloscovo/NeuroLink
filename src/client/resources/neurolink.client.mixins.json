@@ -18,6 +18,7 @@
     "LightmapTextureManagerMixin",
     "MinecraftClientInputMixin",
     "MinecraftClientOutlineMixin",
+    "MouseMixin",
     "PlayerEntityRendererMixin",
     "SlotEnabledMixin",
     "VirtualSpaceClientWorldMixin",

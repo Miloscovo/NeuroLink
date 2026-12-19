@@ -4,6 +4,7 @@ import com.neurolink.item.NeuralInterfaceItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 
 import java.io.ByteArrayOutputStream;
 import java.util.Set;
@@ -14,6 +15,12 @@ import java.util.Set;
  */
 public final class SpatialImprintRules {
     public static final double MAX_SELECTION_RANGE = 24.0;
+    public static final double DEFAULT_AIR_SELECTION_DISTANCE = 6.0;
+    public static final double MIN_AIR_SELECTION_DISTANCE = 0.5;
+    public static final double AIR_SELECTION_STEP = 0.25;
+    public static final double MIN_FREE_AIR_SELECTION_DISTANCE = 1.0;
+    public static final double MAX_FREE_AIR_SELECTION_DISTANCE = MAX_SELECTION_RANGE;
+    public static final double FREE_AIR_SCROLL_STEP = 1.0;
     public static final int T2_MAX_EDGE = 16;
     public static final int T2_MAX_VOLUME = 4096;
     public static final int T3_MAX_EDGE = 24;
@@ -102,6 +109,26 @@ public final class SpatialImprintRules {
         VOLUME_TOO_LARGE
     }
 
+    public enum ScannerCheck {
+        NOT_HOLDING_SCANNER,
+        UNAVAILABLE,
+        MISSING_INTERFACE_OR_TIER,
+        MISSING_CHIP,
+        READY
+    }
+
+    public enum ScannerAction {
+        PASS,
+        SET_P1,
+        NEED_P1_TARGET,
+        NEED_P1_FOR_RIGHT_CLICK,
+        SET_P2,
+        NEED_P2_BEFORE_IMPRINT,
+        CONFIRM_IMPRINT,
+        UNLOCK_P2,
+        CANCEL_SELECTION
+    }
+
     public record PlacementFootprint(
             int originX,
             int originY,
@@ -183,6 +210,201 @@ public final class SpatialImprintRules {
             return SelectionCheck.VOLUME_TOO_LARGE;
         }
         return SelectionCheck.VALID;
+    }
+
+    /**
+     * Resolves an airborne second corner P2 along the player's look ray starting from {@code airDistance},
+     * stepping smoothly inward toward the player if needed so the resulting selection stays within
+     * tier edge and volume limits whenever a valid point exists along the ray.
+     */
+    public static BlockPos resolveAirSecondCorner(
+            int interfaceTier,
+            boolean hasImprintChip,
+            BlockPos p1,
+            Vec3d eyePos,
+            Vec3d lookDir,
+            double airDistance,
+            int minBuildY,
+            int maxBuildY
+    ) {
+        if (p1 == null || eyePos == null || lookDir == null) {
+            return null;
+        }
+        double len = lookDir.length();
+        if (len < 1e-6) {
+            return clampBlockY(BlockPos.ofFloored(eyePos), minBuildY, maxBuildY);
+        }
+        double dx = lookDir.x / len;
+        double dy = lookDir.y / len;
+        double dz = lookDir.z / len;
+        double maxDist = Math.max(MIN_AIR_SELECTION_DISTANCE, airDistance);
+
+        BlockPos fallback = clampedAirPos(eyePos, dx, dy, dz, maxDist, minBuildY, maxBuildY);
+        if (!hasImprintChip || interfaceTier < 2) {
+            return fallback;
+        }
+
+        BlockPos lastChecked = null;
+        int steps = (int) Math.floor((maxDist - MIN_AIR_SELECTION_DISTANCE) / AIR_SELECTION_STEP);
+        for (int i = 0; i <= steps; i++) {
+            double t = Math.max(MIN_AIR_SELECTION_DISTANCE, maxDist - i * AIR_SELECTION_STEP);
+            BlockPos candidate = clampedAirPos(eyePos, dx, dy, dz, t, minBuildY, maxBuildY);
+            if (!candidate.equals(lastChecked)) {
+                if (validateSelection(interfaceTier, true, p1, candidate, "", "") == SelectionCheck.VALID) {
+                    return candidate;
+                }
+                lastChecked = candidate;
+            }
+        }
+        BlockPos minCandidate = clampedAirPos(eyePos, dx, dy, dz, MIN_AIR_SELECTION_DISTANCE, minBuildY, maxBuildY);
+        if (!minCandidate.equals(lastChecked)
+                && validateSelection(interfaceTier, true, p1, minCandidate, "", "") == SelectionCheck.VALID) {
+            return minCandidate;
+        }
+        return fallback;
+    }
+
+    /**
+     * Resolves an airborne second corner P2 along the player's look ray at the requested distance
+     * (clamped to {@link #MIN_FREE_AIR_SELECTION_DISTANCE}..{@link #MAX_FREE_AIR_SELECTION_DISTANCE})
+     * without pulling back automatically when out of tier bounds so the caller can show red warnings.
+     */
+    public static BlockPos resolveFreeAirSecondCorner(
+            Vec3d eyePos,
+            Vec3d lookDir,
+            double airDistance,
+            int minBuildY,
+            int maxBuildY
+    ) {
+        if (eyePos == null || lookDir == null) {
+            return null;
+        }
+        double len = lookDir.length();
+        if (len < 1e-6) {
+            return clampBlockY(BlockPos.ofFloored(eyePos), minBuildY, maxBuildY);
+        }
+        double clampedDist = clampFreeAirDistance(airDistance);
+        return clampedAirPos(
+                eyePos,
+                lookDir.x / len,
+                lookDir.y / len,
+                lookDir.z / len,
+                clampedDist,
+                minBuildY,
+                maxBuildY
+        );
+    }
+
+    /**
+     * Steps airborne P2 selection distance by discrete 1-block increments (+ forward/farther, - pull closer).
+     */
+    public static double adjustAirSelectionDistance(double currentDistance, int scrollSteps) {
+        double base = Double.isFinite(currentDistance)
+                ? clampFreeAirDistance(currentDistance)
+                : DEFAULT_AIR_SELECTION_DISTANCE;
+        long roundedBase = Math.round(base);
+        double next = roundedBase + scrollSteps * FREE_AIR_SCROLL_STEP;
+        return clampFreeAirDistance(next);
+    }
+
+    /**
+     * Inherits an integer air selection distance matching the previous locked P2 corner relative to eye position.
+     */
+    public static double inheritAirSelectionDistance(Vec3d eyePos, BlockPos previousCorner) {
+        if (eyePos == null || previousCorner == null) {
+            return DEFAULT_AIR_SELECTION_DISTANCE;
+        }
+        double dist = computeSelectionDistanceMeters(eyePos, previousCorner);
+        return clampFreeAirDistance(Math.round(dist));
+    }
+
+    public static double computeSelectionDistanceMeters(Vec3d eyePos, BlockPos targetPos) {
+        if (eyePos == null || targetPos == null) {
+            return 0.0;
+        }
+        double dx = (targetPos.getX() + 0.5) - eyePos.x;
+        double dy = (targetPos.getY() + 0.5) - eyePos.y;
+        double dz = (targetPos.getZ() + 0.5) - eyePos.z;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    public static double clampFreeAirDistance(double airDistance) {
+        if (!Double.isFinite(airDistance)) {
+            return DEFAULT_AIR_SELECTION_DISTANCE;
+        }
+        return Math.max(MIN_FREE_AIR_SELECTION_DISTANCE, Math.min(MAX_FREE_AIR_SELECTION_DISTANCE, airDistance));
+    }
+
+    public static ScannerCheck evaluateScannerContext(
+            boolean holdingScannerInMainHand,
+            boolean projecting,
+            boolean spectator,
+            boolean inVirtualSpace,
+            int interfaceTier,
+            boolean hasImprintChip
+    ) {
+        if (!holdingScannerInMainHand) {
+            return ScannerCheck.NOT_HOLDING_SCANNER;
+        }
+        if (projecting || spectator || inVirtualSpace) {
+            return ScannerCheck.UNAVAILABLE;
+        }
+        if (interfaceTier < 2) {
+            return ScannerCheck.MISSING_INTERFACE_OR_TIER;
+        }
+        if (!hasImprintChip) {
+            return ScannerCheck.MISSING_CHIP;
+        }
+        return ScannerCheck.READY;
+    }
+
+    public static ScannerAction resolveScannerClick(
+            boolean rightClick,
+            boolean sneaking,
+            boolean hasP1,
+            boolean hasP2,
+            boolean hasHitBlock
+    ) {
+        if (!rightClick) {
+            if (sneaking) {
+                if (hasP2) {
+                    return ScannerAction.UNLOCK_P2;
+                }
+                return hasP1 ? ScannerAction.CANCEL_SELECTION : ScannerAction.PASS;
+            }
+            return hasHitBlock ? ScannerAction.SET_P1 : ScannerAction.NEED_P1_TARGET;
+        }
+
+        if (sneaking) {
+            if (!hasP1) {
+                return ScannerAction.NEED_P1_FOR_RIGHT_CLICK;
+            }
+            return hasP2 ? ScannerAction.CONFIRM_IMPRINT : ScannerAction.NEED_P2_BEFORE_IMPRINT;
+        }
+
+        return hasP1 ? ScannerAction.SET_P2 : ScannerAction.NEED_P1_FOR_RIGHT_CLICK;
+    }
+
+    private static BlockPos clampedAirPos(
+            Vec3d eyePos,
+            double dx, double dy, double dz,
+            double distance,
+            int minBuildY,
+            int maxBuildY
+    ) {
+        BlockPos floored = BlockPos.ofFloored(
+                eyePos.x + dx * distance,
+                eyePos.y + dy * distance,
+                eyePos.z + dz * distance
+        );
+        return clampBlockY(floored, minBuildY, maxBuildY);
+    }
+
+    private static BlockPos clampBlockY(BlockPos pos, int minBuildY, int maxBuildY) {
+        int safeMin = Math.min(minBuildY, maxBuildY);
+        int safeMax = Math.max(minBuildY, maxBuildY);
+        int y = Math.max(safeMin, Math.min(safeMax, pos.getY()));
+        return y == pos.getY() ? pos : new BlockPos(pos.getX(), y, pos.getZ());
     }
 
     public static int computeImprintEnergyCost(int nonAirCount) {

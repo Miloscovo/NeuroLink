@@ -6,6 +6,7 @@ import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.item.NeuralChipItem;
 import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.item.SpatialScannerItem;
 import com.neurolink.logic.SpatialImprintRules.PlacementFootprint;
 import com.neurolink.logic.SpatialImprintRules.SelectionBox;
 import com.neurolink.logic.SpatialImprintRules.SelectionCheck;
@@ -131,6 +132,10 @@ public final class SpatialImprintManager {
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
         if (comp.isProjecting() || player.isSpectator() || VirtualSpaceManager.isInVirtualSpace(player)) {
+            return;
+        }
+        if (!(player.getMainHandStack().getItem() instanceof SpatialScannerItem)) {
+            player.sendMessage(Text.translatable("message.neurolink.imprint_need_scanner"), true);
             return;
         }
 
