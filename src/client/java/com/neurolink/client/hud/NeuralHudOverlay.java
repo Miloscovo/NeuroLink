@@ -97,7 +97,8 @@ public final class NeuralHudOverlay {
         boolean inVirtualSpace = ClientVirtualSpaceState.isInVirtualSpace(client);
         boolean outOfRange = projecting && ClientProjectionState.getSignalRatio() > NeuralHudMath.SIGNAL_CRITICAL_RATIO;
         int bodyAttackTicks = (projecting || inVirtualSpace) ? ClientProjectionState.getBodyAttackAlertTicks() : 0;
-        boolean alertActive = highOverload || outOfRange || bodyAttackTicks > 0;
+        boolean backlashCooldown = !inVirtualSpace && !client.player.isSpectator() && comp.getProjectionCooldownTicks() > 0;
+        boolean alertActive = highOverload || outOfRange || bodyAttackTicks > 0 || backlashCooldown;
 
         if (!enableArHud) {
             CrosshairArRenderer.reset();

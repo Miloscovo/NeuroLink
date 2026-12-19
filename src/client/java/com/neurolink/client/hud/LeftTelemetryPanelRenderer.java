@@ -21,7 +21,7 @@ import net.minecraft.util.math.MathHelper;
 /**
  * Renders the top-left Tactical AR telemetry module and active Telekinetic Tool sub-panel.
  * Displays the equipped interface name with a green connection status indicator, energy telemetry,
- * optional T2 vessel/cooldown status, and folds automatically when the vanilla F3 debug screen is open.
+ * optional Telekinetic Tool status, and folds automatically when the vanilla F3 debug screen is open.
  */
 public final class LeftTelemetryPanelRenderer {
     private static final float TEXT_SCALE = 0.78f;
@@ -55,11 +55,6 @@ public final class LeftTelemetryPanelRenderer {
         Text connectedText = Text.translatable("hud.neurolink.connected");
         Text energyText = Text.translatable("hud.neurolink.energy", energy, maxEnergy);
 
-        int cooldown = comp.getProjectionCooldownTicks();
-        Text cooldownText = cooldown > 0
-                ? Text.translatable("message.neurolink.proj_on_cooldown", Math.max(1, (cooldown + 19) / 20))
-                : null;
-
         int nameW = Math.round(tr.getWidth(equipped.getName()) * TEXT_SCALE);
         int connW = Math.round(tr.getWidth(connectedText) * SUB_TEXT_SCALE);
         int headerW = 7 + nameW + 6 + 4 + 3 + connW + 6;
@@ -67,9 +62,6 @@ public final class LeftTelemetryPanelRenderer {
                 + 8 + Math.round(tr.getWidth(pctStr) * SUB_TEXT_SCALE) + 6;
 
         int maxRowW = Math.max(headerW, energyW);
-        if (cooldownText != null) {
-            maxRowW = Math.max(maxRowW, 14 + Math.round(tr.getWidth(cooldownText) * SUB_TEXT_SCALE));
-        }
 
         boolean hasRemoteWorkChip = NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_WORK);
         boolean hasActiveTool = comp.hasActiveTool() && !comp.getActiveToolStack().isEmpty();
@@ -151,9 +143,7 @@ public final class LeftTelemetryPanelRenderer {
         }
 
         int panelW = MathHelper.clamp(maxRowW, 126, (hasActiveTool || hasStandbyTool || virtualBannerText != null) ? 212 : 184);
-        int footerLines = cooldownText != null ? 1 : 0;
-        int footerH = footerLines > 0 ? (2 + footerLines * 10) : 0;
-        int panelH = 34 + footerH;
+        int panelH = 34;
         int toolPanelH = (!inVirtualSpace && hasActiveTool) ? 32 : ((!inVirtualSpace && hasStandbyTool) ? 16 : 0);
         int subModulesH = toolPanelH > 0 ? (4 + toolPanelH) : 0;
         int virtualPanelH = virtualBannerText != null ? 15 : 0;
@@ -209,16 +199,6 @@ public final class LeftTelemetryPanelRenderer {
                     context, PANEL_X + 6, energyBarY, barW, 3,
                     10, activeEnergySegs, energyColor, ArDrawHelper.COLOR_SEG_EMPTY
             );
-
-            // Optional Cooldown footer
-            if (footerLines > 0) {
-                int divY = PANEL_Y + 32;
-                context.fill(PANEL_X + 6, divY, PANEL_X + panelW - 6, divY + 1, ArDrawHelper.hudColor(0x449C5CD1));
-                int fy = divY + 3;
-                if (cooldownText != null) {
-                    ArDrawHelper.drawScaledText(context, tr, cooldownText, PANEL_X + 6, fy, SUB_TEXT_SCALE, ArDrawHelper.COLOR_RED_ALERT);
-                }
-            }
 
             // Active or undeployed standby Telekinetic Operation sub-module directly below main panel
             if (!inVirtualSpace && hasActiveTool) {

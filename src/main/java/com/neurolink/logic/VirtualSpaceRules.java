@@ -32,7 +32,8 @@ public final class VirtualSpaceRules {
         SPECTATOR,
         MISSING_INTERFACE_OR_TIER,
         NO_ENERGY,
-        MISSING_CHIP
+        MISSING_CHIP,
+        AIRBORNE
     }
 
     public record SpawnCoord(double x, double y, double z) {
@@ -82,6 +83,10 @@ public final class VirtualSpaceRules {
         );
     }
 
+    public static boolean isAirborne(boolean onGround, boolean flying, boolean fallFlying) {
+        return !onGround || flying || fallFlying;
+    }
+
     public static DiveEntryCheck evaluateDiveEntry(
             ItemStack equipped,
             boolean isProjecting,
@@ -89,8 +94,19 @@ public final class VirtualSpaceRules {
             boolean alreadyInVirtualSpace,
             boolean ignoreEnergy
     ) {
+        return evaluateDiveEntry(equipped, isProjecting, isSpectator, alreadyInVirtualSpace, ignoreEnergy, false);
+    }
+
+    public static DiveEntryCheck evaluateDiveEntry(
+            ItemStack equipped,
+            boolean isProjecting,
+            boolean isSpectator,
+            boolean alreadyInVirtualSpace,
+            boolean ignoreEnergy,
+            boolean airborne
+    ) {
         if (equipped == null || equipped.isEmpty() || !(equipped.getItem() instanceof NeuralInterfaceItem iface)) {
-            return evaluateDiveEntry(0, false, 0, isProjecting, isSpectator, alreadyInVirtualSpace, ignoreEnergy);
+            return evaluateDiveEntry(0, false, 0, isProjecting, isSpectator, alreadyInVirtualSpace, ignoreEnergy, airborne);
         }
         return evaluateDiveEntry(
                 iface.getTier(),
@@ -99,7 +115,8 @@ public final class VirtualSpaceRules {
                 isProjecting,
                 isSpectator,
                 alreadyInVirtualSpace,
-                ignoreEnergy
+                ignoreEnergy,
+                airborne
         );
     }
 
@@ -111,6 +128,19 @@ public final class VirtualSpaceRules {
             boolean isSpectator,
             boolean alreadyInVirtualSpace,
             boolean ignoreEnergy
+    ) {
+        return evaluateDiveEntry(interfaceTier, hasDiveChip, energy, isProjecting, isSpectator, alreadyInVirtualSpace, ignoreEnergy, false);
+    }
+
+    public static DiveEntryCheck evaluateDiveEntry(
+            int interfaceTier,
+            boolean hasDiveChip,
+            int energy,
+            boolean isProjecting,
+            boolean isSpectator,
+            boolean alreadyInVirtualSpace,
+            boolean ignoreEnergy,
+            boolean airborne
     ) {
         if (alreadyInVirtualSpace) {
             return DiveEntryCheck.ALREADY_DIVING;
@@ -129,6 +159,9 @@ public final class VirtualSpaceRules {
         }
         if (!hasDiveChip) {
             return DiveEntryCheck.MISSING_CHIP;
+        }
+        if (airborne) {
+            return DiveEntryCheck.AIRBORNE;
         }
         return DiveEntryCheck.VALID;
     }

@@ -87,6 +87,30 @@ class VirtualSpaceRulesTest {
     }
 
     @Test
+    void airborneStateBlocksEntryWithoutBlockingExitOrMaskingEquipmentErrors() {
+        assertFalse(VirtualSpaceRules.isAirborne(true, false, false));
+        assertTrue(VirtualSpaceRules.isAirborne(false, false, false));
+        assertTrue(VirtualSpaceRules.isAirborne(true, true, false));
+        assertTrue(VirtualSpaceRules.isAirborne(true, false, true));
+
+        // Airborne blocks both survival and creative when equipped validly
+        assertEquals(DiveEntryCheck.AIRBORNE,
+                VirtualSpaceRules.evaluateDiveEntry(2, true, 2500, false, false, false, false, true));
+        assertEquals(DiveEntryCheck.AIRBORNE,
+                VirtualSpaceRules.evaluateDiveEntry(2, true, 0, false, false, false, true, true));
+
+        // Missing equipment/chip errors take priority over airborne warning
+        assertEquals(DiveEntryCheck.MISSING_CHIP,
+                VirtualSpaceRules.evaluateDiveEntry(2, false, 2500, false, false, false, false, true));
+        assertEquals(DiveEntryCheck.MISSING_INTERFACE_OR_TIER,
+                VirtualSpaceRules.evaluateDiveEntry(1, true, 1000, false, false, false, false, true));
+
+        // Exiting while flying in Neural Network Space still returns ALREADY_DIVING
+        assertEquals(DiveEntryCheck.ALREADY_DIVING,
+                VirtualSpaceRules.evaluateDiveEntry(2, true, 2500, false, false, true, false, true));
+    }
+
+    @Test
     void dimensionAndDimensionTypeJsonsUseValid1201SchemaKeys() throws Exception {
         JsonObject dimType = loadJson("/data/neurolink/dimension_type/neural_network_space.json");
         assertTrue(dimType.has("monster_spawn_light_level"), "Must use MC 1.20.1 key monster_spawn_light_level");

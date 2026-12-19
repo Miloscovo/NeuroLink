@@ -245,12 +245,18 @@ public final class VirtualSpaceManager {
         }
 
         ItemStack equipped = comp.getEquippedInterface();
+        boolean airborne = VirtualSpaceRules.isAirborne(
+                player.isOnGround(),
+                player.getAbilities().flying,
+                player.isFallFlying()
+        );
         DiveEntryCheck check = VirtualSpaceRules.evaluateDiveEntry(
                 equipped,
                 comp.isProjecting(),
                 player.isSpectator(),
                 isInVirtualSpace(player),
-                player.isCreative()
+                player.isCreative(),
+                airborne
         );
         switch (check) {
             case ALREADY_DIVING -> {
@@ -274,6 +280,10 @@ public final class VirtualSpaceManager {
             }
             case MISSING_CHIP -> {
                 player.sendMessage(Text.translatable("message.neurolink.dive_missing_chip"), true);
+                return;
+            }
+            case AIRBORNE -> {
+                player.sendMessage(Text.translatable("message.neurolink.dive_airborne"), true);
                 return;
             }
             case VALID -> {

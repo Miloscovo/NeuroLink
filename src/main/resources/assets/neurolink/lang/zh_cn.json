@@ -1,5 +1,7 @@
 {
   "modmenu.nameTranslation.neurolink": "脑机互联",
+  "modmenu.summaryTranslation.neurolink": "脑机接口：意识投射、远程操控、危险预警与神经网络空间",
+  "modmenu.descriptionTranslation.neurolink": "在独立脑机槽中穿戴 T1–T3 脑机接口（兼容所有头盔）并搭配可插拔功能芯片与充能台，即可解锁内置生命扫描、生物意识投射、远程拾取与工作工具、远程交互及终端访问、弹射物制导追踪、被动危险预警，以及可 1:1 复现建筑结构的个人神经网络空间。",
   "itemGroup.neurolink.main": "脑机互联",
   "item.neurolink.basic_neural_interface": "简易脑机",
   "item.neurolink.intermediate_neural_interface": "中阶脑机",
@@ -132,6 +134,7 @@
   "message.neurolink.dive_need_t2": "需要佩戴 T2 及以上阶级脑机才可发起神经潜行。",
   "message.neurolink.dive_no_energy": "脑机电量不足，无法发起神经潜行。",
   "message.neurolink.dive_missing_chip": "当前脑机未安装「神经潜行芯片」。",
+  "message.neurolink.dive_airborne": "请先落地后再进入神经网络空间。",
   "message.neurolink.virtual_space_unavailable": "神经网络空间维度暂不可用。",
   "message.neurolink.dive_started": "神经意识已潜入个人神经网络空间。",
   "message.neurolink.dive_exited": "已安全退出神经网络空间并返回现实。",

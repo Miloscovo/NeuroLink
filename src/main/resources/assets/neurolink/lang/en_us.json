@@ -1,5 +1,7 @@
 {
   "modmenu.nameTranslation.neurolink": "NeuroLink",
+  "modmenu.summaryTranslation.neurolink": "Neural links, mob projection, remote tools & Neural Network Space.",
+  "modmenu.descriptionTranslation.neurolink": "Equip Tier 1–3 neural interfaces in a dedicated slot (fully helmet-compatible) with pluggable chips and a charger to unlock built-in vital scanning, mob consciousness projection, telekinetic item pull & work tools, remote container interaction & terminal access, projectile tracking, passive danger warning, and a personal Neural Network Space with 1:1 spatial imprinting.",
   "itemGroup.neurolink.main": "NeuroLink",
   "item.neurolink.basic_neural_interface": "Basic Neural Interface",
   "item.neurolink.intermediate_neural_interface": "Intermediate Neural Interface",
@@ -132,6 +134,7 @@
   "message.neurolink.dive_need_t2": "Equip a Tier 2 or higher Neural Interface to enter Neural Network Space.",
   "message.neurolink.dive_no_energy": "Insufficient interface power to enter Neural Network Space.",
   "message.neurolink.dive_missing_chip": "Equipped interface lacks a Neural Dive Chip.",
+  "message.neurolink.dive_airborne": "Must be on the ground to enter Neural Network Space.",
   "message.neurolink.virtual_space_unavailable": "Neural Network Space dimension is unavailable.",
   "message.neurolink.dive_started": "Neural link shifted into Neural Network Space.",
   "message.neurolink.dive_exited": "Returned safely from Neural Network Space.",
