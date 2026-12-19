@@ -383,7 +383,7 @@ public final class VirtualSpaceManager {
         comp.sync();
 
         BuildAssemblySummary buildInfo = SpatialImprintManager.startEntryBuildAssembly(
-                virtualWorld, player, stateStore, rec.slotIndex(), originYaw
+                virtualWorld, player, stateStore, rec.slotIndex(), rec.yaw()
         );
 
         SpawnCoord spawn = VirtualSpaceRules.computeAlignedSpawnCoord(rec.slotIndex(), originPos.x, originPos.z);

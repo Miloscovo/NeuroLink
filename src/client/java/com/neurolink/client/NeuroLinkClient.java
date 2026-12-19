@@ -233,13 +233,8 @@ public class NeuroLinkClient implements ClientModInitializer {
                 }
             }
             while (neuralDiveKey.wasPressed()) {
-                if (isSneakModifierPressed(client)) {
-                    if (ClientVirtualSpaceState.isInVirtualSpace(client)
-                            && !ClientProjectionState.isProjecting()
-                            && !client.player.isSpectator()) {
-                        ClientPlayNetworking.send(ModNetworking.VIRTUAL_SPACE_BUILD_ACTION_C2S, PacketByteBufs.empty());
-                    }
-                } else if (!ClientProjectionState.isProjecting()
+                if (!isSneakModifierPressed(client)
+                        && !ClientProjectionState.isProjecting()
                         && !ClientVirtualSpaceTransition.isBusyTransitioning()
                         && !client.player.isSpectator()) {
                     ClientPlayNetworking.send(ModNetworking.NEURAL_DIVE_C2S, PacketByteBufs.empty());

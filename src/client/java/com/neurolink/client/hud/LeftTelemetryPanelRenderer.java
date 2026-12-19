@@ -105,11 +105,7 @@ public final class LeftTelemetryPanelRenderer {
         Text virtualBannerText = null;
         int virtualAccent = ArDrawHelper.COLOR_CYAN;
         if (inVirtualSpace) {
-            virtualBannerText = Text.translatable(
-                    "hud.neurolink.virtual_space_status",
-                    KeybindLabelFormatter.getNeuralDiveKeyLabel(),
-                    KeybindLabelFormatter.getSneakDiveComboLabel()
-            );
+            virtualBannerText = Text.translatable("hud.neurolink.virtual_space_status");
             maxRowW = Math.max(maxRowW, 12 + Math.round(tr.getWidth(virtualBannerText) * SUB_TEXT_SCALE));
         } else if (ClientSpatialImprintHandler.hasActiveSelection()) {
             SelectionBox box = ClientSpatialImprintHandler.getPreviewBox();
@@ -143,6 +139,9 @@ public final class LeftTelemetryPanelRenderer {
         }
 
         int panelW = MathHelper.clamp(maxRowW, 126, (hasActiveTool || hasStandbyTool || virtualBannerText != null) ? 212 : 184);
+        int virtualPanelW = inVirtualSpace && virtualBannerText != null
+                ? Math.min(panelW, 12 + Math.round(tr.getWidth(virtualBannerText) * SUB_TEXT_SCALE))
+                : panelW;
         int panelH = 34;
         int toolPanelH = (!inVirtualSpace && hasActiveTool) ? 32 : ((!inVirtualSpace && hasStandbyTool) ? 16 : 0);
         int subModulesH = toolPanelH > 0 ? (4 + toolPanelH) : 0;
@@ -220,7 +219,7 @@ public final class LeftTelemetryPanelRenderer {
 
             if (virtualBannerText != null) {
                 int vy = PANEL_Y + panelH + subModulesH + 4;
-                renderCompactBannerModule(context, tr, virtualBannerText, virtualAccent, PANEL_X, vy, panelW, virtualPanelH);
+                renderCompactBannerModule(context, tr, virtualBannerText, virtualAccent, PANEL_X, vy, virtualPanelW, virtualPanelH);
             }
 
             if (animating) {

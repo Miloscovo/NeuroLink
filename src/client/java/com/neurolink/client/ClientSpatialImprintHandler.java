@@ -209,16 +209,31 @@ public final class ClientSpatialImprintHandler {
         if (client == null || client.player == null || client.world == null) {
             return false;
         }
+        boolean holdingScanner = isHoldingScannerInMainHand(client);
+        boolean inVirtualSpace = ClientVirtualSpaceState.isInVirtualSpace(client);
+        if (inVirtualSpace) {
+            if (rightClick
+                    && holdingScanner
+                    && !ClientProjectionState.isProjecting()
+                    && !client.player.isSpectator()
+                    && !ClientVirtualSpaceTransition.isBusyTransitioning()) {
+                client.player.swingHand(Hand.MAIN_HAND);
+                ClientPlayNetworking.send(ModNetworking.VIRTUAL_SPACE_BUILD_ACTION_C2S, PacketByteBufs.empty());
+                return true;
+            }
+            return false;
+        }
+
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(client.player);
         ItemStack equipped = comp.getEquippedInterface();
         int tier = equipped.getItem() instanceof NeuralInterfaceItem iface ? iface.getTier() : 0;
         boolean hasChip = !equipped.isEmpty() && NeuralInterfaceItem.hasChip(equipped, NeuralChipType.SPATIAL_IMPRINT);
 
         ScannerCheck ctx = SpatialImprintRules.evaluateScannerContext(
-                isHoldingScannerInMainHand(client),
+                holdingScanner,
                 ClientProjectionState.isProjecting(),
                 client.player.isSpectator(),
-                ClientVirtualSpaceState.isInVirtualSpace(client),
+                false,
                 tier,
                 hasChip
         );

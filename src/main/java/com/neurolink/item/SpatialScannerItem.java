@@ -32,6 +32,10 @@ public class SpatialScannerItem extends Item {
                 "tooltip.neurolink.spatial_scanner_adjust",
                 KeybindLabelFormatter.getSneakAttackComboLabel()
         ).formatted(Formatting.GRAY));
+        tooltip.add(Text.translatable(
+                "tooltip.neurolink.spatial_scanner_virtual",
+                KeybindLabelFormatter.getUseKeyLabel()
+        ).formatted(Formatting.GRAY));
         tooltip.add(Text.translatable("tooltip.neurolink.spatial_scanner_req").formatted(Formatting.DARK_AQUA));
     }
 }

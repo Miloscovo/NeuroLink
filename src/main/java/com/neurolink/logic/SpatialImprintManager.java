@@ -317,8 +317,9 @@ public final class SpatialImprintManager {
                     slotCenter, imprint.width(), imprint.height(), imprint.depth(), rotSteps
             );
             ensureFootprintChunksLoaded(virtualWorld, fp);
-            laySurfaceBorderFoundation(virtualWorld, fp);
         }
+        // Only lay border when formally entering & recording ActiveBuildData; purge any stale borders here.
+        clearOrphanedBordersInSlot(virtualWorld, slotIndex, null);
     }
 
     public static BuildAssemblySummary startEntryBuildAssembly(
@@ -344,6 +345,10 @@ public final class SpatialImprintManager {
     public static void toggleClearOrReproduce(ServerPlayerEntity player) {
         if (player == null || player.isDisconnected() || !VirtualSpaceManager.isInVirtualSpace(player)
                 || VirtualSpaceManager.isPendingExit(player.getUuid())) {
+            return;
+        }
+        if (!(player.getMainHandStack().getItem() instanceof SpatialScannerItem)) {
+            player.sendMessage(Text.translatable("message.neurolink.imprint_need_scanner"), true);
             return;
         }
         ACTIVE_DISASSEMBLIES.remove(player.getUuid());
@@ -379,6 +384,7 @@ public final class SpatialImprintManager {
                         false
                 ));
             }
+            clearOrphanedBordersInSlot(virtualWorld, slotIndex, null);
             virtualWorld.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
                     SoundCategory.PLAYERS, 0.7f, 0.8f);
             player.sendMessage(Text.translatable("message.neurolink.virtual_space_cleared"), true);
@@ -386,6 +392,7 @@ public final class SpatialImprintManager {
         }
 
         if (imprint == null) {
+            clearOrphanedBordersInSlot(virtualWorld, slotIndex, null);
             player.sendMessage(Text.translatable("message.neurolink.virtual_space_no_imprint"), true);
             return;
         }
@@ -847,6 +854,50 @@ public final class SpatialImprintManager {
                 pos.set(x, VirtualSpaceRules.SURFACE_Y, z);
                 if (!virtualWorld.getBlockState(pos).isOf(ModBlocks.SCULK_GRID_BLOCK)) {
                     virtualWorld.setBlockState(pos, gridGround, PASTE_FLAGS);
+                }
+            }
+        }
+    }
+
+    private static final int ORPHAN_BORDER_CLEANUP_RADIUS = 48;
+
+    private static void clearOrphanedBordersInSlot(
+            ServerWorld virtualWorld,
+            int slotIndex,
+            PlacementFootprint keep
+    ) {
+        if (virtualWorld == null) {
+            return;
+        }
+        BlockPos slotCenter = VirtualSpaceRules.computeSlotCenter(slotIndex);
+        int minX = slotCenter.getX() - ORPHAN_BORDER_CLEANUP_RADIUS;
+        int maxX = slotCenter.getX() + ORPHAN_BORDER_CLEANUP_RADIUS;
+        int minZ = slotCenter.getZ() - ORPHAN_BORDER_CLEANUP_RADIUS;
+        int maxZ = slotCenter.getZ() + ORPHAN_BORDER_CLEANUP_RADIUS;
+
+        BlockState gridGround = ModBlocks.SCULK_GRID_BLOCK.getDefaultState();
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+        for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+            int chunkMinZ = Math.max(minZ, cz << 4);
+            int chunkMaxZ = Math.min(maxZ, (cz << 4) + 15);
+            for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+                if (!virtualWorld.isChunkLoaded(cx, cz)) {
+                    continue;
+                }
+                int chunkMinX = Math.max(minX, cx << 4);
+                int chunkMaxX = Math.min(maxX, (cx << 4) + 15);
+                for (int z = chunkMinZ; z <= chunkMaxZ; z++) {
+                    for (int x = chunkMinX; x <= chunkMaxX; x++) {
+                        if (keep != null
+                                && x >= keep.borderMinX() && x <= keep.borderMaxX()
+                                && z >= keep.borderMinZ() && z <= keep.borderMaxZ()) {
+                            continue;
+                        }
+                        pos.set(x, VirtualSpaceRules.SURFACE_Y, z);
+                        if (virtualWorld.getBlockState(pos).isOf(ModBlocks.SCULK_GRID_BORDER)) {
+                            virtualWorld.setBlockState(pos, gridGround, PASTE_FLAGS);
+                        }
+                    }
                 }
             }
         }
