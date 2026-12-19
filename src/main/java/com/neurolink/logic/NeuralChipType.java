@@ -6,6 +6,7 @@ package com.neurolink.logic;
 public enum NeuralChipType {
     REMOTE_PULL("chip_remote_pull", 1, 1),
     REMOTE_WORK("chip_remote_work", 1, 2),
+    DANGER_WARNING("chip_danger_warning", 1, 1),
     LIGHT_LINK("chip_light_link", 2, 2),
     REMOTE_INTERACT("chip_remote_interact", 2, 2),
     NEURAL_DIVE("chip_neural_dive", 2, 2),

@@ -44,6 +44,11 @@ public final class ModItems {
             new NeuralChipItem(NeuralChipType.REMOTE_WORK, new Item.Settings())
     );
 
+    public static final NeuralChipItem CHIP_DANGER_WARNING = register(
+            NeuralChipType.DANGER_WARNING.id(),
+            new NeuralChipItem(NeuralChipType.DANGER_WARNING, new Item.Settings())
+    );
+
     public static final NeuralChipItem CHIP_LIGHT_LINK = register(
             NeuralChipType.LIGHT_LINK.id(),
             new NeuralChipItem(NeuralChipType.LIGHT_LINK, new Item.Settings())
@@ -99,6 +104,7 @@ public final class ModItems {
                         entries.add(SPATIAL_SCANNER);
                         entries.add(CHIP_REMOTE_PULL);
                         entries.add(CHIP_REMOTE_WORK);
+                        entries.add(CHIP_DANGER_WARNING);
                         entries.add(CHIP_LIGHT_LINK);
                         entries.add(CHIP_REMOTE_INTERACT);
                         entries.add(CHIP_NEURAL_DIVE);

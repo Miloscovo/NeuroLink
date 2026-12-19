@@ -37,6 +37,7 @@ public final class NeuralHudOverlay {
         projectionBootStartMs = 0L;
         CrosshairArRenderer.reset();
         ProjectileTrackingHudRenderer.reset();
+        DangerWarningHudRenderer.reset();
     }
 
     public static void render(DrawContext context, float tickDelta) {
@@ -70,6 +71,7 @@ public final class NeuralHudOverlay {
         wasProjecting = projecting;
 
         if (!isEquipped && !projecting && activeTransition == TransitionKind.NONE) {
+            DangerWarningHudRenderer.reset();
             return;
         }
 
@@ -100,6 +102,7 @@ public final class NeuralHudOverlay {
         if (!enableArHud) {
             CrosshairArRenderer.reset();
             ProjectileTrackingHudRenderer.reset();
+            DangerWarningHudRenderer.reset();
         }
 
         if (enableArHud && isEquipped && !client.options.debugEnabled) {
@@ -167,8 +170,11 @@ public final class NeuralHudOverlay {
         if (enableArHud && isEquipped) {
             if (!projecting && !inVirtualSpace) {
                 ProjectileTrackingHudRenderer.render(context, client, tr, width, height);
+                DangerWarningHudRenderer.render(context, client, tr, equipped, width, height);
                 SpatialSelectionHudRenderer.render(context, client, tr, width, height);
                 com.neurolink.client.render.SpatialImprintVfxRenderer.renderCasterHud(context, client, tr, width, height);
+            } else {
+                DangerWarningHudRenderer.reset();
             }
             if (!projecting) {
                 com.neurolink.client.ClientVirtualSpaceTransition.renderHud(context, client, tr, width, height);

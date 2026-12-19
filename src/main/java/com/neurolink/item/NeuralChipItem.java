@@ -67,6 +67,8 @@ public class NeuralChipItem extends Item {
                     Text.translatable("tooltip.neurolink." + chipType.id(), diveKeyLabel);
             case SPATIAL_IMPRINT ->
                     Text.translatable("tooltip.neurolink." + chipType.id(), attackKeyLabel, useKeyLabel, sneakUseCombo);
+            case DANGER_WARNING ->
+                    Text.translatable("tooltip.neurolink." + chipType.id());
         };
         tooltip.add(desc.copy().formatted(Formatting.GRAY));
 

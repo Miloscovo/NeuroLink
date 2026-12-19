@@ -24,6 +24,15 @@ public final class SpatialSelectionHudRenderer {
     private SpatialSelectionHudRenderer() {
     }
 
+    public static boolean isPillVisible(MinecraftClient client) {
+        return client != null
+                && client.player != null
+                && client.world != null
+                && !client.options.debugEnabled
+                && ClientSpatialImprintHandler.isScannerEditActive(client)
+                && ClientSpatialImprintHandler.getPreviewBox() != null;
+    }
+
     public static void render(
             DrawContext context,
             MinecraftClient client,
@@ -31,10 +40,7 @@ public final class SpatialSelectionHudRenderer {
             int width,
             int height
     ) {
-        if (client == null || client.player == null || client.world == null || client.options.debugEnabled) {
-            return;
-        }
-        if (!ClientSpatialImprintHandler.isScannerEditActive(client)) {
+        if (!isPillVisible(client)) {
             return;
         }
         SelectionBox box = ClientSpatialImprintHandler.getPreviewBox();
