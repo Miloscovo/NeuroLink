@@ -178,6 +178,9 @@ public final class NeuralHudOverlay {
                 DangerWarningHudRenderer.reset();
             }
             if (!projecting) {
+                if (inVirtualSpace) {
+                    SpatialSelectionHudRenderer.render(context, client, tr, width, height);
+                }
                 com.neurolink.client.ClientVirtualSpaceTransition.renderHud(context, client, tr, width, height);
             }
             CrosshairArRenderer.render(context, client, tr, comp, equipped, width, height, tickDelta);

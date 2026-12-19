@@ -60,6 +60,7 @@ public final class ModNetworking {
     public static final Identifier NEURAL_DIVE_C2S = new Identifier(NeuroLinkMod.MOD_ID, "neural_dive");
     public static final Identifier IMPRINT_REGION_C2S = new Identifier(NeuroLinkMod.MOD_ID, "imprint_region");
     public static final Identifier VIRTUAL_SPACE_BUILD_ACTION_C2S = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_build_action");
+    public static final Identifier VIRTUAL_SPACE_RESIZE_C2S = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_resize");
 
     public static final Identifier PROJECTION_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_state");
     public static final Identifier PROJECTION_TELEMETRY_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_telemetry");
@@ -70,6 +71,7 @@ public final class ModNetworking {
     public static final Identifier OPEN_BIND_NAMING_S2C = new Identifier(NeuroLinkMod.MOD_ID, "open_bind_naming");
     public static final Identifier VITAL_SCAN_S2C = new Identifier(NeuroLinkMod.MOD_ID, "vital_scan_result");
     public static final Identifier VIRTUAL_SPACE_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_state");
+    public static final Identifier VIRTUAL_SPACE_BUILD_BOUNDS_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_build_bounds");
     public static final Identifier VIRTUAL_SPACE_TRANSITION_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_transition");
     public static final Identifier VIRTUAL_SPACE_EXIT_ENTITIES_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_exit_entities");
     public static final Identifier SPATIAL_IMPRINT_VFX_S2C = new Identifier(NeuroLinkMod.MOD_ID, "spatial_imprint_vfx");
@@ -231,6 +233,16 @@ public final class ModNetworking {
         ServerPlayNetworking.registerGlobalReceiver(VIRTUAL_SPACE_BUILD_ACTION_C2S, (server, player, handler, buf, responseSender) ->
                 server.execute(() -> SpatialImprintManager.toggleClearOrReproduce(player))
         );
+
+        ServerPlayNetworking.registerGlobalReceiver(VIRTUAL_SPACE_RESIZE_C2S, (server, player, handler, buf, responseSender) -> {
+            int ox = buf.readInt();
+            int oy = buf.readInt();
+            int oz = buf.readInt();
+            int w = buf.readInt();
+            int h = buf.readInt();
+            int d = buf.readInt();
+            server.execute(() -> SpatialImprintManager.handleResizeRequest(player, ox, oy, oz, w, h, d));
+        });
     }
 
     public static void sendProjectionState(
@@ -323,6 +335,32 @@ public final class ModNetworking {
         buf.writeBoolean(inVirtualSpace);
         buf.writeInt(slotIndex);
         ServerPlayNetworking.send(player, VIRTUAL_SPACE_STATE_S2C, buf);
+    }
+
+    public static void sendVirtualSpaceBuildBounds(
+            ServerPlayerEntity player,
+            boolean present,
+            int originX,
+            int originY,
+            int originZ,
+            int width,
+            int height,
+            int depth
+    ) {
+        if (player == null) {
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeBoolean(present);
+        if (present) {
+            buf.writeInt(originX);
+            buf.writeInt(originY);
+            buf.writeInt(originZ);
+            buf.writeInt(width);
+            buf.writeInt(height);
+            buf.writeInt(depth);
+        }
+        ServerPlayNetworking.send(player, VIRTUAL_SPACE_BUILD_BOUNDS_S2C, buf);
     }
 
     public static void sendVirtualSpaceTransition(

@@ -83,10 +83,6 @@ public abstract class ServerPlayNetworkHandlerMixin {
                     || action == PlayerActionC2SPacket.Action.DROP_ALL_ITEMS) {
                 player.currentScreenHandler.syncState();
                 ci.cancel();
-            } else if (action == PlayerActionC2SPacket.Action.START_DESTROY_BLOCK
-                    || action == PlayerActionC2SPacket.Action.ABORT_DESTROY_BLOCK
-                    || action == PlayerActionC2SPacket.Action.STOP_DESTROY_BLOCK) {
-                ci.cancel();
             }
         }
     }

@@ -10,6 +10,8 @@ import com.neurolink.item.SpatialScannerItem;
 import com.neurolink.logic.SpatialImprintRules.PlacementFootprint;
 import com.neurolink.logic.SpatialImprintRules.SelectionBox;
 import com.neurolink.logic.SpatialImprintRules.SelectionCheck;
+import com.neurolink.logic.VirtualSpaceInteractionRules.BuildBounds;
+import com.neurolink.logic.VirtualSpaceInteractionRules.EntryBuildAction;
 import com.neurolink.logic.VirtualSpaceState.ActiveBuildData;
 import com.neurolink.logic.VirtualSpaceState.ImprintData;
 import com.neurolink.network.ModNetworking;
@@ -295,30 +297,50 @@ public final class SpatialImprintManager {
         }
 
         ActiveBuildData active = stateStore.getActiveBuild(player.getUuid());
-        if (active != null && active.currentlyPresent()) {
-            clearBuildFootprint(virtualWorld, active);
-            stateStore.setActiveBuild(player.getUuid(), new ActiveBuildData(
-                    active.renderedVersion(),
-                    active.originX(),
-                    active.originY(),
-                    active.originZ(),
-                    active.width(),
-                    active.height(),
-                    active.depth(),
-                    false
-            ));
-        }
-
         ImprintData imprint = stateStore.getImprint(player.getUuid());
-        if (imprint != null) {
-            int rotSteps = SpatialImprintRules.rotationStepsFromYaw(entryYaw);
-            PlacementFootprint fp = SpatialImprintRules.computeDirectionalForwardPlacement(
-                    slotCenter, imprint.width(), imprint.height(), imprint.depth(), rotSteps
-            );
-            ensureFootprintChunksLoaded(virtualWorld, fp);
+        EntryBuildAction action = VirtualSpaceInteractionRules.resolveEntryBuildAction(
+                imprint != null,
+                imprint != null ? imprint.version() : 0,
+                active != null,
+                active != null && active.currentlyPresent(),
+                active != null ? active.renderedVersion() : 0
+        );
+
+        switch (action) {
+            case KEEP_EXISTING -> {
+                PlacementFootprint existingFp = footprintFromBounds(new BuildBounds(
+                        active.originX(), active.originY(), active.originZ(),
+                        active.width(), active.height(), active.depth()
+                ));
+                ensureFootprintChunksLoaded(virtualWorld, existingFp);
+                clearOrphanedBordersInSlot(virtualWorld, slotIndex, existingFp);
+            }
+            case KEEP_CLEARED -> clearOrphanedBordersInSlot(virtualWorld, slotIndex, null);
+            case REPRODUCE_NEW_VERSION -> {
+                if (active != null && active.currentlyPresent()) {
+                    clearBuildFootprint(virtualWorld, active);
+                    stateStore.setActiveBuild(player.getUuid(), new ActiveBuildData(
+                            active.renderedVersion(),
+                            active.originX(),
+                            active.originY(),
+                            active.originZ(),
+                            active.width(),
+                            active.height(),
+                            active.depth(),
+                            false
+                    ));
+                }
+                if (imprint != null) {
+                    int rotSteps = SpatialImprintRules.rotationStepsFromYaw(entryYaw);
+                    PlacementFootprint fp = SpatialImprintRules.computeDirectionalForwardPlacement(
+                            slotCenter, imprint.width(), imprint.height(), imprint.depth(), rotSteps
+                    );
+                    ensureFootprintChunksLoaded(virtualWorld, fp);
+                }
+                // Only lay border when formally entering & recording ActiveBuildData; purge any stale borders here.
+                clearOrphanedBordersInSlot(virtualWorld, slotIndex, null);
+            }
         }
-        // Only lay border when formally entering & recording ActiveBuildData; purge any stale borders here.
-        clearOrphanedBordersInSlot(virtualWorld, slotIndex, null);
     }
 
     public static BuildAssemblySummary startEntryBuildAssembly(
@@ -331,13 +353,26 @@ public final class SpatialImprintManager {
         if (virtualWorld == null || player == null || stateStore == null) {
             return BuildAssemblySummary.NONE;
         }
+        ActiveBuildData active = stateStore.getActiveBuild(player.getUuid());
+        ImprintData imprint = stateStore.getImprint(player.getUuid());
+        EntryBuildAction action = VirtualSpaceInteractionRules.resolveEntryBuildAction(
+                imprint != null,
+                imprint != null ? imprint.version() : 0,
+                active != null,
+                active != null && active.currentlyPresent(),
+                active != null ? active.renderedVersion() : 0
+        );
+        if (action != EntryBuildAction.REPRODUCE_NEW_VERSION) {
+            return BuildAssemblySummary.NONE;
+        }
         return scheduleForwardAssembly(
                 virtualWorld,
                 player.getUuid(),
                 stateStore,
                 slotIndex,
                 VirtualSpaceTransitionMath.ASSEMBLY_DELAY_TICKS,
-                entryYaw
+                entryYaw,
+                null
         );
     }
 
@@ -384,6 +419,7 @@ public final class SpatialImprintManager {
                 ));
             }
             clearOrphanedBordersInSlot(virtualWorld, slotIndex, null);
+            ModNetworking.sendVirtualSpaceBuildBounds(player, false, 0, 0, 0, 0, 0, 0);
             virtualWorld.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
                     SoundCategory.PLAYERS, 0.7f, 0.8f);
             player.sendMessage(Text.translatable("message.neurolink.virtual_space_cleared"), true);
@@ -392,14 +428,21 @@ public final class SpatialImprintManager {
 
         if (imprint == null) {
             clearOrphanedBordersInSlot(virtualWorld, slotIndex, null);
+            ModNetworking.sendVirtualSpaceBuildBounds(player, false, 0, 0, 0, 0, 0, 0);
             player.sendMessage(Text.translatable("message.neurolink.virtual_space_no_imprint"), true);
             return;
         }
 
+        BlockPos playerAnchor = new BlockPos(player.getBlockX(), VirtualSpaceRules.SURFACE_Y, player.getBlockZ());
         BuildAssemblySummary summary = scheduleForwardAssembly(
-                virtualWorld, player.getUuid(), stateStore, slotIndex, 0, player.getYaw()
+                virtualWorld, player.getUuid(), stateStore, slotIndex, 0, player.getYaw(), playerAnchor
         );
         if (summary.hasBuild()) {
+            ModNetworking.sendVirtualSpaceBuildBounds(
+                    player, true,
+                    summary.originX(), summary.originY(), summary.originZ(),
+                    summary.width(), summary.height(), summary.depth()
+            );
             ModNetworking.sendVirtualSpaceTransition(
                     player,
                     VirtualSpaceTransitionMath.PACKET_BUILD_ASSEMBLY,
@@ -420,6 +463,130 @@ public final class SpatialImprintManager {
                     imprint.width(), imprint.height(), imprint.depth()
             ), true);
         }
+    }
+
+    public static void handleResizeRequest(
+            ServerPlayerEntity player,
+            int originX,
+            int originY,
+            int originZ,
+            int width,
+            int height,
+            int depth
+    ) {
+        if (player == null || player.isDisconnected() || !VirtualSpaceManager.isInVirtualSpace(player)
+                || VirtualSpaceManager.isPendingExit(player.getUuid())) {
+            return;
+        }
+        if (!(player.getMainHandStack().getItem() instanceof SpatialScannerItem)) {
+            player.sendMessage(Text.translatable("message.neurolink.imprint_need_scanner"), true);
+            return;
+        }
+        MinecraftServer server = player.getServer();
+        if (server == null) {
+            return;
+        }
+        ServerWorld virtualWorld = server.getWorld(ModDimensions.VIRTUAL_SPACE_WORLD);
+        if (virtualWorld == null) {
+            return;
+        }
+        PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
+        VirtualSpaceState stateStore = VirtualSpaceState.get(server);
+        int slotIndex = comp.getVirtualSpaceSlot() >= 0
+                ? comp.getVirtualSpaceSlot()
+                : stateStore.getOrAllocateSlot(player.getUuid());
+
+        ActiveBuildData active = stateStore.getActiveBuild(player.getUuid());
+        if (active == null || !active.currentlyPresent()) {
+            ModNetworking.sendVirtualSpaceBuildBounds(player, false, 0, 0, 0, 0, 0, 0);
+            player.sendMessage(Text.translatable("message.neurolink.virtual_space_no_active_zone"), true);
+            return;
+        }
+
+        BuildBounds oldBounds = new BuildBounds(
+                active.originX(), active.originY(), active.originZ(),
+                active.width(), active.height(), active.depth()
+        );
+        BuildBounds nextBounds = new BuildBounds(originX, originY, originZ, width, height, depth);
+        if (width < 1 || height < 1 || depth < 1
+                || nextBounds.originY() != oldBounds.originY()
+                || !VirtualSpaceInteractionRules.isValidResizedBounds(nextBounds, slotIndex)) {
+            ModNetworking.sendVirtualSpaceBuildBounds(
+                    player, true,
+                    oldBounds.originX(), oldBounds.originY(), oldBounds.originZ(),
+                    oldBounds.width(), oldBounds.height(), oldBounds.depth()
+            );
+            player.sendMessage(Text.translatable("message.neurolink.virtual_space_boundary"), true);
+            return;
+        }
+
+        // Complete any pending assembly before reshaping bounds so cropped layers cannot reappear
+        flushActiveAssembly(virtualWorld, player.getUuid());
+
+        PlacementFootprint oldFp = footprintFromBounds(oldBounds);
+        PlacementFootprint nextFp = footprintFromBounds(nextBounds);
+        ensureFootprintChunksLoaded(virtualWorld, oldFp);
+        ensureFootprintChunksLoaded(virtualWorld, nextFp);
+
+        // Immediately clear blocks cropped outside the new reproduction zone
+        BlockState air = Blocks.AIR.getDefaultState();
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+        int clearMinY = Math.max(VirtualSpaceRules.SPAWN_Y, oldBounds.originY());
+        int clearMaxY = Math.min(virtualWorld.getTopY() - 1, oldBounds.maxY());
+        for (int y = clearMaxY; y >= clearMinY; y--) {
+            for (int z = oldBounds.originZ(); z <= oldBounds.maxZ(); z++) {
+                for (int x = oldBounds.originX(); x <= oldBounds.maxX(); x++) {
+                    if (!nextBounds.contains(x, y, z)) {
+                        pos.set(x, y, z);
+                        if (!virtualWorld.getBlockState(pos).isAir()) {
+                            virtualWorld.setBlockState(pos, air, PASTE_FLAGS);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Restore old ground border footprint, then lay the resized border perimeter
+        BlockState gridGround = ModBlocks.SCULK_GRID_BLOCK.getDefaultState();
+        for (int z = oldFp.borderMinZ(); z <= oldFp.borderMaxZ(); z++) {
+            for (int x = oldFp.borderMinX(); x <= oldFp.borderMaxX(); x++) {
+                pos.set(x, VirtualSpaceRules.SURFACE_Y, z);
+                if (!virtualWorld.getBlockState(pos).isOf(ModBlocks.SCULK_GRID_BLOCK)) {
+                    virtualWorld.setBlockState(pos, gridGround, PASTE_FLAGS);
+                }
+            }
+        }
+        laySurfaceBorderFoundation(virtualWorld, nextFp);
+
+        stateStore.setActiveBuild(player.getUuid(), new ActiveBuildData(
+                active.renderedVersion(),
+                nextBounds.originX(),
+                nextBounds.originY(),
+                nextBounds.originZ(),
+                nextBounds.width(),
+                nextBounds.height(),
+                nextBounds.depth(),
+                true
+        ));
+        ModNetworking.sendVirtualSpaceBuildBounds(
+                player, true,
+                nextBounds.originX(), nextBounds.originY(), nextBounds.originZ(),
+                nextBounds.width(), nextBounds.height(), nextBounds.depth()
+        );
+        virtualWorld.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+                SoundCategory.PLAYERS, 0.7f, 1.3f);
+        player.sendMessage(Text.translatable(
+                "message.neurolink.virtual_space_resized",
+                nextBounds.width(), nextBounds.height(), nextBounds.depth()
+        ), true);
+    }
+
+    private static PlacementFootprint footprintFromBounds(BuildBounds b) {
+        return new PlacementFootprint(
+                b.originX(), b.originY(), b.originZ(),
+                b.width(), b.height(), b.depth(),
+                b.borderMinX(), b.borderMaxX(), b.borderMinZ(), b.borderMaxZ()
+        );
     }
 
     public static void tickAssemblies(MinecraftServer server) {
@@ -640,7 +807,8 @@ public final class SpatialImprintManager {
             VirtualSpaceState stateStore,
             int slotIndex,
             int delayTicks,
-            float entryYaw
+            float entryYaw,
+            BlockPos customAnchor
     ) {
         ACTIVE_ASSEMBLIES.remove(playerUuid);
         ImprintData imprint = stateStore.getImprint(playerUuid);
@@ -654,9 +822,19 @@ public final class SpatialImprintManager {
 
         BlockPos slotCenter = VirtualSpaceRules.computeSlotCenter(slotIndex);
         int rotSteps = SpatialImprintRules.rotationStepsFromYaw(entryYaw);
-        PlacementFootprint fp = SpatialImprintRules.computeDirectionalForwardPlacement(
-                slotCenter, imprint.width(), imprint.height(), imprint.depth(), rotSteps
-        );
+        PlacementFootprint fp = customAnchor != null
+                ? SpatialImprintRules.computeClampedForwardPlacement(
+                        slotCenter,
+                        customAnchor,
+                        imprint.width(),
+                        imprint.height(),
+                        imprint.depth(),
+                        rotSteps,
+                        (int) Math.floor(VirtualSpaceRules.PERSONAL_RADIUS)
+                )
+                : SpatialImprintRules.computeDirectionalForwardPlacement(
+                        slotCenter, imprint.width(), imprint.height(), imprint.depth(), rotSteps
+                );
         ensureFootprintChunksLoaded(virtualWorld, fp);
         laySurfaceBorderFoundation(virtualWorld, fp);
 

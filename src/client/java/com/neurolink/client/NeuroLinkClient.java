@@ -379,6 +379,17 @@ public class NeuroLinkClient implements ClientModInitializer {
             client.execute(() -> ClientVirtualSpaceState.onStatePacket(inVirtual, slotIndex));
         });
 
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.VIRTUAL_SPACE_BUILD_BOUNDS_S2C, (client, handler, buf, responseSender) -> {
+            boolean present = buf.readBoolean();
+            com.neurolink.logic.VirtualSpaceInteractionRules.BuildBounds bounds = present
+                    ? new com.neurolink.logic.VirtualSpaceInteractionRules.BuildBounds(
+                            buf.readInt(), buf.readInt(), buf.readInt(),
+                            buf.readInt(), buf.readInt(), buf.readInt()
+                    )
+                    : null;
+            client.execute(() -> ClientVirtualSpaceState.onBuildBoundsPacket(present, bounds));
+        });
+
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.VIRTUAL_SPACE_TRANSITION_S2C, (client, handler, buf, responseSender) -> {
             byte kind = buf.readByte();
             int slotIndex = buf.readInt();

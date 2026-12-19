@@ -23,9 +23,14 @@
     "TrapdoorBlockAccessor",
     "TridentEntityAccessor",
     "VexEntityAccessor",
+    "VirtualSpaceExplosionMixin",
     "VirtualSpaceFireBlockMixin",
     "VirtualSpaceFlowableFluidMixin",
-    "VirtualSpaceLavaFluidMixin"
+    "VirtualSpaceInteractionManagerMixin",
+    "VirtualSpaceLavaFluidMixin",
+    "VirtualSpaceServerPlayerMixin",
+    "VirtualSpaceTntBlockMixin",
+    "VirtualSpaceWorldSafetyMixin"
   ],
   "injectors": {
     "defaultRequire": 1

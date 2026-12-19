@@ -558,6 +558,55 @@ public final class SpatialImprintRules {
     }
 
     /**
+     * Places the reproduced imprint ahead of an arbitrary horizontal anchor (e.g., player's current position)
+     * locked to {@code slotSurfaceCenter.getY() + 1}, clamping the build and its 1-block border ring strictly
+     * inside {@code slotSurfaceCenter ± personalRadius}.
+     */
+    public static PlacementFootprint computeClampedForwardPlacement(
+            BlockPos slotSurfaceCenter,
+            BlockPos anchorPos,
+            int width,
+            int height,
+            int depth,
+            int rotationSteps,
+            int personalRadius
+    ) {
+        BlockPos effectiveAnchor = new BlockPos(
+                anchorPos != null ? anchorPos.getX() : slotSurfaceCenter.getX(),
+                slotSurfaceCenter.getY(),
+                anchorPos != null ? anchorPos.getZ() : slotSurfaceCenter.getZ()
+        );
+        PlacementFootprint raw = computeDirectionalForwardPlacement(
+                effectiveAnchor, width, height, depth, rotationSteps
+        );
+        int safeRadius = Math.max(1, personalRadius);
+        int minOriginX = slotSurfaceCenter.getX() - safeRadius + 1;
+        int maxOriginX = slotSurfaceCenter.getX() + safeRadius - raw.width();
+        int minOriginZ = slotSurfaceCenter.getZ() - safeRadius + 1;
+        int maxOriginZ = slotSurfaceCenter.getZ() + safeRadius - raw.depth();
+
+        int clampedX = maxOriginX >= minOriginX
+                ? Math.max(minOriginX, Math.min(maxOriginX, raw.originX()))
+                : slotSurfaceCenter.getX() - (raw.width() / 2);
+        int clampedZ = maxOriginZ >= minOriginZ
+                ? Math.max(minOriginZ, Math.min(maxOriginZ, raw.originZ()))
+                : slotSurfaceCenter.getZ() - (raw.depth() / 2);
+
+        return new PlacementFootprint(
+                clampedX,
+                raw.originY(),
+                clampedZ,
+                raw.width(),
+                raw.height(),
+                raw.depth(),
+                clampedX - 1,
+                clampedX + raw.width(),
+                clampedZ - 1,
+                clampedZ + raw.depth()
+        );
+    }
+
+    /**
      * Encodes palette indices into a compact VarInt Run-Length byte stream: (runLength - 1, paletteIndex)*.
      */
     public static byte[] encodePaletteIndices(int[] indices) {

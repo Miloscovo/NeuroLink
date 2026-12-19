@@ -275,4 +275,49 @@ class SpatialImprintRulesTest {
         assertEquals(ScannerAction.CANCEL_SELECTION, SpatialImprintRules.resolveScannerClick(false, true, true, false, false));
         assertEquals(ScannerAction.PASS, SpatialImprintRules.resolveScannerClick(false, true, false, false, false));
     }
+
+    @Test
+    void clampedForwardPlacementFollowsPlayerAnchorAndKeepsBorderInsideSlotBounds() {
+        BlockPos slot0 = new BlockPos(0, VirtualSpaceRules.SURFACE_Y, 0);
+        BlockPos playerAway = new BlockPos(25, 80, -30);
+
+        // Follows player's horizontal position while pinning originY to SURFACE_Y + 1 (64)
+        PlacementFootprint fpSouth = SpatialImprintRules.computeClampedForwardPlacement(
+                slot0, playerAway, 6, 4, 6, 0, 96
+        );
+        PlacementFootprint expectedSouth = SpatialImprintRules.computeDirectionalForwardPlacement(
+                new BlockPos(25, VirtualSpaceRules.SURFACE_Y, -30), 6, 4, 6, 0
+        );
+        assertEquals(expectedSouth, fpSouth);
+        assertEquals(VirtualSpaceRules.SPAWN_Y, fpSouth.originY());
+
+        // Consistent across West (1), North (2), East (3)
+        for (int rot = 1; rot <= 3; rot++) {
+            PlacementFootprint fpRot = SpatialImprintRules.computeClampedForwardPlacement(
+                    slot0, playerAway, 5, 3, 9, rot, 96
+            );
+            PlacementFootprint expectedRot = SpatialImprintRules.computeDirectionalForwardPlacement(
+                    new BlockPos(25, VirtualSpaceRules.SURFACE_Y, -30), 5, 3, 9, rot
+            );
+            assertEquals(expectedRot, fpRot);
+        }
+
+        // Clamps build + 1-block border ring inside slot1 ± 96 when near boundary
+        BlockPos slot1 = new BlockPos(512, VirtualSpaceRules.SURFACE_Y, 0);
+        PlacementFootprint nearEast = SpatialImprintRules.computeClampedForwardPlacement(
+                slot1, new BlockPos(512 + 95, VirtualSpaceRules.SPAWN_Y, 92), 10, 5, 10, 3, 96
+        );
+        assertEquals(512 + 96, nearEast.borderMaxX());
+        assertEquals(96, nearEast.borderMaxZ());
+        assertEquals(nearEast.originX() - 1, nearEast.borderMinX());
+        assertEquals(nearEast.originX() + nearEast.width(), nearEast.borderMaxX());
+        assertEquals(VirtualSpaceRules.SPAWN_Y, nearEast.originY());
+
+        PlacementFootprint nearNorthWest = SpatialImprintRules.computeClampedForwardPlacement(
+                slot1, new BlockPos(512 - 96, 120, -96), 8, 4, 8, 2, 96
+        );
+        assertEquals(512 - 96, nearNorthWest.borderMinX());
+        assertEquals(-96, nearNorthWest.borderMinZ());
+        assertEquals(VirtualSpaceRules.SPAWN_Y, nearNorthWest.originY());
+    }
 }

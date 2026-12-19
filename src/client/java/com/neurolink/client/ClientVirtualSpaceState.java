@@ -1,14 +1,16 @@
 package com.neurolink.client;
 
+import com.neurolink.logic.VirtualSpaceInteractionRules.BuildBounds;
 import com.neurolink.registry.ModDimensions;
 import net.minecraft.client.MinecraftClient;
 
 /**
- * Tracks client-side Neural Dive Virtual Space state synchronized from the server.
+ * Tracks client-side Neural Dive Virtual Space state and active reproduction bounds synchronized from the server.
  */
 public final class ClientVirtualSpaceState {
     private static boolean inVirtualSpace = false;
     private static int slotIndex = -1;
+    private static BuildBounds activeBuildBounds = null;
 
     private ClientVirtualSpaceState() {
     }
@@ -20,7 +22,21 @@ public final class ClientVirtualSpaceState {
 
         if (nextInVirtualSpace && !prev) {
             ClientSpatialImprintHandler.clear();
+        } else if (!nextInVirtualSpace) {
+            activeBuildBounds = null;
+            ClientSpatialImprintHandler.cancelResizeMode();
         }
+    }
+
+    public static void onBuildBoundsPacket(boolean present, BuildBounds bounds) {
+        activeBuildBounds = present ? bounds : null;
+        if (!present) {
+            ClientSpatialImprintHandler.cancelResizeMode();
+        }
+    }
+
+    public static BuildBounds getActiveBuildBounds() {
+        return activeBuildBounds;
     }
 
     public static boolean isInVirtualSpace(MinecraftClient client) {
@@ -38,5 +54,7 @@ public final class ClientVirtualSpaceState {
     public static void reset() {
         inVirtualSpace = false;
         slotIndex = -1;
+        activeBuildBounds = null;
+        ClientSpatialImprintHandler.cancelResizeMode();
     }
 }

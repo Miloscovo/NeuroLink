@@ -13,6 +13,9 @@ import com.neurolink.logic.SpatialImprintRules.ScannerAction;
 import com.neurolink.logic.SpatialImprintRules.ScannerCheck;
 import com.neurolink.logic.SpatialImprintRules.SelectionBox;
 import com.neurolink.logic.SpatialImprintRules.SelectionCheck;
+import com.neurolink.logic.VirtualSpaceInteractionRules;
+import com.neurolink.logic.VirtualSpaceInteractionRules.BuildBounds;
+import com.neurolink.logic.VirtualSpaceInteractionRules.ResizeFace;
 import com.neurolink.network.ModNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
@@ -44,13 +47,40 @@ public final class ClientSpatialImprintHandler {
     private static BlockPos liveAimedBlock = null;
     private static double airSelectionDistance = SpatialImprintRules.DEFAULT_AIR_SELECTION_DISTANCE;
     private static boolean liveAimedInAir = false;
+    private static boolean resizeModeActive = false;
+    private static BuildBounds resizePreviewBounds = null;
+    private static ResizeFace resizeSelectedFace = ResizeFace.SOUTH;
 
     private ClientSpatialImprintHandler() {
     }
 
     public static void reset() {
         clear();
+        cancelResizeMode();
         liveAimedBlock = null;
+    }
+
+    public static void cancelResizeMode() {
+        resizeModeActive = false;
+        resizePreviewBounds = null;
+        resizeSelectedFace = ResizeFace.SOUTH;
+    }
+
+    public static boolean isResizeModeActive(MinecraftClient client) {
+        return resizeModeActive
+                && client != null
+                && client.player != null
+                && ClientVirtualSpaceState.isInVirtualSpace(client)
+                && isHoldingScannerInMainHand(client)
+                && resizePreviewBounds != null;
+    }
+
+    public static BuildBounds getResizePreviewBounds() {
+        return resizePreviewBounds;
+    }
+
+    public static ResizeFace getResizeSelectedFace() {
+        return resizeSelectedFace;
     }
 
     public static void clear() {
@@ -134,6 +164,27 @@ public final class ClientSpatialImprintHandler {
     }
 
     public static void tick(MinecraftClient client) {
+        if (client != null && client.player != null && ClientVirtualSpaceState.isInVirtualSpace(client)) {
+            clear();
+            liveAimedBlock = null;
+            liveAimedInAir = false;
+            if (resizeModeActive) {
+                if (!isHoldingScannerInMainHand(client)
+                        || ClientProjectionState.isProjecting()
+                        || client.player.isSpectator()
+                        || ClientVirtualSpaceTransition.isBusyTransitioning()
+                        || ClientVirtualSpaceState.getActiveBuildBounds() == null) {
+                    cancelResizeMode();
+                } else {
+                    resizeSelectedFace = VirtualSpaceInteractionRules.resolveResizeFace(
+                            client.player.getYaw(), client.player.getPitch()
+                    );
+                }
+            }
+            return;
+        }
+        cancelResizeMode();
+
         if (!canKeepSelectionMemory(client)) {
             reset();
             return;
@@ -170,6 +221,9 @@ public final class ClientSpatialImprintHandler {
     }
 
     public static boolean shouldInterceptScroll(MinecraftClient client) {
+        if (isResizeModeActive(client)) {
+            return true;
+        }
         if (!isScannerEditActive(client) || cornerP1 == null || cornerP2 != null || !liveAimedInAir) {
             return false;
         }
@@ -179,6 +233,22 @@ public final class ClientSpatialImprintHandler {
 
     public static void onAirDistanceScroll(MinecraftClient client, int scrollSteps) {
         if (scrollSteps == 0 || !shouldInterceptScroll(client)) {
+            return;
+        }
+        if (isResizeModeActive(client)) {
+            int slot = Math.max(0, ClientVirtualSpaceState.getSlotIndex());
+            BuildBounds next = VirtualSpaceInteractionRules.resizeSingleFace(
+                    resizePreviewBounds, resizeSelectedFace, scrollSteps, slot
+            );
+            if (next != null && !next.equals(resizePreviewBounds)) {
+                resizePreviewBounds = next;
+                if (client.getSoundManager() != null) {
+                    float pitch = scrollSteps > 0 ? 1.35f : 0.95f;
+                    client.getSoundManager().play(PositionedSoundInstance.master(
+                            SoundEvents.UI_BUTTON_CLICK.value(), pitch, 0.18f
+                    ));
+                }
+            }
             return;
         }
         double next = SpatialImprintRules.adjustAirSelectionDistance(airSelectionDistance, scrollSteps);
@@ -212,16 +282,56 @@ public final class ClientSpatialImprintHandler {
         boolean holdingScanner = isHoldingScannerInMainHand(client);
         boolean inVirtualSpace = ClientVirtualSpaceState.isInVirtualSpace(client);
         if (inVirtualSpace) {
-            if (rightClick
-                    && holdingScanner
-                    && !ClientProjectionState.isProjecting()
-                    && !client.player.isSpectator()
-                    && !ClientVirtualSpaceTransition.isBusyTransitioning()) {
-                client.player.swingHand(Hand.MAIN_HAND);
-                ClientPlayNetworking.send(ModNetworking.VIRTUAL_SPACE_BUILD_ACTION_C2S, PacketByteBufs.empty());
+            if (!holdingScanner
+                    || ClientProjectionState.isProjecting()
+                    || client.player.isSpectator()
+                    || ClientVirtualSpaceTransition.isBusyTransitioning()) {
+                return false;
+            }
+            if (resizeModeActive) {
+                if (rightClick) {
+                    if (resizePreviewBounds != null) {
+                        PacketByteBuf buf = PacketByteBufs.create();
+                        buf.writeInt(resizePreviewBounds.originX());
+                        buf.writeInt(resizePreviewBounds.originY());
+                        buf.writeInt(resizePreviewBounds.originZ());
+                        buf.writeInt(resizePreviewBounds.width());
+                        buf.writeInt(resizePreviewBounds.height());
+                        buf.writeInt(resizePreviewBounds.depth());
+                        ClientPlayNetworking.send(ModNetworking.VIRTUAL_SPACE_RESIZE_C2S, buf);
+                    }
+                    client.player.swingHand(Hand.MAIN_HAND);
+                    playChime(client, 1.55f);
+                    cancelResizeMode();
+                } else {
+                    cancelResizeMode();
+                    client.player.swingHand(Hand.MAIN_HAND);
+                    playChime(client, 0.72f);
+                    client.player.sendMessage(Text.translatable("message.neurolink.virtual_space_resize_cancelled"), true);
+                }
                 return true;
             }
-            return false;
+            if (!rightClick) {
+                return false;
+            }
+            if (NeuroLinkClient.isSneakModifierPressed(client)) {
+                BuildBounds active = ClientVirtualSpaceState.getActiveBuildBounds();
+                if (active == null) {
+                    client.player.sendMessage(Text.translatable("message.neurolink.virtual_space_no_active_zone"), true);
+                    return true;
+                }
+                resizeModeActive = true;
+                resizePreviewBounds = active;
+                resizeSelectedFace = VirtualSpaceInteractionRules.resolveResizeFace(
+                        client.player.getYaw(), client.player.getPitch()
+                );
+                client.player.swingHand(Hand.MAIN_HAND);
+                playChime(client, 1.25f);
+                return true;
+            }
+            client.player.swingHand(Hand.MAIN_HAND);
+            ClientPlayNetworking.send(ModNetworking.VIRTUAL_SPACE_BUILD_ACTION_C2S, PacketByteBufs.empty());
+            return true;
         }
 
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(client.player);

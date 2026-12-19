@@ -1,7 +1,10 @@
 package com.neurolink.client.render;
 
 import com.neurolink.client.ClientSpatialImprintHandler;
+import com.neurolink.client.ClientVirtualSpaceState;
 import com.neurolink.logic.SpatialImprintRules.SelectionBox;
+import com.neurolink.logic.VirtualSpaceInteractionRules.BuildBounds;
+import com.neurolink.logic.VirtualSpaceInteractionRules.ResizeFace;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.RenderLayer;
@@ -41,15 +44,18 @@ public final class SpatialSelectionRenderer {
         if (client == null || world == null) {
             return;
         }
-        SelectionBox box = ClientSpatialImprintHandler.getPreviewBox();
-        BlockPos p1 = ClientSpatialImprintHandler.getCornerP1();
-        if (box == null || p1 == null) {
-            return;
-        }
-
         MatrixStack matrices = context.matrixStack();
         VertexConsumerProvider consumers = context.consumers();
         if (matrices == null || consumers == null) {
+            return;
+        }
+        if (ClientSpatialImprintHandler.isResizeModeActive(client)) {
+            renderResizePreview(context, matrices, consumers);
+            return;
+        }
+        SelectionBox box = ClientSpatialImprintHandler.getPreviewBox();
+        BlockPos p1 = ClientSpatialImprintHandler.getCornerP1();
+        if (box == null || p1 == null) {
             return;
         }
 
@@ -116,6 +122,82 @@ public final class SpatialSelectionRenderer {
             );
             drawAlignmentGuides(matrices, consumers, world, p1, activeP2, cam, valid);
         }
+    }
+
+    private static void renderResizePreview(
+            WorldRenderContext context,
+            MatrixStack matrices,
+            VertexConsumerProvider consumers
+    ) {
+        BuildBounds preview = ClientSpatialImprintHandler.getResizePreviewBounds();
+        ResizeFace face = ClientSpatialImprintHandler.getResizeSelectedFace();
+        if (preview == null || face == null) {
+            return;
+        }
+        Vec3d cam = context.camera().getPos();
+        double minX = preview.originX() - cam.x - 0.008;
+        double minY = preview.originY() - cam.y - 0.008;
+        double minZ = preview.originZ() - cam.z - 0.008;
+        double maxX = preview.originX() + preview.width() - cam.x + 0.008;
+        double maxY = preview.originY() + preview.height() - cam.y + 0.008;
+        double maxZ = preview.originZ() + preview.depth() - cam.z + 0.008;
+
+        VertexConsumer fillConsumer = consumers.getBuffer(RenderLayer.getDebugFilledBox());
+        WorldRenderer.renderFilledBox(
+                matrices, fillConsumer,
+                minX, minY, minZ, maxX, maxY, maxZ,
+                red(COLOR_VALID), green(COLOR_VALID), blue(COLOR_VALID), 0.06f
+        );
+
+        VertexConsumer lineConsumer = consumers.getBuffer(RenderLayer.getLines());
+        VoxelShape previewShape = VoxelShapes.cuboid(
+                0.0, 0.0, 0.0, preview.width() + 0.016, preview.height() + 0.016, preview.depth() + 0.016
+        );
+        WorldRenderer.drawShapeOutline(
+                matrices, lineConsumer, previewShape,
+                minX, minY, minZ,
+                red(COLOR_VALID), green(COLOR_VALID), blue(COLOR_VALID), 0.95f, false
+        );
+
+        BuildBounds current = ClientVirtualSpaceState.getActiveBuildBounds();
+        if (current != null && !current.equals(preview)) {
+            double cMinX = current.originX() - cam.x - 0.003;
+            double cMinY = current.originY() - cam.y - 0.003;
+            double cMinZ = current.originZ() - cam.z - 0.003;
+            VoxelShape currentShape = VoxelShapes.cuboid(
+                    0.0, 0.0, 0.0, current.width() + 0.006, current.height() + 0.006, current.depth() + 0.006
+            );
+            WorldRenderer.drawShapeOutline(
+                    matrices, lineConsumer, currentShape,
+                    cMinX, cMinY, cMinZ,
+                    red(0xF5B041), green(0xF5B041), blue(0xF5B041), 0.55f, false
+            );
+        }
+
+        double fx0 = minX;
+        double fy0 = minY;
+        double fz0 = minZ;
+        double fx1 = maxX;
+        double fy1 = maxY;
+        double fz1 = maxZ;
+        double eps = 0.03;
+        switch (face) {
+            case EAST -> fx0 = fx1 - eps;
+            case WEST -> fx1 = fx0 + eps;
+            case SOUTH -> fz0 = fz1 - eps;
+            case NORTH -> fz1 = fz0 + eps;
+            case TOP -> fy0 = fy1 - eps;
+        }
+        WorldRenderer.renderFilledBox(
+                matrices, fillConsumer,
+                fx0, fy0, fz0, fx1, fy1, fz1,
+                red(COLOR_CORNER), green(COLOR_CORNER), blue(COLOR_CORNER), 0.24f
+        );
+        WorldRenderer.drawBox(
+                matrices, lineConsumer,
+                fx0, fy0, fz0, fx1, fy1, fz1,
+                red(COLOR_CORNER_OUTLINE), green(COLOR_CORNER_OUTLINE), blue(COLOR_CORNER_OUTLINE), 0.98f
+        );
     }
 
     private static void drawCornerMarker(

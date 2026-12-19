@@ -5,9 +5,14 @@ import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.entity.NeuralBodyEntity;
 import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.item.SpatialScannerItem;
 import com.neurolink.logic.SpatialImprintManager.BuildAssemblySummary;
+import com.neurolink.logic.VirtualSpaceInteractionRules.BuildBounds;
+import com.neurolink.logic.VirtualSpaceInteractionRules.PlacementCheck;
+import com.neurolink.logic.VirtualSpaceInteractionRules.RightClickIntent;
 import com.neurolink.logic.VirtualSpaceRules.DiveEntryCheck;
 import com.neurolink.logic.VirtualSpaceRules.SpawnCoord;
+import com.neurolink.logic.VirtualSpaceState.ActiveBuildData;
 import com.neurolink.network.ModNetworking;
 import com.neurolink.network.ModNetworking.ExitEntityAppearance;
 import com.neurolink.network.ModNetworking.ExitLiveEntityEntry;
@@ -24,6 +29,27 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.block.AbstractCauldronBlock;
+import net.minecraft.block.AbstractSignBlock;
+import net.minecraft.block.BedBlock;
+import net.minecraft.block.BeehiveBlock;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.CakeBlock;
+import net.minecraft.block.CampfireBlock;
+import net.minecraft.block.CandleCakeBlock;
+import net.minecraft.block.ChiseledBookshelfBlock;
+import net.minecraft.block.ComposterBlock;
+import net.minecraft.block.DecoratedPotBlock;
+import net.minecraft.block.DoorBlock;
+import net.minecraft.block.DragonEggBlock;
+import net.minecraft.block.FlowerPotBlock;
+import net.minecraft.block.JukeboxBlock;
+import net.minecraft.block.LecternBlock;
+import net.minecraft.block.OperatorBlock;
+import net.minecraft.block.RespawnAnchorBlock;
+import net.minecraft.block.TallPlantBlock;
+import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.AreaEffectCloudEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
@@ -36,10 +62,18 @@ import net.minecraft.entity.mob.SlimeEntity;
 import net.minecraft.entity.passive.SheepEntity;
 import net.minecraft.entity.passive.WolfEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.inventory.Inventory;
+import net.minecraft.item.BlockItem;
+import net.minecraft.item.FluidModificationItem;
+import net.minecraft.item.ItemPlacementContext;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemUsageContext;
+import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScreenHandlerSlotUpdateS2CPacket;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.screen.NamedScreenHandlerFactory;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ChunkTicketType;
@@ -48,15 +82,19 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
+import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.TypedActionResult;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.village.VillagerData;
 import net.minecraft.village.VillagerDataContainer;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldEvents;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -195,12 +233,36 @@ public final class VirtualSpaceManager {
             }
         });
 
-        // Strict anti-grief / read-only isolation inside neurolink:virtual_space
-        PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> !isInVirtualSpace(world));
-        AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) ->
-                isInVirtualSpace(world) ? ActionResult.FAIL : ActionResult.PASS);
-        UseBlockCallback.EVENT.register((player, world, hand, hitResult) ->
-                isInVirtualSpace(world) ? ActionResult.FAIL : ActionResult.PASS);
+        // Sandbox interaction inside neurolink:neural_network_space (no drops/durability/consumption/GUI)
+        PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) ->
+                !isInVirtualSpace(world) || canBreakInVirtualSpace(world, player, pos));
+        AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
+            if (!isInVirtualSpace(world)) {
+                return ActionResult.PASS;
+            }
+            if (player.getMainHandStack().getItem() instanceof SpatialScannerItem
+                    || world.getBlockState(pos).getBlock() instanceof DragonEggBlock
+                    || (!world.isClient && !isWithinPlayerBuildBounds(player, pos))) {
+                return ActionResult.FAIL;
+            }
+            return ActionResult.PASS;
+        });
+        UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
+            if (!isInVirtualSpace(world) || !world.isClient) {
+                return ActionResult.PASS;
+            }
+            BlockPos pos = hitResult.getBlockPos();
+            BlockState state = world.getBlockState(pos);
+            boolean holdingScanner = player.getMainHandStack().getItem() instanceof SpatialScannerItem;
+            boolean hasAnyHeldItem = !player.getMainHandStack().isEmpty() || !player.getOffHandStack().isEmpty();
+            boolean blockedTarget = isBlockedVirtualInteraction(world, pos, state);
+            RightClickIntent intent = VirtualSpaceInteractionRules.resolveRightClickIntent(
+                    holdingScanner, blockedTarget, player.shouldCancelInteraction(), hasAnyHeldItem
+            );
+            return (intent == RightClickIntent.BLOCK_SCANNER || intent == RightClickIntent.BLOCK_CONTAINER_OR_GUI)
+                    ? ActionResult.FAIL
+                    : ActionResult.PASS;
+        });
         UseItemCallback.EVENT.register((player, world, hand) ->
                 isInVirtualSpace(world)
                         ? TypedActionResult.fail(player.getStackInHand(hand))
@@ -209,6 +271,259 @@ public final class VirtualSpaceManager {
                 isInVirtualSpace(world) ? ActionResult.FAIL : ActionResult.PASS);
         UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) ->
                 isInVirtualSpace(world) ? ActionResult.FAIL : ActionResult.PASS);
+    }
+
+    public static boolean isBlockedVirtualInteraction(World world, BlockPos pos, BlockState state) {
+        if (state == null || state.isAir()) {
+            return false;
+        }
+        Block block = state.getBlock();
+        Identifier id = Registries.BLOCK.getId(block);
+        if (VirtualSpaceInteractionRules.isBlockedInteractionBlockId(id)) {
+            return true;
+        }
+        if (block instanceof AbstractSignBlock
+                || block instanceof LecternBlock
+                || block instanceof BedBlock
+                || block instanceof RespawnAnchorBlock
+                || block instanceof OperatorBlock
+                || block instanceof ChiseledBookshelfBlock
+                || block instanceof JukeboxBlock
+                || block instanceof DecoratedPotBlock
+                || block instanceof CampfireBlock
+                || block instanceof ComposterBlock
+                || block instanceof FlowerPotBlock
+                || block instanceof AbstractCauldronBlock
+                || block instanceof CakeBlock
+                || block instanceof CandleCakeBlock
+                || block instanceof BeehiveBlock
+                || block instanceof DragonEggBlock) {
+            return true;
+        }
+        if (world != null && pos != null) {
+            BlockEntity be = world.getBlockEntity(pos);
+            if (be instanceof Inventory || be instanceof NamedScreenHandlerFactory) {
+                return true;
+            }
+            if (state.createScreenHandlerFactory(world, pos) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static BuildBounds getActiveBuildBounds(MinecraftServer server, PlayerEntity player) {
+        if (server == null || player == null) {
+            return null;
+        }
+        ActiveBuildData active = VirtualSpaceState.get(server).getActiveBuild(player.getUuid());
+        if (active == null || !active.currentlyPresent()) {
+            return null;
+        }
+        return new BuildBounds(
+                active.originX(), active.originY(), active.originZ(),
+                active.width(), active.height(), active.depth()
+        );
+    }
+
+    public static boolean isWithinPlayerBuildBounds(PlayerEntity player, BlockPos pos) {
+        if (player == null || pos == null) {
+            return false;
+        }
+        int slotIndex = Math.max(0, ModComponents.PLAYER_NEURAL.get(player).getVirtualSpaceSlot());
+        MinecraftServer server = player.getServer();
+        if (server != null) {
+            return VirtualSpaceInteractionRules.isWithinActiveBuildBounds(
+                    getActiveBuildBounds(server, player), pos, slotIndex
+            );
+        }
+        return VirtualSpaceInteractionRules.isWithinBuildBounds(pos, slotIndex);
+    }
+
+    public static boolean canBreakInVirtualSpace(World world, PlayerEntity player, BlockPos pos) {
+        if (world == null || player == null || pos == null || player.isSpectator()) {
+            return false;
+        }
+        if (player.getMainHandStack().getItem() instanceof SpatialScannerItem) {
+            return false;
+        }
+        if (!isWithinPlayerBuildBounds(player, pos)) {
+            return false;
+        }
+        BlockState state = world.getBlockState(pos);
+        return !state.isAir() && state.getHardness(world, pos) >= 0.0f;
+    }
+
+    public static boolean handleVirtualBreakBlock(ServerWorld world, ServerPlayerEntity player, BlockPos pos) {
+        if (!canBreakInVirtualSpace(world, player, pos)) {
+            if (player != null && !player.isSpectator()
+                    && !(player.getMainHandStack().getItem() instanceof SpatialScannerItem)
+                    && world != null && pos != null) {
+                BlockState state = world.getBlockState(pos);
+                if (!state.isAir() && state.getHardness(world, pos) >= 0.0f) {
+                    sendOutsideZoneMessage(player);
+                }
+            }
+            if (player != null && player.networkHandler != null && world != null && pos != null) {
+                player.networkHandler.sendPacket(new BlockUpdateS2CPacket(pos, world.getBlockState(pos)));
+            }
+            return false;
+        }
+        BlockState state = world.getBlockState(pos);
+        if (world.getBlockEntity(pos) instanceof Inventory inv) {
+            inv.clear();
+        }
+        world.syncWorldEvent(player, WorldEvents.BLOCK_BROKEN, pos, Block.getRawIdFromState(state));
+        return world.setBlockState(pos, state.getFluidState().getBlockState(), Block.NOTIFY_ALL | Block.SKIP_DROPS);
+    }
+
+    private static void sendOutsideZoneMessage(ServerPlayerEntity player) {
+        BuildBounds active = getActiveBuildBounds(player.getServer(), player);
+        String key = active == null
+                ? "message.neurolink.virtual_space_no_active_zone"
+                : "message.neurolink.virtual_space_outside_zone";
+        player.sendMessage(Text.translatable(key), true);
+    }
+
+    public static ActionResult handleVirtualInteractBlock(
+            ServerWorld world,
+            ServerPlayerEntity player,
+            ItemStack stack,
+            Hand hand,
+            BlockHitResult hitResult
+    ) {
+        if (player == null || world == null || hitResult == null) {
+            return ActionResult.FAIL;
+        }
+        if (player.isSpectator()) {
+            return ActionResult.PASS;
+        }
+        BlockPos pos = hitResult.getBlockPos();
+        BlockState state = world.getBlockState(pos);
+        boolean holdingScanner = player.getMainHandStack().getItem() instanceof SpatialScannerItem;
+        boolean hasAnyHeldItem = !player.getMainHandStack().isEmpty() || !player.getOffHandStack().isEmpty();
+        boolean blockedTarget = isBlockedVirtualInteraction(world, pos, state);
+        RightClickIntent intent = VirtualSpaceInteractionRules.resolveRightClickIntent(
+                holdingScanner, blockedTarget, player.shouldCancelInteraction(), hasAnyHeldItem
+        );
+
+        if (intent == RightClickIntent.BLOCK_SCANNER) {
+            syncBlockAndHand(world, player, pos, hitResult.getSide(), hand);
+            return ActionResult.FAIL;
+        }
+        if (intent == RightClickIntent.BLOCK_CONTAINER_OR_GUI) {
+            player.sendMessage(Text.translatable("message.neurolink.virtual_space_interact_blocked"), true);
+            syncBlockAndHand(world, player, pos, hitResult.getSide(), hand);
+            return ActionResult.FAIL;
+        }
+
+        int slotIndex = Math.max(0, ModComponents.PLAYER_NEURAL.get(player).getVirtualSpaceSlot());
+        BuildBounds activeBounds = getActiveBuildBounds(world.getServer(), player);
+        if (intent == RightClickIntent.ALLOW_USE_THEN_SANDBOX_PLACE
+                && VirtualSpaceInteractionRules.isWithinActiveBuildBounds(activeBounds, pos, slotIndex)) {
+            ItemStack beforeUse = stack.copy();
+            ActionResult useResult = state.onUse(world, player, hand, hitResult);
+            if (!ItemStack.areEqual(beforeUse, player.getStackInHand(hand))) {
+                player.setStackInHand(hand, beforeUse);
+                syncHandSlot(player, hand);
+            }
+            if (useResult.isAccepted()) {
+                return useResult;
+            }
+        }
+
+        boolean isBlockItem = stack.getItem() instanceof BlockItem;
+        boolean isFluidMod = stack.getItem() instanceof FluidModificationItem;
+        Block block = isBlockItem ? ((BlockItem) stack.getItem()).getBlock() : null;
+        boolean disallowed = isBlockItem
+                && VirtualSpaceInteractionRules.isDisallowedPlacementBlockId(Registries.BLOCK.getId(block));
+        BlockPos placePos = isBlockItem
+                ? new ItemPlacementContext(player, hand, stack, hitResult).getBlockPos()
+                : pos.offset(hitResult.getSide());
+        boolean insideBounds = VirtualSpaceInteractionRules.isWithinActiveBuildBounds(activeBounds, placePos, slotIndex)
+                && fitsMultiBlockBounds(activeBounds, block, placePos, player, slotIndex);
+
+        PlacementCheck pCheck = VirtualSpaceInteractionRules.evaluatePlacement(
+                stack.isEmpty(), isBlockItem, isFluidMod, disallowed, insideBounds
+        );
+        return switch (pCheck) {
+            case EMPTY_PASS -> ActionResult.PASS;
+            case NOT_BLOCK_ITEM -> {
+                syncBlockAndHand(world, player, pos, hitResult.getSide(), hand);
+                yield ActionResult.FAIL;
+            }
+            case DISALLOWED_BLOCK -> {
+                player.sendMessage(Text.translatable("message.neurolink.virtual_space_place_blocked"), true);
+                syncBlockAndHand(world, player, pos, hitResult.getSide(), hand);
+                yield ActionResult.FAIL;
+            }
+            case OUT_OF_BOUNDS -> {
+                sendOutsideZoneMessage(player);
+                syncBlockAndHand(world, player, pos, hitResult.getSide(), hand);
+                yield ActionResult.FAIL;
+            }
+            case ALLOW -> {
+                ItemStack sandboxStack = stack.copy();
+                sandboxStack.setCount(Math.max(1, sandboxStack.getCount()));
+                if (sandboxStack.hasNbt()) {
+                    sandboxStack.setNbt(VirtualSpaceInteractionRules.stripUnsafePlacementNbt(sandboxStack.getNbt()));
+                }
+                ActionResult placeResult = sandboxStack.useOnBlock(
+                        new ItemUsageContext(world, player, hand, sandboxStack, hitResult)
+                );
+                syncHandSlot(player, hand);
+                if (!placeResult.isAccepted() && player.networkHandler != null) {
+                    player.networkHandler.sendPacket(new BlockUpdateS2CPacket(placePos, world.getBlockState(placePos)));
+                }
+                yield placeResult;
+            }
+        };
+    }
+
+    private static boolean fitsMultiBlockBounds(
+            BuildBounds activeBounds,
+            Block block,
+            BlockPos placePos,
+            PlayerEntity player,
+            int slotIndex
+    ) {
+        if (block instanceof DoorBlock || block instanceof TallPlantBlock) {
+            return VirtualSpaceInteractionRules.isWithinActiveBuildBounds(activeBounds, placePos.up(), slotIndex);
+        }
+        if (block instanceof BedBlock) {
+            return VirtualSpaceInteractionRules.isWithinActiveBuildBounds(
+                    activeBounds, placePos.offset(player.getHorizontalFacing()), slotIndex
+            );
+        }
+        return true;
+    }
+
+    private static void syncBlockAndHand(
+            ServerWorld world,
+            ServerPlayerEntity player,
+            BlockPos pos,
+            Direction side,
+            Hand hand
+    ) {
+        if (player.networkHandler != null) {
+            player.networkHandler.sendPacket(new BlockUpdateS2CPacket(pos, world.getBlockState(pos)));
+            BlockPos adjacent = pos.offset(side);
+            player.networkHandler.sendPacket(new BlockUpdateS2CPacket(adjacent, world.getBlockState(adjacent)));
+        }
+        syncHandSlot(player, hand);
+    }
+
+    private static void syncHandSlot(ServerPlayerEntity player, Hand hand) {
+        if (player == null || player.networkHandler == null || hand == null) {
+            return;
+        }
+        int slot = hand == Hand.MAIN_HAND ? 36 + player.getInventory().selectedSlot : 45;
+        player.networkHandler.sendPacket(new ScreenHandlerSlotUpdateS2CPacket(
+                player.playerScreenHandler.syncId,
+                player.playerScreenHandler.nextRevision(),
+                slot,
+                player.getStackInHand(hand).copy()
+        ));
     }
 
     public static void onEquipmentChanged(ServerPlayerEntity player) {
@@ -425,6 +740,21 @@ public final class VirtualSpaceManager {
                 buildInfo.assemblyDurationMs()
         );
         ModNetworking.sendVirtualSpaceState(player, true, rec.slotIndex());
+        BuildBounds activeBounds = getActiveBuildBounds(server, player);
+        if (activeBounds != null) {
+            ModNetworking.sendVirtualSpaceBuildBounds(
+                    player,
+                    true,
+                    activeBounds.originX(),
+                    activeBounds.originY(),
+                    activeBounds.originZ(),
+                    activeBounds.width(),
+                    activeBounds.height(),
+                    activeBounds.depth()
+            );
+        } else {
+            ModNetworking.sendVirtualSpaceBuildBounds(player, false, 0, 0, 0, 0, 0, 0);
+        }
         player.sendMessage(Text.translatable("message.neurolink.dive_started"), true);
     }
 
@@ -460,11 +790,11 @@ public final class VirtualSpaceManager {
                 player.getX(), player.getZ(), returnPos.x, returnPos.z
         );
 
-        BuildAssemblySummary disSummary = SpatialImprintManager.startPreExitDisassembly(
-                player.getServerWorld(), player, stateStore
-        );
-        int totalTicks = VirtualSpaceTransitionMath.computePreExitTickCount(disSummary.hasBuild());
-        long durationMs = VirtualSpaceTransitionMath.computePreExitDurationMs(disSummary.hasBuild());
+        // Preserve the reproduction zone and all manual edits across exits; only finalize pending assembly layers
+        SpatialImprintManager.flushActiveAssembly(player.getServerWorld(), player.getUuid());
+        BuildAssemblySummary disSummary = BuildAssemblySummary.NONE;
+        int totalTicks = VirtualSpaceTransitionMath.computePreExitTickCount(false);
+        long durationMs = VirtualSpaceTransitionMath.computePreExitDurationMs(false);
 
         Set<Integer> syncedEntityIds = new HashSet<>();
         List<ExitLiveEntityEntry> initialEntities = collectLiveExitEntities(
@@ -598,6 +928,7 @@ public final class VirtualSpaceManager {
                 player.sendMessage(Text.translatable("message.neurolink.dive_exited"), true);
             }
             ModNetworking.sendVirtualSpaceState(player, false, comp.getVirtualSpaceSlot());
+            ModNetworking.sendVirtualSpaceBuildBounds(player, false, 0, 0, 0, 0, 0, 0);
         }
     }
 
@@ -628,6 +959,7 @@ public final class VirtualSpaceManager {
         comp.sync();
         if (!player.isDisconnected()) {
             ModNetworking.sendVirtualSpaceState(player, false, comp.getVirtualSpaceSlot());
+            ModNetworking.sendVirtualSpaceBuildBounds(player, false, 0, 0, 0, 0, 0, 0);
         }
     }
 
@@ -637,6 +969,7 @@ public final class VirtualSpaceManager {
             exitVirtualSpace(player, false, true);
         } else {
             ModNetworking.sendVirtualSpaceState(player, false, comp.getVirtualSpaceSlot());
+            ModNetworking.sendVirtualSpaceBuildBounds(player, false, 0, 0, 0, 0, 0, 0);
         }
     }
 

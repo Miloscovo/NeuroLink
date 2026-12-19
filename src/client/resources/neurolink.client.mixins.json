@@ -21,6 +21,7 @@
     "MouseMixin",
     "PlayerEntityRendererMixin",
     "SlotEnabledMixin",
+    "VirtualSpaceClientInteractionMixin",
     "VirtualSpaceClientWorldMixin",
     "VirtualSpaceDimensionEffectsMixin",
     "VirtualSpaceRespawnMixin",

@@ -1,10 +1,13 @@
 package com.neurolink.client.hud;
 
 import com.neurolink.client.ClientSpatialImprintHandler;
+import com.neurolink.client.ClientVirtualSpaceState;
 import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.SpatialImprintRules;
 import com.neurolink.logic.SpatialImprintRules.SelectionBox;
 import com.neurolink.logic.SpatialImprintRules.SelectionCheck;
+import com.neurolink.logic.VirtualSpaceInteractionRules.BuildBounds;
+import com.neurolink.logic.VirtualSpaceInteractionRules.ResizeFace;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -25,11 +28,13 @@ public final class SpatialSelectionHudRenderer {
     }
 
     public static boolean isPillVisible(MinecraftClient client) {
-        return client != null
-                && client.player != null
-                && client.world != null
-                && !client.options.debugEnabled
-                && ClientSpatialImprintHandler.isScannerEditActive(client)
+        if (client == null || client.player == null || client.world == null || client.options.debugEnabled) {
+            return false;
+        }
+        if (ClientSpatialImprintHandler.isResizeModeActive(client)) {
+            return true;
+        }
+        return ClientSpatialImprintHandler.isScannerEditActive(client)
                 && ClientSpatialImprintHandler.getPreviewBox() != null;
     }
 
@@ -41,6 +46,10 @@ public final class SpatialSelectionHudRenderer {
             int height
     ) {
         if (!isPillVisible(client)) {
+            return;
+        }
+        if (ClientSpatialImprintHandler.isResizeModeActive(client)) {
+            renderResizePill(context, tr, width, height);
             return;
         }
         SelectionBox box = ClientSpatialImprintHandler.getPreviewBox();
@@ -149,5 +158,44 @@ public final class SpatialSelectionHudRenderer {
         float text2X = panelX + (panelW - w2) * 0.5f;
         ArDrawHelper.drawScaledText(context, tr, line1, text1X, panelY + 3.0f, TEXT_SCALE, line1Color);
         ArDrawHelper.drawScaledText(context, tr, line2, text2X, panelY + 12.0f, TEXT_SCALE, line2Color);
+    }
+
+    private static void renderResizePill(DrawContext context, TextRenderer tr, int width, int height) {
+        BuildBounds preview = ClientSpatialImprintHandler.getResizePreviewBounds();
+        ResizeFace face = ClientSpatialImprintHandler.getResizeSelectedFace();
+        if (preview == null || face == null) {
+            return;
+        }
+        BuildBounds current = ClientVirtualSpaceState.getActiveBuildBounds();
+        boolean changed = current != null && !current.equals(preview);
+        Text faceText = Text.translatable("hud.neurolink.resize_face." + face.langKeySuffix());
+        Text line1 = Text.translatable(
+                "hud.neurolink.resize_crosshair_title",
+                faceText, preview.width(), preview.height(), preview.depth()
+        );
+        Text line2 = Text.translatable(
+                "hud.neurolink.resize_crosshair_hint",
+                KeybindLabelFormatter.getUseKeyLabel(),
+                KeybindLabelFormatter.getAttackKeyLabel()
+        );
+
+        int line1Color = changed ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_TEXT_MAIN;
+        int borderColor = changed ? ArDrawHelper.COLOR_AMETHYST_BRIGHT : ArDrawHelper.COLOR_CYAN;
+
+        int w1 = Math.round(tr.getWidth(line1) * TEXT_SCALE);
+        int w2 = Math.round(tr.getWidth(line2) * TEXT_SCALE);
+        int panelW = Math.max(104, Math.max(w1, w2) + 14);
+        int panelH = 22;
+        int cx = width / 2;
+        int panelX = Math.max(4, Math.min(width - panelW - 4, cx - panelW / 2));
+        int panelY = Math.min(height - panelH - 4, height / 2 + 16);
+
+        ArDrawHelper.drawPixelChamferedPanel(
+                context, panelX, panelY, panelW, panelH,
+                3, 0, 3, 0,
+                ArDrawHelper.COLOR_BG_DEEP, borderColor
+        );
+        ArDrawHelper.drawScaledText(context, tr, line1, panelX + (panelW - w1) * 0.5f, panelY + 3.0f, TEXT_SCALE, line1Color);
+        ArDrawHelper.drawScaledText(context, tr, line2, panelX + (panelW - w2) * 0.5f, panelY + 12.0f, TEXT_SCALE, ArDrawHelper.COLOR_CYAN_SOFT);
     }
 }
