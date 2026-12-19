@@ -63,6 +63,12 @@ public final class VirtualSpaceTransitionMath {
     public static final long EXIT_ENTITY_CROSSFADE_MS = 260L;
     public static final double EXIT_ENTITY_MATCH_RADIUS = 0.85;
     public static final float ENTITY_SCAN_RING_HALF_BAND = 0.24f;
+    public static final double PRE_DIVE_FOV_PULL_DEG = -5.5;
+    public static final double VIRTUAL_ENTRY_FOV_OVERSHOOT_DEG = 2.5;
+    public static final double PRE_EXIT_FOV_PULL_DEG = -4.0;
+    public static final long SWAP_SYNC_PULSE_DURATION_MS = 260L;
+    public static final float SWAP_SYNC_PULSE_MAX_ALPHA = 0.16f;
+    public static final float VISOR_VIGNETTE_MAX_ALPHA = 0.28f;
 
     private VirtualSpaceTransitionMath() {
     }
@@ -785,6 +791,93 @@ public final class VirtualSpaceTransitionMath {
     public static float computeVegetationMicroStagger(int x, int y, int z) {
         int hash = x * 73856093 ^ y * 19349663 ^ z * 83492791;
         return ((hash & 7) + 1) * VEGETATION_MICRO_STAGGER_STEP;
+    }
+
+    /**
+     * Gentle FOV focus pull [0 -> -5.5 deg] during reality pre-dive transition.
+     */
+    public static double computePreDiveFovOffset(long elapsedMs) {
+        if (elapsedMs <= 0L) {
+            return 0.0;
+        }
+        if (elapsedMs >= PRE_DIVE_DURATION_MS) {
+            return PRE_DIVE_FOV_PULL_DEG;
+        }
+        return smoothstep((float) elapsedMs / (float) PRE_DIVE_DURATION_MS) * PRE_DIVE_FOV_PULL_DEG;
+    }
+
+    /**
+     * Opens continuously from {@link #PRE_DIVE_FOV_PULL_DEG} through a subtle release overshoot
+     * and settles smoothly back to 0.0 as the superflat grid stabilizes.
+     */
+    public static double computeVirtualEntryFovOffset(long elapsedMs) {
+        if (elapsedMs <= 0L) {
+            return PRE_DIVE_FOV_PULL_DEG;
+        }
+        if (elapsedMs >= FLATTEN_DURATION_MS) {
+            return 0.0;
+        }
+        float p = clamp01((float) elapsedMs / (float) FLATTEN_DURATION_MS);
+        if (p <= 0.55f) {
+            return lerp(smoothstep(p / 0.55f), (float) PRE_DIVE_FOV_PULL_DEG, (float) VIRTUAL_ENTRY_FOV_OVERSHOOT_DEG);
+        }
+        return lerp(smoothstep((p - 0.55f) / 0.45f), (float) VIRTUAL_ENTRY_FOV_OVERSHOOT_DEG, 0.0f);
+    }
+
+    /**
+     * Mirror FOV pull [0 -> -4.0 deg] during Stage 1 pre-exit terrain reconstruction only.
+     */
+    public static double computePreExitFovOffset(long terrainElapsedMs, long terrainDurationMs) {
+        if (terrainElapsedMs <= 0L || terrainDurationMs <= 0L) {
+            return 0.0;
+        }
+        if (terrainElapsedMs >= terrainDurationMs) {
+            return PRE_EXIT_FOV_PULL_DEG;
+        }
+        return smoothstep((float) terrainElapsedMs / (float) terrainDurationMs) * PRE_EXIT_FOV_PULL_DEG;
+    }
+
+    /**
+     * Settles smoothly from {@link #PRE_EXIT_FOV_PULL_DEG} back to 0.0 on return to reality.
+     */
+    public static double computeExitFovOffset(long elapsedMs) {
+        if (elapsedMs <= 0L) {
+            return PRE_EXIT_FOV_PULL_DEG;
+        }
+        if (elapsedMs >= EXIT_DURATION_MS) {
+            return 0.0;
+        }
+        return lerp(smoothstep((float) elapsedMs / (float) EXIT_DURATION_MS), (float) PRE_EXIT_FOV_PULL_DEG, 0.0f);
+    }
+
+    /**
+     * Normalized edge-vignette alpha [0..{@link #VISOR_VIGNETTE_MAX_ALPHA}] ramping in before swap
+     * or fading gently out afterward.
+     */
+    public static float computeVisorVignetteAlpha(float progress01, boolean rampIn) {
+        float p = clamp01(progress01);
+        float env = rampIn ? smoothstep(p / 0.25f) : (1.0f - smoothstep(p));
+        return env * VISOR_VIGNETTE_MAX_ALPHA;
+    }
+
+    /**
+     * Normalized vertical scanline position [0..1] sweeping top-to-bottom on entry and bottom-to-top on exit.
+     */
+    public static float computeVisorScanlineYNormalized(float progress01, boolean downward) {
+        float s = smoothstep(progress01);
+        return downward ? s : (1.0f - s);
+    }
+
+    /**
+     * Subtle translucent cyan eye-sync shimmer triggered briefly right on dimension swap.
+     */
+    public static float computeSwapSyncPulseAlpha(long elapsedSinceSwapMs) {
+        if (elapsedSinceSwapMs < 0L || elapsedSinceSwapMs >= SWAP_SYNC_PULSE_DURATION_MS) {
+            return 0.0f;
+        }
+        float p = clamp01((float) elapsedSinceSwapMs / (float) SWAP_SYNC_PULSE_DURATION_MS);
+        float env = p <= 0.20f ? smoothstep(p / 0.20f) : (1.0f - smoothstep((p - 0.20f) / 0.80f));
+        return env * SWAP_SYNC_PULSE_MAX_ALPHA;
     }
 
     public static float lerp(float t, float a, float b) {

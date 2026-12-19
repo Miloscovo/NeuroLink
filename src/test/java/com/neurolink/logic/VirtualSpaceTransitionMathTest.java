@@ -324,4 +324,37 @@ class VirtualSpaceTransitionMathTest {
         assertTrue(s2 > 0.0f && s2 < 0.005f);
         assertTrue(s1 != s2);
     }
+
+    @Test
+    void immersionFovAndVisorCurvesAreContinuousAcrossDimensionSwaps() {
+        // Entry FOV: 0 -> -5.5 continuously into entry -5.5 -> +2.5 overshoot -> 0
+        assertEquals(0.0, VirtualSpaceTransitionMath.computePreDiveFovOffset(0L), 1e-6);
+        double preDiveEnd = VirtualSpaceTransitionMath.computePreDiveFovOffset(VirtualSpaceTransitionMath.PRE_DIVE_DURATION_MS);
+        double entryStart = VirtualSpaceTransitionMath.computeVirtualEntryFovOffset(0L);
+        assertEquals(VirtualSpaceTransitionMath.PRE_DIVE_FOV_PULL_DEG, preDiveEnd, 1e-6);
+        assertEquals(preDiveEnd, entryStart, 1e-6);
+        assertTrue(VirtualSpaceTransitionMath.computeVirtualEntryFovOffset((long) (VirtualSpaceTransitionMath.FLATTEN_DURATION_MS * 0.55)) > 1.5);
+        assertEquals(0.0, VirtualSpaceTransitionMath.computeVirtualEntryFovOffset(VirtualSpaceTransitionMath.FLATTEN_DURATION_MS), 1e-6);
+
+        // Exit FOV: 0 during disassembly, pulls to -4.0 during terrain phase, relaxes to 0 in reality
+        assertEquals(0.0, VirtualSpaceTransitionMath.computePreExitFovOffset(0L, 650L), 1e-6);
+        double preExitEnd = VirtualSpaceTransitionMath.computePreExitFovOffset(650L, 650L);
+        assertEquals(VirtualSpaceTransitionMath.PRE_EXIT_FOV_PULL_DEG, preExitEnd, 1e-6);
+        assertEquals(preExitEnd, VirtualSpaceTransitionMath.computeExitFovOffset(0L), 1e-6);
+        assertEquals(0.0, VirtualSpaceTransitionMath.computeExitFovOffset(VirtualSpaceTransitionMath.EXIT_DURATION_MS), 1e-6);
+
+        // Visor vignette ramps smoothly within bounds; scanline mirrors direction; sync shimmer stays gentle
+        assertEquals(0.0f, VirtualSpaceTransitionMath.computeVisorVignetteAlpha(0.0f, true), 1e-6f);
+        assertEquals(VirtualSpaceTransitionMath.VISOR_VIGNETTE_MAX_ALPHA, VirtualSpaceTransitionMath.computeVisorVignetteAlpha(1.0f, true), 1e-6f);
+        assertEquals(0.0f, VirtualSpaceTransitionMath.computeVisorVignetteAlpha(1.0f, false), 1e-6f);
+        assertEquals(0.0f, VirtualSpaceTransitionMath.computeVisorScanlineYNormalized(0.0f, true), 1e-6f);
+        assertEquals(1.0f, VirtualSpaceTransitionMath.computeVisorScanlineYNormalized(1.0f, true), 1e-6f);
+        assertEquals(1.0f, VirtualSpaceTransitionMath.computeVisorScanlineYNormalized(0.0f, false), 1e-6f);
+        assertEquals(0.0f, VirtualSpaceTransitionMath.computeVisorScanlineYNormalized(1.0f, false), 1e-6f);
+
+        assertEquals(0.0f, VirtualSpaceTransitionMath.computeSwapSyncPulseAlpha(-1L), 1e-6f);
+        assertEquals(VirtualSpaceTransitionMath.SWAP_SYNC_PULSE_MAX_ALPHA,
+                VirtualSpaceTransitionMath.computeSwapSyncPulseAlpha((long) (VirtualSpaceTransitionMath.SWAP_SYNC_PULSE_DURATION_MS * 0.20)), 1e-4f);
+        assertEquals(0.0f, VirtualSpaceTransitionMath.computeSwapSyncPulseAlpha(VirtualSpaceTransitionMath.SWAP_SYNC_PULSE_DURATION_MS), 1e-6f);
+    }
 }

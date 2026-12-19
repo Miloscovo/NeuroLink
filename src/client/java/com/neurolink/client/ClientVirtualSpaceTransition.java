@@ -32,7 +32,6 @@ import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
-import net.minecraft.particle.ParticleTypes;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
@@ -143,6 +142,8 @@ public final class ClientVirtualSpaceTransition {
     private static double preExitTargetZ = 0.5;
     private static long lastRespawnExitMs = -1L;
     private static boolean exitAnchorSynced = false;
+    private static boolean preDiveMidPulsePlayed = false;
+    private static long lastSwapSyncMs = -1L;
 
     private ClientVirtualSpaceTransition() {
     }
@@ -166,6 +167,25 @@ public final class ClientVirtualSpaceTransition {
         preExitTerrainStarted = false;
         lastRespawnExitMs = -1L;
         exitAnchorSynced = false;
+        preDiveMidPulsePlayed = false;
+        lastSwapSyncMs = -1L;
+    }
+
+    public static double getTransitionFovOffset() {
+        long now = System.currentTimeMillis();
+        long elapsed = now - phaseStartMs;
+        return switch (phase) {
+            case PRE_DIVE_GRID -> VirtualSpaceTransitionMath.computePreDiveFovOffset(elapsed);
+            case FLATTEN_TO_GRID -> VirtualSpaceTransitionMath.computeVirtualEntryFovOffset(elapsed);
+            case PRE_EXIT_REVERSE -> {
+                boolean hasBuild = activeDisassembly != null;
+                long terrainElapsed = VirtualSpaceTransitionMath.computePreExitTerrainElapsedMs(elapsed, hasBuild);
+                long terrainDuration = VirtualSpaceTransitionMath.computePreExitTerrainDurationMs();
+                yield VirtualSpaceTransitionMath.computePreExitFovOffset(terrainElapsed, terrainDuration);
+            }
+            case EXIT_DISSOLVE -> VirtualSpaceTransitionMath.computeExitFovOffset(elapsed);
+            default -> 0.0;
+        };
     }
 
     public static boolean shouldSuppressLoadingScreens() {
@@ -408,7 +428,9 @@ public final class ClientVirtualSpaceTransition {
                 client.player.prevYaw = preservedYaw;
                 client.player.prevPitch = preservedPitch;
             }
+            lastSwapSyncMs = now;
             playSound(client, SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE, 1.25f, 0.35f);
+            playSound(client, SoundEvents.BLOCK_BEACON_ACTIVATE, 1.40f, 0.22f);
         } else {
             CAPTURED_FACES.clear();
             EntityHologramTransitionRenderer.promoteLiveExitTrackersForDissolve();
@@ -431,7 +453,9 @@ public final class ClientVirtualSpaceTransition {
                 client.player.prevYaw = preservedYaw;
                 client.player.prevPitch = preservedPitch;
             }
-            playSound(client, SoundEvents.BLOCK_BEACON_DEACTIVATE, 1.15f, 0.38f);
+            lastSwapSyncMs = now;
+            playSound(client, SoundEvents.BLOCK_BEACON_DEACTIVATE, 1.15f, 0.34f);
+            playSound(client, SoundEvents.BLOCK_CONDUIT_DEACTIVATE, 0.72f, 0.34f);
         }
     }
 
@@ -496,6 +520,7 @@ public final class ClientVirtualSpaceTransition {
                 activeAssembly = null;
                 activeDisassembly = null;
                 preExitTerrainStarted = false;
+                preDiveMidPulsePlayed = false;
                 virtualEnterMs = -1L;
                 virtualChunksReadyMs = -1L;
                 originAnchorX = client.player.getX();
@@ -510,8 +535,9 @@ public final class ClientVirtualSpaceTransition {
                 phase = Phase.PRE_DIVE_GRID;
                 phaseStartMs = now;
                 bakeNextShell(client, SHELL_STEPS, 22.0f);
-                playSound(client, SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.10f, 0.40f);
-                playSound(client, SoundEvents.BLOCK_SCULK_CATALYST_BLOOM, 1.20f, 0.45f);
+                playSound(client, SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.10f, 0.38f);
+                playSound(client, SoundEvents.BLOCK_SCULK_CATALYST_BLOOM, 1.20f, 0.42f);
+                playSound(client, SoundEvents.BLOCK_CONDUIT_ACTIVATE, 0.65f, 0.30f);
             }
             case VirtualSpaceTransitionMath.PACKET_ABORT -> {
                 if (phase == Phase.PRE_DIVE_GRID || phase == Phase.PRE_EXIT_REVERSE) {
@@ -528,6 +554,9 @@ public final class ClientVirtualSpaceTransition {
                     phaseStartMs = now;
                     virtualEnterMs = now;
                     virtualChunksReadyMs = -1L;
+                    lastSwapSyncMs = now;
+                    playSound(client, SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE, 1.25f, 0.35f);
+                    playSound(client, SoundEvents.BLOCK_BEACON_ACTIVATE, 1.40f, 0.22f);
                 }
             }
             case VirtualSpaceTransitionMath.PACKET_PRE_EXIT -> {
@@ -567,6 +596,8 @@ public final class ClientVirtualSpaceTransition {
                 playSound(client, SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 0.90f, 0.42f);
                 if (hasBuild) {
                     playSound(client, SoundEvents.BLOCK_SCULK_CATALYST_BLOOM, 0.95f, 0.40f);
+                } else {
+                    playSound(client, SoundEvents.BLOCK_BEACON_DEACTIVATE, 1.20f, 0.24f);
                 }
             }
             case VirtualSpaceTransitionMath.PACKET_EXIT_VIRTUAL -> {
@@ -588,6 +619,7 @@ public final class ClientVirtualSpaceTransition {
                 pendingEntryAssembly = null;
                 activeDisassembly = null;
                 preExitTerrainStarted = false;
+                preDiveMidPulsePlayed = false;
                 virtualEnterMs = -1L;
                 virtualChunksReadyMs = -1L;
                 phase = Phase.EXIT_DISSOLVE;
@@ -641,14 +673,16 @@ public final class ClientVirtualSpaceTransition {
                     return;
                 }
                 bakeNextShell(client, SHELL_STEPS, 22.0f);
-                spawnWaveParticles(client.world, elapsed);
+                if (!preDiveMidPulsePlayed && elapsed >= 480L) {
+                    preDiveMidPulsePlayed = true;
+                    playSound(client, SoundEvents.BLOCK_SCULK_SENSOR_CLICKING, 1.45f, 0.24f);
+                }
                 if (elapsed > VirtualSpaceTransitionMath.PRE_DIVE_DURATION_MS + 1800L) {
                     reset();
                 }
             }
             case FLATTEN_TO_GRID -> {
                 updateVirtualChunksReady(client.world, now);
-                spawnFlattenParticles(client.world, elapsed);
                 if (pendingEntryAssembly != null && elapsed >= VirtualSpaceTransitionMath.ASSEMBLY_DELAY_AFTER_ENTER_MS) {
                     activeAssembly = pendingEntryAssembly;
                     pendingEntryAssembly = null;
@@ -681,7 +715,6 @@ public final class ClientVirtualSpaceTransition {
                     }
                     return;
                 }
-                spawnAssemblyParticles(client.world, activeAssembly, now - assemblyStartMs);
             }
             case PRE_EXIT_REVERSE -> {
                 if (!VirtualSpaceRules.isVirtualSpaceDimension(client.world.getRegistryKey().getValue())) {
@@ -693,17 +726,15 @@ public final class ClientVirtualSpaceTransition {
                 long disDuration = VirtualSpaceTransitionMath.computePreExitDisassemblyDurationMs(hasBuild);
                 long terrainStartMs = VirtualSpaceTransitionMath.computePreExitTerrainStartMs(hasBuild);
                 if (hasBuild && elapsed < disDuration) {
-                    spawnDisassemblyParticles(client.world, activeDisassembly, elapsed, disDuration);
+                    // Build disassembly visuals rely on scan plane & top-down layer removal only
                 } else if (elapsed >= terrainStartMs) {
                     if (!preExitTerrainStarted) {
                         preExitTerrainStarted = true;
                         if (hasBuild) {
                             playSound(client, SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 0.78f, 0.28f);
+                            playSound(client, SoundEvents.BLOCK_BEACON_DEACTIVATE, 1.20f, 0.24f);
                         }
                     }
-                    long terrainElapsed = elapsed - terrainStartMs;
-                    long terrainDuration = VirtualSpaceTransitionMath.computePreExitTerrainDurationMs();
-                    spawnReverseRiseParticles(client.world, terrainElapsed, terrainDuration);
                 }
                 if (elapsed > preExitDurationMs + 1800L) {
                     reset();
@@ -724,7 +755,6 @@ public final class ClientVirtualSpaceTransition {
                         bakeExitAvailableShells(client);
                     }
                 }
-                spawnExitWaveParticles(client.world, elapsed);
                 if (elapsed >= VirtualSpaceTransitionMath.EXIT_DURATION_MS) {
                     CAPTURED_FACES.clear();
                     ENTRY_SNAPSHOT_FACES.clear();
@@ -882,6 +912,8 @@ public final class ClientVirtualSpaceTransition {
         if (env <= 0.01f) {
             return;
         }
+
+        renderVisorAtmosphereOverlay(context, width, height, now, elapsed);
 
         float opacity = env * ArDrawHelper.getHudOpacity() * 0.78f;
         int cx = width / 2;
@@ -2020,122 +2052,6 @@ public final class ClientVirtualSpaceTransition {
         };
     }
 
-    private static void spawnWaveParticles(ClientWorld world, long elapsed) {
-        if (CAPTURED_FACES.isEmpty()) {
-            return;
-        }
-        int total = CAPTURED_FACES.size();
-        int spawned = 0;
-        for (int i = 0; i < 20 && spawned < 5; i++) {
-            RelativeFace f = CAPTURED_FACES.get(world.random.nextInt(total));
-            if (VirtualSpaceTransitionMath.computePreDiveWaveFrontier(f.distance, elapsed) > 0.35f) {
-                world.addParticle(
-                        ParticleTypes.SCULK_CHARGE_POP,
-                        originAnchorX + f.cx + f.nx * 0.1,
-                        originAnchorY + f.cy + f.ny * 0.1,
-                        originAnchorZ + f.cz + f.nz * 0.1,
-                        f.nx * 0.02, Math.max(0.02, f.ny * 0.03), f.nz * 0.02
-                );
-                spawned++;
-            }
-        }
-    }
-
-    private static void spawnFlattenParticles(ClientWorld world, long elapsed) {
-        float snapAlpha = VirtualSpaceTransitionMath.computeFlattenSnapshotAlpha(elapsed);
-        if (snapAlpha <= 0.1f) {
-            return;
-        }
-        for (int i = 0; i < 6; i++) {
-            double angle = world.random.nextDouble() * MathHelper.TAU;
-            double r = 2.0 + world.random.nextDouble() * 18.0;
-            world.addParticle(
-                    (i & 1) == 0 ? ParticleTypes.SCULK_SOUL : ParticleTypes.GLOW,
-                    virtualSpawnX + Math.cos(angle) * r,
-                    VirtualSpaceRules.SURFACE_Y + 1.05 + world.random.nextDouble() * 1.4,
-                    virtualSpawnZ + Math.sin(angle) * r,
-                    0.0, 0.025, 0.0
-            );
-        }
-    }
-
-    private static void spawnAssemblyParticles(ClientWorld world, AssemblySpec spec, long elapsed) {
-        float normY = VirtualSpaceTransitionMath.computeAssemblyScanYNormalized(elapsed, spec.durationMs);
-        double y = spec.originY + normY * spec.height;
-        double minX = spec.originX;
-        double maxX = spec.originX + spec.width;
-        double minZ = spec.originZ;
-        double maxZ = spec.originZ + spec.depth;
-
-        for (int i = 0; i < 7; i++) {
-            double px = MathHelper.lerp(world.random.nextDouble(), minX, maxX);
-            double pz = MathHelper.lerp(world.random.nextDouble(), minZ, maxZ);
-            world.addParticle(
-                    (i % 3 == 0) ? ParticleTypes.SCULK_SOUL : ParticleTypes.ELECTRIC_SPARK,
-                    px, y, pz,
-                    0.0, 0.03, 0.0
-            );
-        }
-    }
-
-    private static void spawnDisassemblyParticles(ClientWorld world, AssemblySpec spec, long elapsed, long durationMs) {
-        float normY = VirtualSpaceTransitionMath.computePreExitDisassemblyScanYNormalized(elapsed, durationMs);
-        double y = spec.originY + normY * spec.height;
-        double minX = spec.originX;
-        double maxX = spec.originX + spec.width;
-        double minZ = spec.originZ;
-        double maxZ = spec.originZ + spec.depth;
-
-        for (int i = 0; i < 7; i++) {
-            double px = MathHelper.lerp(world.random.nextDouble(), minX, maxX);
-            double pz = MathHelper.lerp(world.random.nextDouble(), minZ, maxZ);
-            world.addParticle(
-                    (i % 3 == 0) ? ParticleTypes.SCULK_SOUL : ParticleTypes.ELECTRIC_SPARK,
-                    px, y, pz,
-                    0.0, -0.03, 0.0
-            );
-        }
-    }
-
-    private static void spawnReverseRiseParticles(ClientWorld world, long elapsed, long durationMs) {
-        float alpha = VirtualSpaceTransitionMath.computeReverseSnapshotAlpha(elapsed, durationMs);
-        if (alpha <= 0.1f) {
-            return;
-        }
-        for (int i = 0; i < 6; i++) {
-            double angle = world.random.nextDouble() * MathHelper.TAU;
-            double r = 2.0 + world.random.nextDouble() * 18.0;
-            world.addParticle(
-                    (i & 1) == 0 ? ParticleTypes.SCULK_SOUL : ParticleTypes.GLOW,
-                    preExitTargetX + Math.cos(angle) * r,
-                    VirtualSpaceRules.SURFACE_Y + 1.05 + world.random.nextDouble() * 1.4,
-                    preExitTargetZ + Math.sin(angle) * r,
-                    0.0, 0.025, 0.0
-            );
-        }
-    }
-
-    private static void spawnExitWaveParticles(ClientWorld world, long elapsed) {
-        if (CAPTURED_FACES.isEmpty()) {
-            return;
-        }
-        int total = CAPTURED_FACES.size();
-        int spawned = 0;
-        for (int i = 0; i < 20 && spawned < 5; i++) {
-            RelativeFace f = CAPTURED_FACES.get(world.random.nextInt(total));
-            if (VirtualSpaceTransitionMath.computeExitWaveFrontier(f.distance, elapsed) > 0.35f) {
-                world.addParticle(
-                        ParticleTypes.SCULK_CHARGE_POP,
-                        originAnchorX + f.cx + f.nx * 0.1,
-                        originAnchorY + f.cy + f.ny * 0.1,
-                        originAnchorZ + f.cz + f.nz * 0.1,
-                        f.nx * 0.02, Math.max(0.02, f.ny * 0.03), f.nz * 0.02
-                );
-                spawned++;
-            }
-        }
-    }
-
     private static void emitQuad(
             VertexConsumer consumer,
             Matrix4f posMat,
@@ -2161,6 +2077,101 @@ public final class ClientVirtualSpaceTransition {
         consumer.vertex(posMat, (float) (x4 - cam.x), (float) (y4 - cam.y), (float) (z4 - cam.z))
                 .color(r, g, b, a).texture(u1, v0).overlay(OverlayTexture.DEFAULT_UV)
                 .light(LightmapTextureManager.MAX_LIGHT_COORDINATE).normal(normMat, nx, ny, nz).next();
+    }
+
+    private static void renderVisorAtmosphereOverlay(
+            DrawContext context,
+            int width,
+            int height,
+            long now,
+            long elapsed
+    ) {
+        float hudOpacity = ArDrawHelper.getHudOpacity();
+        if (hudOpacity <= 0.01f || width <= 0 || height <= 0) {
+            return;
+        }
+
+        float vigAlpha = 0.0f;
+        float scanNormY = -1.0f;
+        boolean showScanline = false;
+
+        switch (phase) {
+            case PRE_DIVE_GRID -> {
+                float p = VirtualSpaceTransitionMath.clamp01((float) elapsed / (float) VirtualSpaceTransitionMath.PRE_DIVE_DURATION_MS);
+                vigAlpha = VirtualSpaceTransitionMath.computeVisorVignetteAlpha(p, true);
+                scanNormY = VirtualSpaceTransitionMath.computeVisorScanlineYNormalized(p, true);
+                showScanline = p > 0.02f && p < 0.98f;
+            }
+            case FLATTEN_TO_GRID -> {
+                float p = VirtualSpaceTransitionMath.clamp01((float) elapsed / (float) VirtualSpaceTransitionMath.FLATTEN_DURATION_MS);
+                vigAlpha = VirtualSpaceTransitionMath.computeVisorVignetteAlpha(p, false);
+                scanNormY = VirtualSpaceTransitionMath.computeVisorScanlineYNormalized(p, true);
+                showScanline = p > 0.02f && p < 0.85f;
+            }
+            case PRE_EXIT_REVERSE -> {
+                boolean hasBuild = activeDisassembly != null;
+                if (VirtualSpaceTransitionMath.isPreExitInTerrainPhase(elapsed, hasBuild)) {
+                    long tElapsed = VirtualSpaceTransitionMath.computePreExitTerrainElapsedMs(elapsed, hasBuild);
+                    long tDur = Math.max(1L, VirtualSpaceTransitionMath.computePreExitTerrainDurationMs());
+                    float tp = VirtualSpaceTransitionMath.clamp01((float) tElapsed / (float) tDur);
+                    vigAlpha = VirtualSpaceTransitionMath.computeVisorVignetteAlpha(tp, true);
+                    scanNormY = VirtualSpaceTransitionMath.computeVisorScanlineYNormalized(tp, false);
+                    showScanline = tp > 0.02f && tp < 0.98f;
+                }
+            }
+            case EXIT_DISSOLVE -> {
+                float p = VirtualSpaceTransitionMath.clamp01((float) elapsed / (float) VirtualSpaceTransitionMath.EXIT_DURATION_MS);
+                vigAlpha = VirtualSpaceTransitionMath.computeVisorVignetteAlpha(p, false);
+                scanNormY = VirtualSpaceTransitionMath.computeVisorScanlineYNormalized(p, false);
+                showScanline = p > 0.02f && p < 0.85f;
+            }
+            default -> {
+            }
+        }
+
+        if (vigAlpha > 0.005f) {
+            int maxA = Math.min(255, Math.round(vigAlpha * hudOpacity * 255.0f));
+            if (maxA > 1) {
+                int edgeCol = (maxA << 24) | 0x001824;
+                int zeroCol = 0x001824;
+                int bandH = Math.max(18, height / 6);
+                int bandW = Math.max(20, width / 7);
+                context.fillGradient(0, 0, width, bandH, edgeCol, zeroCol);
+                context.fillGradient(0, height - bandH, width, height, zeroCol, edgeCol);
+
+                int strips = 10;
+                for (int i = 0; i < strips; i++) {
+                    float t = 1.0f - (i + 0.5f) / strips;
+                    int sa = Math.round(maxA * t * t * 0.85f);
+                    if (sa <= 0) {
+                        continue;
+                    }
+                    int col = (sa << 24) | 0x001824;
+                    int x0 = (bandW * i) / strips;
+                    int x1 = Math.max(x0 + 1, (bandW * (i + 1)) / strips);
+                    context.fill(x0, 0, x1, height, col);
+                    context.fill(width - x1, 0, width - x0, height, col);
+                }
+            }
+        }
+
+        if (showScanline) {
+            int sy = Math.round(MathHelper.lerp(scanNormY, 0.0f, height - 1.0f));
+            int lineCol = ArDrawHelper.withAlpha(ArDrawHelper.COLOR_CYAN, 0.30f * hudOpacity);
+            int glowCol = ArDrawHelper.withAlpha(ArDrawHelper.COLOR_CYAN_SOFT, 0.11f * hudOpacity);
+            context.fill(0, Math.max(0, sy - 2), width, Math.min(height, sy + 3), glowCol);
+            context.fill(0, sy, width, sy + 1, lineCol);
+        }
+
+        if (lastSwapSyncMs > 0L) {
+            float syncAlpha = VirtualSpaceTransitionMath.computeSwapSyncPulseAlpha(now - lastSwapSyncMs);
+            if (syncAlpha > 0.004f) {
+                int sa = Math.min(255, Math.round(syncAlpha * hudOpacity * 255.0f));
+                if (sa > 0) {
+                    context.fill(0, 0, width, height, (sa << 24) | 0x2CE6D8);
+                }
+            }
+        }
     }
 
     private static void playSound(MinecraftClient client, SoundEvent sound, float pitch, float volume) {

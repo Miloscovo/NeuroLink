@@ -20,7 +20,6 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
@@ -767,15 +766,6 @@ public final class SpatialImprintManager {
         double cx = fp.originX() + fp.width() * 0.5;
         double cy = fp.originY() + fp.height() * 0.5;
         double cz = fp.originZ() + fp.depth() * 0.5;
-        virtualWorld.spawnParticles(
-                ParticleTypes.SCULK_SOUL,
-                cx, cy, cz,
-                20,
-                Math.max(1.2, fp.width() * 0.35),
-                Math.max(0.8, fp.height() * 0.35),
-                Math.max(1.2, fp.depth() * 0.35),
-                0.02
-        );
         virtualWorld.playSound(null, BlockPos.ofFloored(cx, cy, cz), SoundEvents.BLOCK_SCULK_CATALYST_BLOOM,
                 SoundCategory.PLAYERS, 0.7f, 1.45f);
     }
