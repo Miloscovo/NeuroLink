@@ -1083,7 +1083,50 @@ public final class SpatialImprintManager {
         }
     }
 
-    private static void writeImprintSummaryToEquippedChip(ItemStack interfaceStack, ImprintData saved) {
+    public static void reproduceImprintNow(
+            ServerWorld virtualWorld,
+            ServerPlayerEntity player,
+            VirtualSpaceState stateStore,
+            ImprintData imprint
+    ) {
+        if (virtualWorld == null || player == null || stateStore == null || imprint == null) {
+            return;
+        }
+        ACTIVE_DISASSEMBLIES.remove(player.getUuid());
+        ACTIVE_ASSEMBLIES.remove(player.getUuid());
+        PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
+        int slotIndex = comp.getVirtualSpaceSlot() >= 0
+                ? comp.getVirtualSpaceSlot()
+                : stateStore.getOrAllocateSlot(player.getUuid());
+        BlockPos playerAnchor = new BlockPos(player.getBlockX(), VirtualSpaceRules.SURFACE_Y, player.getBlockZ());
+        BuildAssemblySummary summary = scheduleForwardAssembly(
+                virtualWorld, player.getUuid(), stateStore, slotIndex, 0, player.getYaw(), playerAnchor
+        );
+        if (summary.hasBuild()) {
+            ModNetworking.sendVirtualSpaceBuildBounds(
+                    player, true,
+                    summary.originX(), summary.originY(), summary.originZ(),
+                    summary.width(), summary.height(), summary.depth()
+            );
+            ModNetworking.sendVirtualSpaceTransition(
+                    player,
+                    VirtualSpaceTransitionMath.PACKET_BUILD_ASSEMBLY,
+                    slotIndex,
+                    true,
+                    summary.originX(),
+                    summary.originY(),
+                    summary.originZ(),
+                    summary.width(),
+                    summary.height(),
+                    summary.depth(),
+                    summary.assemblyDurationMs()
+            );
+            virtualWorld.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_SCULK_CATALYST_BLOOM,
+                    SoundCategory.PLAYERS, 0.8f, 1.4f);
+        }
+    }
+
+    public static void writeImprintSummaryToEquippedChip(ItemStack interfaceStack, ImprintData saved) {
         if (interfaceStack == null || interfaceStack.isEmpty() || saved == null) {
             return;
         }

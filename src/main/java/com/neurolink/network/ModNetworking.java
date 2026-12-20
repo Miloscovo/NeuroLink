@@ -65,6 +65,8 @@ public final class ModNetworking {
     public static final Identifier AI_BUILD_UNDO_C2S = new Identifier(NeuroLinkMod.MOD_ID, "ai_build_undo");
     public static final Identifier AI_BUILD_CANCEL_C2S = new Identifier(NeuroLinkMod.MOD_ID, "ai_build_cancel");
     public static final Identifier AI_BUILD_STATUS_REQUEST_C2S = new Identifier(NeuroLinkMod.MOD_ID, "ai_build_status_request");
+    public static final Identifier EXPORT_LITEMATIC_REQUEST_C2S = new Identifier(NeuroLinkMod.MOD_ID, "export_litematic_request");
+    public static final Identifier IMPORT_LITEMATIC_CHUNK_C2S = new Identifier(NeuroLinkMod.MOD_ID, "import_litematic_chunk");
 
     public static final Identifier PROJECTION_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_state");
     public static final Identifier PROJECTION_TELEMETRY_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_telemetry");
@@ -80,6 +82,7 @@ public final class ModNetworking {
     public static final Identifier VIRTUAL_SPACE_EXIT_ENTITIES_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_exit_entities");
     public static final Identifier SPATIAL_IMPRINT_VFX_S2C = new Identifier(NeuroLinkMod.MOD_ID, "spatial_imprint_vfx");
     public static final Identifier AI_BUILD_STATUS_S2C = new Identifier(NeuroLinkMod.MOD_ID, "ai_build_status");
+    public static final Identifier EXPORT_LITEMATIC_CHUNK_S2C = new Identifier(NeuroLinkMod.MOD_ID, "export_litematic_chunk");
 
     public static final EquipmentSlot[] EXIT_EQUIPMENT_SLOTS = {
             EquipmentSlot.MAINHAND,
@@ -269,6 +272,47 @@ public final class ModNetworking {
         ServerPlayNetworking.registerGlobalReceiver(AI_BUILD_STATUS_REQUEST_C2S, (server, player, handler, buf, responseSender) ->
                 server.execute(() -> com.neurolink.logic.aibuild.AiBuilderManager.handleStatusRequest(player))
         );
+
+        ServerPlayNetworking.registerGlobalReceiver(EXPORT_LITEMATIC_REQUEST_C2S, (server, player, handler, buf, responseSender) -> {
+            String rawName = buf.readString(128);
+            boolean autoLoad = buf.readBoolean();
+            server.execute(() -> com.neurolink.logic.litematica.LitematicaTransferManager.handleExportRequest(
+                    player, rawName, autoLoad
+            ));
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(IMPORT_LITEMATIC_CHUNK_C2S, (server, player, handler, buf, responseSender) -> {
+            int transferId = buf.readInt();
+            String sourceName = buf.readString(128);
+            int chunkIndex = buf.readVarInt();
+            int totalChunks = buf.readVarInt();
+            byte[] chunkBytes = buf.readByteArray(com.neurolink.logic.litematica.LitematicaTransferChunker.DEFAULT_CHUNK_SIZE);
+            server.execute(() -> com.neurolink.logic.litematica.LitematicaTransferManager.handleImportChunk(
+                    player, transferId, sourceName, chunkIndex, totalChunks, chunkBytes
+            ));
+        });
+    }
+
+    public static void sendExportLitematicChunk(
+            ServerPlayerEntity player,
+            int transferId,
+            String safeName,
+            boolean autoLoad,
+            int chunkIndex,
+            int totalChunks,
+            byte[] chunkBytes
+    ) {
+        if (player == null || player.isDisconnected()) {
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeInt(transferId);
+        buf.writeString(safeName == null ? "" : safeName, 128);
+        buf.writeBoolean(autoLoad);
+        buf.writeVarInt(chunkIndex);
+        buf.writeVarInt(totalChunks);
+        buf.writeByteArray(chunkBytes == null ? new byte[0] : chunkBytes);
+        ServerPlayNetworking.send(player, EXPORT_LITEMATIC_CHUNK_S2C, buf);
     }
 
     public static void sendProjectionState(

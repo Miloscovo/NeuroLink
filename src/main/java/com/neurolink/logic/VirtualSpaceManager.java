@@ -177,12 +177,14 @@ public final class VirtualSpaceManager {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             PENDING_DIVES.remove(handler.player.getUuid());
             PENDING_EXITS.remove(handler.player.getUuid());
+            com.neurolink.logic.litematica.LitematicaTransferManager.clearPlayer(handler.player.getUuid());
             exitVirtualSpace(handler.player, false, true);
         });
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             PENDING_DIVES.clear();
             PENDING_EXITS.clear();
+            com.neurolink.logic.litematica.LitematicaTransferManager.clearAll();
             com.neurolink.logic.aibuild.AiBuilderManager.clearAllSessions();
             SpatialImprintManager.flushAllAssemblies(server);
             SpatialImprintManager.flushAllDisassemblies(server);

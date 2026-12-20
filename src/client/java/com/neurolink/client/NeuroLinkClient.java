@@ -1,5 +1,6 @@
 package com.neurolink.client;
 
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.neurolink.client.hud.CrosshairArRenderer;
 import com.neurolink.client.hud.NeuralHudOverlay;
 import com.neurolink.component.ModComponents;
@@ -209,6 +210,7 @@ public class NeuroLinkClient implements ClientModInitializer {
             ClientProjectionState.reset();
             ClientVirtualSpaceState.reset();
             ClientAiBuildState.reset();
+            ClientLitematicaHandler.reset();
             ClientSpatialImprintHandler.reset();
             SpatialImprintVfxRenderer.reset();
             ClientVirtualSpaceTransition.reset();
@@ -346,7 +348,32 @@ public class NeuroLinkClient implements ClientModInitializer {
                                 .executes(ctx -> {
                                     openAiBuildScreenNextTick = true;
                                     return 1;
-                                })))
+                                }))
+                        .then(ClientCommandManager.literal("exportlitematic")
+                                .executes(ctx -> {
+                                    MinecraftClient mc = ctx.getSource().getClient();
+                                    String safe = ClientLitematicaHandler.findNextAvailableBaseName(
+                                            mc, com.neurolink.logic.litematica.LitematicaPathRules.DEFAULT_EXPORT_NAME
+                                    );
+                                    ClientLitematicaHandler.requestExport(mc, safe, true);
+                                    return 1;
+                                })
+                                .then(ClientCommandManager.argument("name", StringArgumentType.greedyString())
+                                        .executes(ctx -> {
+                                            MinecraftClient mc = ctx.getSource().getClient();
+                                            String raw = StringArgumentType.getString(ctx, "name");
+                                            String safe = ClientLitematicaHandler.findNextAvailableBaseName(mc, raw);
+                                            ClientLitematicaHandler.requestExport(mc, safe, true);
+                                            return 1;
+                                        })))
+                        .then(ClientCommandManager.literal("importlitematic")
+                                .then(ClientCommandManager.argument("filename", StringArgumentType.greedyString())
+                                        .executes(ctx -> {
+                                            MinecraftClient mc = ctx.getSource().getClient();
+                                            String filename = StringArgumentType.getString(ctx, "filename");
+                                            ClientLitematicaHandler.importFromRelativePath(mc, filename);
+                                            return 1;
+                                        }))))
         );
 
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.PROJECTION_STATE_S2C, (client, handler, buf, responseSender) -> {
@@ -456,6 +483,18 @@ public class NeuroLinkClient implements ClientModInitializer {
             String detail = buf.readString(160);
             client.execute(() -> ClientAiBuildState.onStatusPacket(
                     enabled, authReady, cd, undoDepth, phase, done, total, detail
+            ));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.EXPORT_LITEMATIC_CHUNK_S2C, (client, handler, buf, responseSender) -> {
+            int transferId = buf.readInt();
+            String safeName = buf.readString(128);
+            boolean autoLoad = buf.readBoolean();
+            int chunkIndex = buf.readVarInt();
+            int totalChunks = buf.readVarInt();
+            byte[] chunkBytes = buf.readByteArray(com.neurolink.logic.litematica.LitematicaTransferChunker.DEFAULT_CHUNK_SIZE);
+            client.execute(() -> ClientLitematicaHandler.handleExportChunk(
+                    client, transferId, safeName, autoLoad, chunkIndex, totalChunks, chunkBytes
             ));
         });
     }

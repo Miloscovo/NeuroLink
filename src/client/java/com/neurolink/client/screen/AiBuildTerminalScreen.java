@@ -30,6 +30,8 @@ public class AiBuildTerminalScreen extends Screen {
     private ButtonWidget submitBtn;
     private ButtonWidget undoBtn;
     private ButtonWidget cancelBtn;
+    private ButtonWidget importBtn;
+    private ButtonWidget exportBtn;
     private ButtonWidget configBtn;
     private int boxLeft;
     private int boxTop;
@@ -55,7 +57,31 @@ public class AiBuildTerminalScreen extends Screen {
 
         int pad = 12;
         int innerW = this.boxW - pad * 2;
-        int cfgBtnW = 36;
+        int cfgBtnW = 32;
+        int ioBtnW = 32;
+        int topBtnGap = 3;
+        int cfgX = this.boxLeft + this.boxW - pad - cfgBtnW;
+        int expX = cfgX - topBtnGap - ioBtnW;
+        int impX = expX - topBtnGap - ioBtnW;
+
+        importBtn = addDrawableChild(ButtonWidget.builder(
+                Text.translatable("gui.neurolink.aibuild_import"),
+                btn -> {
+                    if (this.client != null) {
+                        this.client.setScreen(new LitematicaImportScreen(this));
+                    }
+                }
+        ).dimensions(impX, this.boxTop + 8, ioBtnW, 16).build());
+
+        exportBtn = addDrawableChild(ButtonWidget.builder(
+                Text.translatable("gui.neurolink.aibuild_export"),
+                btn -> {
+                    if (this.client != null) {
+                        this.client.setScreen(new LitematicaExportScreen(this));
+                    }
+                }
+        ).dimensions(expX, this.boxTop + 8, ioBtnW, 16).build());
+
         configBtn = addDrawableChild(ButtonWidget.builder(
                 Text.translatable("gui.neurolink.aibuild_settings"),
                 btn -> {
@@ -63,7 +89,7 @@ public class AiBuildTerminalScreen extends Screen {
                         this.client.setScreen(new NeuroLinkConfigScreen(this, true));
                     }
                 }
-        ).dimensions(this.boxLeft + this.boxW - pad - cfgBtnW, this.boxTop + 8, cfgBtnW, 16).build());
+        ).dimensions(cfgX, this.boxTop + 8, cfgBtnW, 16).build());
         int modeW = (innerW - 6) / 2;
         int modeY = this.boxTop + 34;
 
@@ -169,6 +195,12 @@ public class AiBuildTerminalScreen extends Screen {
         submitBtn.active = readyToSubmit;
         undoBtn.active = !busy && ClientAiBuildState.getUndoDepth() > 0;
         cancelBtn.active = busy;
+        if (importBtn != null) {
+            importBtn.active = !busy;
+        }
+        if (exportBtn != null) {
+            exportBtn.active = hasActiveZone;
+        }
     }
 
     private Text formatModeLabel(AiBuildMode mode) {
@@ -222,8 +254,17 @@ public class AiBuildTerminalScreen extends Screen {
         Text status = resolveStatusText();
         int statusColor = resolveStatusColor();
         int statusW = this.textRenderer.getWidth(status);
-        int statusRight = (configBtn != null ? configBtn.getX() - 6 : this.boxLeft + this.boxW - 12);
-        context.drawText(this.textRenderer, status, statusRight - statusW, this.boxTop + 11, statusColor, false);
+        int statusRight = (importBtn != null ? importBtn.getX() - 6 : (configBtn != null ? configBtn.getX() - 6 : this.boxLeft + this.boxW - 12));
+        int titleRight = this.boxLeft + 12 + this.textRenderer.getWidth(this.title) + 6;
+        int availW = statusRight - titleRight;
+        if (availW >= 32) {
+            if (statusW <= availW) {
+                context.drawText(this.textRenderer, status, statusRight - statusW, this.boxTop + 11, statusColor, false);
+            } else {
+                String clipped = this.textRenderer.trimToWidth(status.getString(), availW);
+                context.drawText(this.textRenderer, clipped, statusRight - this.textRenderer.getWidth(clipped), this.boxTop + 11, statusColor, false);
+            }
+        }
 
         // Progress strip above bottom buttons
         int barX = this.boxLeft + 12;

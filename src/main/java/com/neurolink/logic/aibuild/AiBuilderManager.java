@@ -655,6 +655,48 @@ public final class AiBuilderManager {
         }
     }
 
+    public static boolean isBusy(UUID uuid) {
+        return uuid != null && (PENDING_JOBS.containsKey(uuid) || ACTIVE_PRINTS.containsKey(uuid));
+    }
+
+    /**
+     * Pushes the player's current active reproduction-zone blocks and bounds onto the AI undo stack
+     * so external overwrites (such as importing a {@code .litematic} file) can be rolled back.
+     */
+    public static void pushExternalUndoSnapshot(ServerWorld virtualWorld, ServerPlayerEntity player) {
+        if (virtualWorld == null || player == null) {
+            return;
+        }
+        MinecraftServer server = player.getServer();
+        if (server == null) {
+            return;
+        }
+        UUID uuid = player.getUuid();
+        ActiveBuildData active = VirtualSpaceState.get(server).getActiveBuild(uuid);
+        int minX, minY, minZ, w, h, d;
+        if (active != null && active.currentlyPresent()) {
+            minX = active.originX();
+            minY = active.originY();
+            minZ = active.originZ();
+            w = active.width();
+            h = active.height();
+            d = active.depth();
+            ensureBoxChunksLoaded(virtualWorld, minX - 1, minZ - 1, minX + w, minZ + d);
+        } else {
+            minX = player.getBlockX();
+            minY = VirtualSpaceRules.SPAWN_Y;
+            minZ = player.getBlockZ();
+            w = 1;
+            h = 1;
+            d = 1;
+        }
+        List<String> prevHistory = LAST_HISTORY.getOrDefault(uuid, List.of());
+        Snapshot<BlockState> snap = captureSnapshot(virtualWorld, active, minX, minY, minZ, w, h, d, prevHistory);
+        UNDO_STACKS.computeIfAbsent(uuid, k -> new AiUndoStack<>()).push(snap);
+        LAST_HISTORY.remove(uuid);
+        sendStatus(player, "");
+    }
+
     public static void handleUndoRequest(ServerPlayerEntity player) {
         if (player == null || player.isDisconnected()) {
             return;

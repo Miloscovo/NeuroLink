@@ -47,6 +47,7 @@
     "cardinal-components-entity": ">=5.2.0"
   },
   "suggests": {
-    "modmenu": ">=7.0.0"
+    "modmenu": ">=7.0.0",
+    "litematica": "*"
   }
 }

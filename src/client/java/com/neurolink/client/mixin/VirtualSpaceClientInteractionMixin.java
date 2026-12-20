@@ -1,6 +1,7 @@
 package com.neurolink.client.mixin;
 
 import com.neurolink.client.ClientVirtualSpaceState;
+import com.neurolink.client.compat.LitematicaCompat;
 import com.neurolink.item.SpatialScannerItem;
 import com.neurolink.logic.VirtualSpaceInteractionRules;
 import com.neurolink.logic.VirtualSpaceInteractionRules.BuildBounds;
@@ -48,7 +49,8 @@ public abstract class VirtualSpaceClientInteractionMixin {
                 || this.client.player.isSpectator()) {
             return;
         }
-        if (this.client.player.getMainHandStack().getItem() instanceof SpatialScannerItem) {
+        if (this.client.player.getMainHandStack().getItem() instanceof SpatialScannerItem
+                || LitematicaCompat.isHoldingLitematicaTool(this.client.player)) {
             cir.setReturnValue(false);
             return;
         }
@@ -86,7 +88,8 @@ public abstract class VirtualSpaceClientInteractionMixin {
                 || this.client.player.isSpectator()) {
             return;
         }
-        if (this.client.player.getMainHandStack().getItem() instanceof SpatialScannerItem) {
+        if (this.client.player.getMainHandStack().getItem() instanceof SpatialScannerItem
+                || LitematicaCompat.isHoldingLitematicaTool(this.client.player)) {
             cir.setReturnValue(false);
             return;
         }
