@@ -10,6 +10,7 @@ import com.neurolink.client.render.SpatialImprintVfxRenderer;
 import com.neurolink.client.render.SpatialSelectionRenderer;
 import com.neurolink.client.render.TelekineticBlockHighlightRenderer;
 import com.neurolink.client.render.TelekineticToolEntityRenderer;
+import com.neurolink.client.screen.AiBuildTerminalScreen;
 import com.neurolink.client.screen.NeuralChargerScreen;
 import com.neurolink.client.screen.NeuralInterfaceScreen;
 import com.neurolink.client.screen.NeuroLinkConfigScreen;
@@ -51,7 +52,9 @@ public class NeuroLinkClient implements ClientModInitializer {
     private static KeyBinding openGuiKey;
     private static KeyBinding activeAbilityKey;
     private static KeyBinding neuralDiveKey;
+    private static KeyBinding aiBuildKey;
     private static boolean openConfigScreenNextTick = false;
+    private static boolean openAiBuildScreenNextTick = false;
 
     public static KeyBinding getOpenGuiKey() {
         return openGuiKey;
@@ -131,6 +134,12 @@ public class NeuroLinkClient implements ClientModInitializer {
                 GLFW.GLFW_KEY_V,
                 "key.categories.neurolink"
         ));
+        aiBuildKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.neurolink.ai_build_terminal",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_B,
+                "key.categories.neurolink"
+        ));
         KeybindLabelFormatter.setClientProvider(new KeybindLabelFormatter.KeyLabelProvider() {
             @Override
             public String openGuiKey() {
@@ -199,6 +208,7 @@ public class NeuroLinkClient implements ClientModInitializer {
             NeuroLinkConfigManager.clearServerSync();
             ClientProjectionState.reset();
             ClientVirtualSpaceState.reset();
+            ClientAiBuildState.reset();
             ClientSpatialImprintHandler.reset();
             SpatialImprintVfxRenderer.reset();
             ClientVirtualSpaceTransition.reset();
@@ -214,6 +224,11 @@ public class NeuroLinkClient implements ClientModInitializer {
             if (openConfigScreenNextTick) {
                 openConfigScreenNextTick = false;
                 client.setScreen(new NeuroLinkConfigScreen(client.currentScreen));
+                return;
+            }
+            if (openAiBuildScreenNextTick) {
+                openAiBuildScreenNextTick = false;
+                tryOpenAiBuildTerminal(client);
                 return;
             }
             if (client.player == null) {
@@ -239,6 +254,9 @@ public class NeuroLinkClient implements ClientModInitializer {
                         && !client.player.isSpectator()) {
                     ClientPlayNetworking.send(ModNetworking.NEURAL_DIVE_C2S, PacketByteBufs.empty());
                 }
+            }
+            while (aiBuildKey.wasPressed()) {
+                tryOpenAiBuildTerminal(client);
             }
             while (activeAbilityKey.wasPressed()) {
                 if (ClientProjectionState.isProjecting()) {
@@ -322,6 +340,11 @@ public class NeuroLinkClient implements ClientModInitializer {
                         .then(ClientCommandManager.literal("config")
                                 .executes(ctx -> {
                                     openConfigScreenNextTick = true;
+                                    return 1;
+                                }))
+                        .then(ClientCommandManager.literal("aibuild")
+                                .executes(ctx -> {
+                                    openAiBuildScreenNextTick = true;
                                     return 1;
                                 })))
         );
@@ -421,5 +444,32 @@ public class NeuroLinkClient implements ClientModInitializer {
             net.minecraft.util.math.BlockPos max = buf.readBlockPos();
             client.execute(() -> SpatialImprintVfxRenderer.trigger(client, casterUuid, min, max));
         });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.AI_BUILD_STATUS_S2C, (client, handler, buf, responseSender) -> {
+            boolean enabled = buf.readBoolean();
+            boolean authReady = buf.readBoolean();
+            int cd = buf.readVarInt();
+            int undoDepth = buf.readVarInt();
+            byte phase = buf.readByte();
+            int done = buf.readVarInt();
+            int total = buf.readVarInt();
+            String detail = buf.readString(160);
+            client.execute(() -> ClientAiBuildState.onStatusPacket(
+                    enabled, authReady, cd, undoDepth, phase, done, total, detail
+            ));
+        });
+    }
+
+    private static void tryOpenAiBuildTerminal(MinecraftClient client) {
+        if (client == null || client.player == null || client.player.isSpectator()
+                || ClientProjectionState.isProjecting()
+                || ClientVirtualSpaceTransition.isBusyTransitioning()) {
+            return;
+        }
+        if (!ClientVirtualSpaceState.isInVirtualSpace(client)) {
+            client.player.sendMessage(Text.translatable("message.neurolink.aibuild_only_virtual_space"), true);
+            return;
+        }
+        client.setScreen(new AiBuildTerminalScreen());
     }
 }

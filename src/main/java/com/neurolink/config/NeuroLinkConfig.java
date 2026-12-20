@@ -12,23 +12,36 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Immutable NeuroLink configuration model organized into five sections, with pure JSON parsing,
- * missing-field completion, safe bounds clamping, and server gameplay snapshot serialization.
+ * Immutable NeuroLink configuration model organized into six sections, with pure JSON parsing,
+ * missing-field completion, safe bounds clamping, and server gameplay snapshot serialization
+ * (server-only {@code aiBuilder} credentials are never synchronized to clients).
  */
 public record NeuroLinkConfig(
         InterfacesConfig interfaces,
         EnergyConfig energy,
         OverloadConfig overload,
         AbilitiesConfig abilities,
-        ClientConfig client
+        ClientConfig client,
+        AiBuilderConfig aiBuilder
 ) {
     public static final NeuroLinkConfig DEFAULTS = new NeuroLinkConfig(
             InterfacesConfig.DEFAULTS,
             EnergyConfig.DEFAULTS,
             OverloadConfig.DEFAULTS,
             AbilitiesConfig.DEFAULTS,
-            ClientConfig.DEFAULTS
+            ClientConfig.DEFAULTS,
+            AiBuilderConfig.DEFAULTS
     );
+
+    public NeuroLinkConfig(
+            InterfacesConfig interfaces,
+            EnergyConfig energy,
+            OverloadConfig overload,
+            AbilitiesConfig abilities,
+            ClientConfig client
+    ) {
+        this(interfaces, energy, overload, abilities, client, AiBuilderConfig.DEFAULTS);
+    }
 
     private static final Gson GSON = new GsonBuilder()
             .setPrettyPrinting()
@@ -41,6 +54,7 @@ public record NeuroLinkConfig(
         overload = overload != null ? overload.sanitized() : OverloadConfig.DEFAULTS;
         abilities = abilities != null ? abilities.sanitized() : AbilitiesConfig.DEFAULTS;
         client = client != null ? client.sanitized() : ClientConfig.DEFAULTS;
+        aiBuilder = aiBuilder != null ? aiBuilder.sanitized() : AiBuilderConfig.DEFAULTS;
     }
 
     public NeuroLinkConfig withServerSync(ServerSyncSnapshot snapshot) {
@@ -52,7 +66,8 @@ public record NeuroLinkConfig(
                 snapshot.energy(),
                 snapshot.overload(),
                 snapshot.abilities(),
-                this.client
+                this.client,
+                this.aiBuilder
         );
     }
 
@@ -67,6 +82,7 @@ public record NeuroLinkConfig(
         root.add("overload", overload.toJson());
         root.add("abilities", abilities.toJson());
         root.add("client", client.toJson());
+        root.add("aiBuilder", aiBuilder.toJson());
         return GSON.toJson(root) + System.lineSeparator();
     }
 
@@ -95,9 +111,10 @@ public record NeuroLinkConfig(
         OverloadConfig overloadCfg = OverloadConfig.fromJson(ctx.section(root, "overload"), ctx);
         AbilitiesConfig abilitiesCfg = AbilitiesConfig.fromJson(ctx.section(root, "abilities"), ctx);
         ClientConfig clientCfg = ClientConfig.fromJson(ctx.section(root, "client"), ctx);
-        ctx.checkUnexpectedKeys(root, "root", List.of("interfaces", "energy", "overload", "abilities", "client"));
+        AiBuilderConfig aiBuilderCfg = AiBuilderConfig.fromJson(ctx.section(root, "aiBuilder"), ctx);
+        ctx.checkUnexpectedKeys(root, "root", List.of("interfaces", "energy", "overload", "abilities", "client", "aiBuilder"));
 
-        NeuroLinkConfig result = new NeuroLinkConfig(ifaces, energyCfg, overloadCfg, abilitiesCfg, clientCfg);
+        NeuroLinkConfig result = new NeuroLinkConfig(ifaces, energyCfg, overloadCfg, abilitiesCfg, clientCfg, aiBuilderCfg);
         return new ParseResult(result, ctx.modified, List.copyOf(warnings));
     }
 
@@ -525,6 +542,156 @@ public record NeuroLinkConfig(
         }
     }
 
+    public record AiBuilderConfig(
+            boolean enabled,
+            String apiBaseUrl,
+            String apiKey,
+            String model,
+            int timeoutSeconds,
+            int maxBuildSize,
+            int maxPrimitivesPerRequest,
+            int maxBlocksPerBuild,
+            int blocksPerTick,
+            int cooldownSeconds,
+            int energyCost
+    ) {
+        public static final String DEFAULT_BASE_URL = "https://api.openai.com/v1";
+        public static final String DEFAULT_MODEL = "gpt-4o-mini";
+
+        public static final int MIN_TIMEOUT_SECONDS = 10;
+        public static final int MAX_TIMEOUT_SECONDS = 120;
+        public static final int MIN_BUILD_SIZE = 4;
+        public static final int MAX_BUILD_SIZE = 48;
+        public static final int MIN_PRIMITIVES = 1;
+        public static final int MAX_PRIMITIVES = 256;
+        public static final int MIN_BLOCKS_PER_BUILD = 64;
+        public static final int MAX_BLOCKS_PER_BUILD = 65_536;
+        public static final int MIN_BLOCKS_PER_TICK = 1;
+        public static final int MAX_BLOCKS_PER_TICK = 512;
+        public static final int MIN_COOLDOWN_SECONDS = 0;
+        public static final int MAX_COOLDOWN_SECONDS = 300;
+        public static final int MIN_ENERGY_COST = 0;
+        public static final int MAX_ENERGY_COST = 1_000;
+
+        public static final AiBuilderConfig DEFAULTS = new AiBuilderConfig(
+                true,
+                DEFAULT_BASE_URL,
+                "",
+                DEFAULT_MODEL,
+                45,
+                24,
+                80,
+                12_000,
+                32,
+                10,
+                80
+        );
+
+        public AiBuilderConfig {
+            apiBaseUrl = (apiBaseUrl == null || apiBaseUrl.isBlank()) ? DEFAULT_BASE_URL : apiBaseUrl.trim();
+            apiKey = apiKey == null ? "" : apiKey.trim();
+            model = (model == null || model.isBlank()) ? DEFAULT_MODEL : model.trim();
+            timeoutSeconds = clampInt(timeoutSeconds, MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS);
+            maxBuildSize = clampInt(maxBuildSize, MIN_BUILD_SIZE, MAX_BUILD_SIZE);
+            maxPrimitivesPerRequest = clampInt(maxPrimitivesPerRequest, MIN_PRIMITIVES, MAX_PRIMITIVES);
+            maxBlocksPerBuild = clampInt(maxBlocksPerBuild, MIN_BLOCKS_PER_BUILD, MAX_BLOCKS_PER_BUILD);
+            blocksPerTick = clampInt(blocksPerTick, MIN_BLOCKS_PER_TICK, MAX_BLOCKS_PER_TICK);
+            cooldownSeconds = clampInt(cooldownSeconds, MIN_COOLDOWN_SECONDS, MAX_COOLDOWN_SECONDS);
+            energyCost = clampInt(energyCost, MIN_ENERGY_COST, MAX_ENERGY_COST);
+        }
+
+        public AiBuilderConfig sanitized() {
+            return this;
+        }
+
+        public String resolvedCompletionsUrl() {
+            String trimmed = apiBaseUrl.trim();
+            while (trimmed.endsWith("/")) {
+                trimmed = trimmed.substring(0, trimmed.length() - 1);
+            }
+            if (trimmed.endsWith("/chat/completions")) {
+                return trimmed;
+            }
+            return trimmed + "/chat/completions";
+        }
+
+        public String resolvedModelsUrl() {
+            String trimmed = apiBaseUrl.trim();
+            while (trimmed.endsWith("/")) {
+                trimmed = trimmed.substring(0, trimmed.length() - 1);
+            }
+            if (trimmed.endsWith("/chat/completions")) {
+                trimmed = trimmed.substring(0, trimmed.length() - "/chat/completions".length());
+                while (trimmed.endsWith("/")) {
+                    trimmed = trimmed.substring(0, trimmed.length() - 1);
+                }
+            }
+            if (trimmed.endsWith("/models")) {
+                return trimmed;
+            }
+            return trimmed + "/models";
+        }
+
+        public boolean isLocalEndpoint() {
+            try {
+                java.net.URI uri = java.net.URI.create(resolvedCompletionsUrl());
+                String host = uri.getHost();
+                if (host == null) {
+                    return false;
+                }
+                String lower = host.toLowerCase(java.util.Locale.ROOT);
+                return lower.equals("localhost")
+                        || lower.equals("127.0.0.1")
+                        || lower.equals("::1")
+                        || lower.equals("[::1]");
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+
+        public boolean hasUsableAuth() {
+            return isLocalEndpoint() || !apiKey.isBlank();
+        }
+
+        JsonObject toJson() {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("enabled", enabled);
+            obj.addProperty("apiBaseUrl", apiBaseUrl);
+            obj.addProperty("apiKey", apiKey);
+            obj.addProperty("model", model);
+            obj.addProperty("timeoutSeconds", timeoutSeconds);
+            obj.addProperty("maxBuildSize", maxBuildSize);
+            obj.addProperty("maxPrimitivesPerRequest", maxPrimitivesPerRequest);
+            obj.addProperty("maxBlocksPerBuild", maxBlocksPerBuild);
+            obj.addProperty("blocksPerTick", blocksPerTick);
+            obj.addProperty("cooldownSeconds", cooldownSeconds);
+            obj.addProperty("energyCost", energyCost);
+            return obj;
+        }
+
+        static AiBuilderConfig fromJson(JsonObject obj, ValidationContext ctx) {
+            AiBuilderConfig d = DEFAULTS;
+            ctx.checkUnexpectedKeys(obj, "aiBuilder", List.of(
+                    "enabled", "apiBaseUrl", "apiKey", "model",
+                    "timeoutSeconds", "maxBuildSize", "maxPrimitivesPerRequest",
+                    "maxBlocksPerBuild", "blocksPerTick", "cooldownSeconds", "energyCost"
+            ));
+            return new AiBuilderConfig(
+                    ctx.readBoolean(obj, "aiBuilder", "enabled", d.enabled),
+                    ctx.readString(obj, "aiBuilder", "apiBaseUrl", d.apiBaseUrl),
+                    ctx.readString(obj, "aiBuilder", "apiKey", d.apiKey),
+                    ctx.readString(obj, "aiBuilder", "model", d.model),
+                    ctx.readInt(obj, "aiBuilder", "timeoutSeconds", d.timeoutSeconds, MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS),
+                    ctx.readInt(obj, "aiBuilder", "maxBuildSize", d.maxBuildSize, MIN_BUILD_SIZE, MAX_BUILD_SIZE),
+                    ctx.readInt(obj, "aiBuilder", "maxPrimitivesPerRequest", d.maxPrimitivesPerRequest, MIN_PRIMITIVES, MAX_PRIMITIVES),
+                    ctx.readInt(obj, "aiBuilder", "maxBlocksPerBuild", d.maxBlocksPerBuild, MIN_BLOCKS_PER_BUILD, MAX_BLOCKS_PER_BUILD),
+                    ctx.readInt(obj, "aiBuilder", "blocksPerTick", d.blocksPerTick, MIN_BLOCKS_PER_TICK, MAX_BLOCKS_PER_TICK),
+                    ctx.readInt(obj, "aiBuilder", "cooldownSeconds", d.cooldownSeconds, MIN_COOLDOWN_SECONDS, MAX_COOLDOWN_SECONDS),
+                    ctx.readInt(obj, "aiBuilder", "energyCost", d.energyCost, MIN_ENERGY_COST, MAX_ENERGY_COST)
+            );
+        }
+    }
+
     private static int clampInt(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
     }
@@ -651,6 +818,21 @@ public record NeuroLinkConfig(
                 return defaultValue;
             }
             return prim.getAsBoolean();
+        }
+
+        String readString(JsonObject obj, String section, String key, String defaultValue) {
+            JsonElement el = obj.get(key);
+            if (el == null || el.isJsonNull()) {
+                modified = true;
+                return defaultValue;
+            }
+            JsonPrimitive prim = el.isJsonPrimitive() ? el.getAsJsonPrimitive() : null;
+            if (prim == null || !prim.isString()) {
+                warnings.add("Invalid string for '" + section + "." + key + "'; resetting to default.");
+                modified = true;
+                return defaultValue;
+            }
+            return prim.getAsString();
         }
     }
 }

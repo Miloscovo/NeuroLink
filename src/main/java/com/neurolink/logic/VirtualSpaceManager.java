@@ -183,6 +183,7 @@ public final class VirtualSpaceManager {
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             PENDING_DIVES.clear();
             PENDING_EXITS.clear();
+            com.neurolink.logic.aibuild.AiBuilderManager.clearAllSessions();
             SpatialImprintManager.flushAllAssemblies(server);
             SpatialImprintManager.flushAllDisassemblies(server);
             for (ServerPlayerEntity player : List.copyOf(server.getPlayerManager().getPlayerList())) {
@@ -855,6 +856,7 @@ public final class VirtualSpaceManager {
 
         MinecraftServer server = player.getServer();
         if (server != null) {
+            com.neurolink.logic.aibuild.AiBuilderManager.clearPlayerSession(player.getUuid());
             ServerWorld vw = server.getWorld(ModDimensions.VIRTUAL_SPACE_WORLD);
             SpatialImprintManager.flushActiveAssembly(vw, player.getUuid());
             SpatialImprintManager.flushActiveDisassembly(server, vw, player.getUuid());
@@ -933,6 +935,7 @@ public final class VirtualSpaceManager {
     }
 
     private static void cleanupExternalDimensionEscape(ServerPlayerEntity player, PlayerNeuralComponent comp) {
+        com.neurolink.logic.aibuild.AiBuilderManager.clearPlayerSession(player.getUuid());
         DiveTicketRecord ticket = ACTIVE_TICKETS.remove(player.getUuid());
         MinecraftServer server = player.getServer();
         if (ticket != null && server != null) {
@@ -978,6 +981,7 @@ public final class VirtualSpaceManager {
         tickPendingExits(server);
         SpatialImprintManager.tickAssemblies(server);
         SpatialImprintManager.tickDisassemblies(server);
+        com.neurolink.logic.aibuild.AiBuilderManager.tickServer(server);
         for (ServerPlayerEntity player : List.copyOf(server.getPlayerManager().getPlayerList())) {
             tickPlayer(server, player);
         }

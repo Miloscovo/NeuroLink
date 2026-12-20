@@ -180,6 +180,7 @@ public final class NeuralHudOverlay {
             if (!projecting) {
                 if (inVirtualSpace) {
                     SpatialSelectionHudRenderer.render(context, client, tr, width, height);
+                    AiBuildHudRenderer.render(context, client, tr, width, height);
                 }
                 com.neurolink.client.ClientVirtualSpaceTransition.renderHud(context, client, tr, width, height);
             }

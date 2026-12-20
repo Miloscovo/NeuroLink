@@ -61,6 +61,10 @@ public final class ModNetworking {
     public static final Identifier IMPRINT_REGION_C2S = new Identifier(NeuroLinkMod.MOD_ID, "imprint_region");
     public static final Identifier VIRTUAL_SPACE_BUILD_ACTION_C2S = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_build_action");
     public static final Identifier VIRTUAL_SPACE_RESIZE_C2S = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_resize");
+    public static final Identifier AI_BUILD_REQUEST_C2S = new Identifier(NeuroLinkMod.MOD_ID, "ai_build_request");
+    public static final Identifier AI_BUILD_UNDO_C2S = new Identifier(NeuroLinkMod.MOD_ID, "ai_build_undo");
+    public static final Identifier AI_BUILD_CANCEL_C2S = new Identifier(NeuroLinkMod.MOD_ID, "ai_build_cancel");
+    public static final Identifier AI_BUILD_STATUS_REQUEST_C2S = new Identifier(NeuroLinkMod.MOD_ID, "ai_build_status_request");
 
     public static final Identifier PROJECTION_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_state");
     public static final Identifier PROJECTION_TELEMETRY_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_telemetry");
@@ -75,6 +79,7 @@ public final class ModNetworking {
     public static final Identifier VIRTUAL_SPACE_TRANSITION_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_transition");
     public static final Identifier VIRTUAL_SPACE_EXIT_ENTITIES_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_exit_entities");
     public static final Identifier SPATIAL_IMPRINT_VFX_S2C = new Identifier(NeuroLinkMod.MOD_ID, "spatial_imprint_vfx");
+    public static final Identifier AI_BUILD_STATUS_S2C = new Identifier(NeuroLinkMod.MOD_ID, "ai_build_status");
 
     public static final EquipmentSlot[] EXIT_EQUIPMENT_SLOTS = {
             EquipmentSlot.MAINHAND,
@@ -243,6 +248,27 @@ public final class ModNetworking {
             int d = buf.readInt();
             server.execute(() -> SpatialImprintManager.handleResizeRequest(player, ox, oy, oz, w, h, d));
         });
+
+        ServerPlayNetworking.registerGlobalReceiver(AI_BUILD_REQUEST_C2S, (server, player, handler, buf, responseSender) -> {
+            boolean remodel = buf.readBoolean();
+            String prompt = buf.readString(com.neurolink.logic.aibuild.AiBuilderManager.MAX_PROMPT_LENGTH);
+            com.neurolink.logic.aibuild.AiBuildMode mode = remodel
+                    ? com.neurolink.logic.aibuild.AiBuildMode.REMODEL
+                    : com.neurolink.logic.aibuild.AiBuildMode.SCRATCH;
+            server.execute(() -> com.neurolink.logic.aibuild.AiBuilderManager.handleBuildRequest(player, mode, prompt));
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(AI_BUILD_UNDO_C2S, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> com.neurolink.logic.aibuild.AiBuilderManager.handleUndoRequest(player))
+        );
+
+        ServerPlayNetworking.registerGlobalReceiver(AI_BUILD_CANCEL_C2S, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> com.neurolink.logic.aibuild.AiBuilderManager.handleCancelRequest(player))
+        );
+
+        ServerPlayNetworking.registerGlobalReceiver(AI_BUILD_STATUS_REQUEST_C2S, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> com.neurolink.logic.aibuild.AiBuilderManager.handleStatusRequest(player))
+        );
     }
 
     public static void sendProjectionState(
@@ -361,6 +387,33 @@ public final class ModNetworking {
             buf.writeInt(depth);
         }
         ServerPlayNetworking.send(player, VIRTUAL_SPACE_BUILD_BOUNDS_S2C, buf);
+    }
+
+    public static void sendAiBuildStatus(
+            ServerPlayerEntity player,
+            boolean enabled,
+            boolean authReady,
+            int cooldownSeconds,
+            int undoDepth,
+            byte phase,
+            int progressDone,
+            int progressTotal,
+            String detail
+    ) {
+        if (player == null) {
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeBoolean(enabled);
+        buf.writeBoolean(authReady);
+        buf.writeVarInt(Math.max(0, cooldownSeconds));
+        buf.writeVarInt(Math.max(0, undoDepth));
+        buf.writeByte(phase);
+        buf.writeVarInt(Math.max(0, progressDone));
+        buf.writeVarInt(Math.max(0, progressTotal));
+        String safeDetail = detail == null ? "" : (detail.length() > 160 ? detail.substring(0, 160) : detail);
+        buf.writeString(safeDetail, 160);
+        ServerPlayNetworking.send(player, AI_BUILD_STATUS_S2C, buf);
     }
 
     public static void sendVirtualSpaceTransition(

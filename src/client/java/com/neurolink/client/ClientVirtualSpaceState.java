@@ -25,6 +25,7 @@ public final class ClientVirtualSpaceState {
         } else if (!nextInVirtualSpace) {
             activeBuildBounds = null;
             ClientSpatialImprintHandler.cancelResizeMode();
+            ClientAiBuildState.reset();
         }
     }
 
@@ -56,5 +57,6 @@ public final class ClientVirtualSpaceState {
         slotIndex = -1;
         activeBuildBounds = null;
         ClientSpatialImprintHandler.cancelResizeMode();
+        ClientAiBuildState.reset();
     }
 }
