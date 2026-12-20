@@ -115,6 +115,7 @@ public class NeuroLinkClient implements ClientModInitializer {
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(SpatialSelectionRenderer::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(SpatialImprintVfxRenderer::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(ClientVirtualSpaceTransition::renderWorld);
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(com.neurolink.client.render.AiBuildMaterializeRenderer::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(com.neurolink.client.render.ProjectileTrackingReticleRenderer::render);
 
         openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -211,6 +212,7 @@ public class NeuroLinkClient implements ClientModInitializer {
             ClientVirtualSpaceState.reset();
             ClientAiBuildState.reset();
             ClientLitematicaHandler.reset();
+            com.neurolink.client.render.AiBuildMaterializeRenderer.reset();
             ClientSpatialImprintHandler.reset();
             SpatialImprintVfxRenderer.reset();
             ClientVirtualSpaceTransition.reset();
@@ -496,6 +498,36 @@ public class NeuroLinkClient implements ClientModInitializer {
             client.execute(() -> ClientLitematicaHandler.handleExportChunk(
                     client, transferId, safeName, autoLoad, chunkIndex, totalChunks, chunkBytes
             ));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.AI_BUILD_MATERIALIZE_S2C, (client, handler, buf, responseSender) -> {
+            byte kind = buf.readByte();
+            switch (kind) {
+                case com.neurolink.logic.aibuild.AiBuildMaterializeMath.EVENT_START -> {
+                    int ox = buf.readInt();
+                    int oy = buf.readInt();
+                    int oz = buf.readInt();
+                    int w = buf.readVarInt();
+                    int h = buf.readVarInt();
+                    int d = buf.readVarInt();
+                    client.execute(() -> com.neurolink.client.render.AiBuildMaterializeRenderer.onStart(ox, oy, oz, w, h, d));
+                }
+                case com.neurolink.logic.aibuild.AiBuildMaterializeMath.EVENT_BATCH -> {
+                    int frontierY = buf.readVarInt();
+                    int count = Math.max(0, Math.min(buf.readVarInt(), 512));
+                    java.util.List<net.minecraft.util.math.BlockPos> positions = new java.util.ArrayList<>(count);
+                    for (int i = 0; i < count; i++) {
+                        positions.add(buf.readBlockPos());
+                    }
+                    client.execute(() -> com.neurolink.client.render.AiBuildMaterializeRenderer.onBatch(positions, frontierY));
+                }
+                case com.neurolink.logic.aibuild.AiBuildMaterializeMath.EVENT_FINISH ->
+                        client.execute(com.neurolink.client.render.AiBuildMaterializeRenderer::onFinish);
+                case com.neurolink.logic.aibuild.AiBuildMaterializeMath.EVENT_CLEAR ->
+                        client.execute(com.neurolink.client.render.AiBuildMaterializeRenderer::reset);
+                default -> {
+                }
+            }
         });
     }
 

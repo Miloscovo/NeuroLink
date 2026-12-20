@@ -82,6 +82,7 @@ public final class ModNetworking {
     public static final Identifier VIRTUAL_SPACE_EXIT_ENTITIES_S2C = new Identifier(NeuroLinkMod.MOD_ID, "virtual_space_exit_entities");
     public static final Identifier SPATIAL_IMPRINT_VFX_S2C = new Identifier(NeuroLinkMod.MOD_ID, "spatial_imprint_vfx");
     public static final Identifier AI_BUILD_STATUS_S2C = new Identifier(NeuroLinkMod.MOD_ID, "ai_build_status");
+    public static final Identifier AI_BUILD_MATERIALIZE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "ai_build_materialize");
     public static final Identifier EXPORT_LITEMATIC_CHUNK_S2C = new Identifier(NeuroLinkMod.MOD_ID, "export_litematic_chunk");
 
     public static final EquipmentSlot[] EXIT_EQUIPMENT_SLOTS = {
@@ -291,6 +292,57 @@ public final class ModNetworking {
                     player, transferId, sourceName, chunkIndex, totalChunks, chunkBytes
             ));
         });
+    }
+
+    public static void sendAiBuildMaterializeStart(
+            ServerPlayerEntity player,
+            int originX,
+            int originY,
+            int originZ,
+            int width,
+            int height,
+            int depth
+    ) {
+        if (player == null || player.isDisconnected()) {
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeByte(com.neurolink.logic.aibuild.AiBuildMaterializeMath.EVENT_START);
+        buf.writeInt(originX);
+        buf.writeInt(originY);
+        buf.writeInt(originZ);
+        buf.writeVarInt(Math.max(1, width));
+        buf.writeVarInt(Math.max(1, height));
+        buf.writeVarInt(Math.max(1, depth));
+        ServerPlayNetworking.send(player, AI_BUILD_MATERIALIZE_S2C, buf);
+    }
+
+    public static void sendAiBuildMaterializeBatch(
+            ServerPlayerEntity player,
+            List<BlockPos> positions,
+            int frontierY
+    ) {
+        if (player == null || player.isDisconnected() || positions == null || positions.isEmpty()) {
+            return;
+        }
+        int count = Math.min(positions.size(), 512);
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeByte(com.neurolink.logic.aibuild.AiBuildMaterializeMath.EVENT_BATCH);
+        buf.writeVarInt(frontierY);
+        buf.writeVarInt(count);
+        for (int i = 0; i < count; i++) {
+            buf.writeBlockPos(positions.get(i));
+        }
+        ServerPlayNetworking.send(player, AI_BUILD_MATERIALIZE_S2C, buf);
+    }
+
+    public static void sendAiBuildMaterializeEvent(ServerPlayerEntity player, byte eventKind) {
+        if (player == null || player.isDisconnected()) {
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeByte(eventKind);
+        ServerPlayNetworking.send(player, AI_BUILD_MATERIALIZE_S2C, buf);
     }
 
     public static void sendExportLitematicChunk(

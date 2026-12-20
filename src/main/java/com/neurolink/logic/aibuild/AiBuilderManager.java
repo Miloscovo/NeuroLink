@@ -33,7 +33,6 @@ import net.minecraft.block.TallPlantBlock;
 import net.minecraft.block.enums.BedPart;
 import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.item.ItemStack;
-import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -487,6 +486,9 @@ public final class AiBuilderManager {
                 newHistory
         );
         ACTIVE_PRINTS.put(uuid, task);
+        if (nextPresent) {
+            ModNetworking.sendAiBuildMaterializeStart(player, nextOriginX, oy, nextOriginZ, nextW, nextH, nextD);
+        }
         sendStatus(player, plan.summary());
     }
 
@@ -501,6 +503,9 @@ public final class AiBuilderManager {
                     || !VirtualSpaceManager.isInVirtualSpace(player)
                     || VirtualSpaceManager.isPendingExit(task.playerUuid)) {
                 ACTIVE_PRINTS.remove(task.playerUuid, task);
+                if (player != null && !player.isDisconnected()) {
+                    ModNetworking.sendAiBuildMaterializeEvent(player, AiBuildMaterializeMath.EVENT_CLEAR);
+                }
                 continue;
             }
 
@@ -510,7 +515,8 @@ public final class AiBuilderManager {
             int sampleX = task.originX;
             int sampleY = task.originY;
             int sampleZ = task.originZ;
-            int particlesSpawned = 0;
+            int maxPlacedY = task.originY;
+            List<BlockPos> placedNonAir = new ArrayList<>(Math.max(1, end - task.nextIndex));
 
             for (int i = task.nextIndex; i < end; i++) {
                 BlockOp<BlockState> op = task.ops.get(i);
@@ -525,16 +531,18 @@ public final class AiBuilderManager {
                 sampleX = wx;
                 sampleY = wy;
                 sampleZ = wz;
-                if (particlesSpawned < 4 && (i % 6 == 0)) {
-                    world.spawnParticles(
-                            ParticleTypes.SCULK_CHARGE_POP,
-                            wx + 0.5, wy + 0.5, wz + 0.5,
-                            1, 0.15, 0.15, 0.15, 0.01
-                    );
-                    particlesSpawned++;
+                if (!op.state().isAir()) {
+                    placedNonAir.add(pos.toImmutable());
+                    if (wy + 1 > maxPlacedY) {
+                        maxPlacedY = wy + 1;
+                    }
                 }
             }
             task.nextIndex = end;
+
+            if (!placedNonAir.isEmpty()) {
+                ModNetworking.sendAiBuildMaterializeBatch(player, placedNonAir, maxPlacedY);
+            }
 
             if (task.ticksElapsed % 3 == 1 && task.nextIndex < task.ops.size()) {
                 float progress = (float) task.nextIndex / Math.max(1, task.ops.size());
@@ -553,7 +561,17 @@ public final class AiBuilderManager {
 
     private static void finishPrintTask(ServerPlayerEntity player, ServerWorld world, ActivePrintTask task) {
         UUID uuid = player.getUuid();
-        runPostPrintPolish(world, task);
+        List<BlockPos> extraPlaced = runPostPrintPolish(world, task);
+        if (!extraPlaced.isEmpty()) {
+            int maxExtraY = task.originY;
+            for (BlockPos p : extraPlaced) {
+                if (p.getY() + 1 > maxExtraY) {
+                    maxExtraY = p.getY() + 1;
+                }
+            }
+            ModNetworking.sendAiBuildMaterializeBatch(player, extraPlaced, maxExtraY);
+        }
+        ModNetworking.sendAiBuildMaterializeEvent(player, AiBuildMaterializeMath.EVENT_FINISH);
         LAST_HISTORY.put(uuid, List.copyOf(task.planHistory));
 
         AiBuilderConfig cfg = NeuroLinkConfigManager.getLocal().aiBuilder();
@@ -590,11 +608,12 @@ public final class AiBuilderManager {
      * Completes two-block doors/plants/beds and updates neighbor-connected shapes
      * (glass panes, iron bars, fences, walls, corner stairs) without popping unsupported decor.
      */
-    private static void runPostPrintPolish(ServerWorld world, ActivePrintTask task) {
+    private static List<BlockPos> runPostPrintPolish(ServerWorld world, ActivePrintTask task) {
         if (world == null || task == null || task.ops.isEmpty()) {
-            return;
+            return List.of();
         }
         Set<BlockPos> touched = new HashSet<>();
+        List<BlockPos> extraPlaced = new ArrayList<>();
         for (BlockOp<BlockState> op : task.ops) {
             BlockPos pos = new BlockPos(task.originX + op.x(), task.originY + op.y(), task.originZ + op.z());
             if (pos.getY() < VirtualSpaceRules.SPAWN_Y || pos.getY() >= world.getTopY()) {
@@ -608,18 +627,21 @@ public final class AiBuilderManager {
                 if (upper.getY() < world.getTopY() && world.getBlockState(upper).isAir()) {
                     world.setBlockState(upper, state.with(DoorBlock.HALF, DoubleBlockHalf.UPPER), PASTE_FLAGS);
                     touched.add(upper);
+                    extraPlaced.add(upper);
                 }
             } else if (block instanceof TallPlantBlock && state.get(TallPlantBlock.HALF) == DoubleBlockHalf.LOWER) {
                 BlockPos upper = pos.up();
                 if (upper.getY() < world.getTopY() && world.getBlockState(upper).isAir()) {
                     world.setBlockState(upper, state.with(TallPlantBlock.HALF, DoubleBlockHalf.UPPER), PASTE_FLAGS);
                     touched.add(upper);
+                    extraPlaced.add(upper);
                 }
             } else if (block instanceof BedBlock && state.get(BedBlock.PART) == BedPart.FOOT) {
                 BlockPos head = pos.offset(state.get(BedBlock.FACING));
                 if (head.getY() >= VirtualSpaceRules.SPAWN_Y && head.getY() < world.getTopY() && world.getBlockState(head).isAir()) {
                     world.setBlockState(head, state.with(BedBlock.PART, BedPart.HEAD), PASTE_FLAGS);
                     touched.add(head);
+                    extraPlaced.add(head);
                 }
             }
         }
@@ -653,6 +675,7 @@ public final class AiBuilderManager {
                 world.setBlockState(p, updated, PASTE_FLAGS);
             }
         }
+        return extraPlaced;
     }
 
     public static boolean isBusy(UUID uuid) {
@@ -718,6 +741,7 @@ public final class AiBuilderManager {
             sendStatus(player, "");
             return;
         }
+        ModNetworking.sendAiBuildMaterializeEvent(player, AiBuildMaterializeMath.EVENT_CLEAR);
         MinecraftServer server = player.getServer();
         ServerWorld virtualWorld = server != null ? server.getWorld(ModDimensions.VIRTUAL_SPACE_WORLD) : null;
         if (virtualWorld == null) {
@@ -806,6 +830,7 @@ public final class AiBuilderManager {
         }
         ActivePrintTask print = ACTIVE_PRINTS.remove(uuid);
         if (print != null) {
+            ModNetworking.sendAiBuildMaterializeEvent(player, AiBuildMaterializeMath.EVENT_CLEAR);
             player.sendMessage(Text.translatable("message.neurolink.aibuild_stopped_printing"), true);
             sendStatus(player, "");
         }

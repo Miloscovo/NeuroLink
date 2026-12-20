@@ -185,6 +185,53 @@ class AiBuildRasterizerTest {
         assertNull(map.get("11,1,5"));
     }
 
+    @Test
+    void raisesDoorWithExteriorStepWhenRaisedFloorBlocksLowerHalf() {
+        AiBuildPlan plan = new AiBuildPlan("double_floor", List.of(
+                new Fill(new LocalPos(2, 0, 2), new LocalPos(10, 0, 11), "minecraft:stone_bricks"),
+                new HollowBox(new LocalPos(3, 1, 3), new LocalPos(9, 4, 9), "minecraft:spruce_planks", "minecraft:oak_planks", null),
+                new AiBuildPlan.Door(new LocalPos(6, 1, 9), "south", "minecraft:spruce_door")
+        ), 0, 0);
+
+        Map<String, String> map = toMap(AiBuildRasterizer.rasterize(plan, 16, 4000, STRING_VALIDATOR, null).operations());
+        // Door lifted from y=1..2 to y=2..3 with matching threshold base and exterior bottom slab step
+        assertEquals("minecraft:oak_planks", map.get("6,1,9"));
+        assertEquals("minecraft:spruce_door[facing=south,half=lower]", map.get("6,2,9"));
+        assertEquals("minecraft:spruce_door[facing=south,half=upper]", map.get("6,3,9"));
+        assertEquals("minecraft:stone_brick_slab[type=bottom]", map.get("6,1,10"));
+    }
+
+    @Test
+    void clearsVestibuleFallbackWhenCeilingPreventsRaisingDoor() {
+        AiBuildPlan plan = new AiBuildPlan("low_ceiling", List.of(
+                new Fill(new LocalPos(2, 0, 2), new LocalPos(8, 0, 9), "minecraft:stone_bricks"),
+                new HollowBox(new LocalPos(3, 1, 3), new LocalPos(7, 3, 7), "minecraft:spruce_planks", "minecraft:oak_planks", "minecraft:oak_planks"),
+                new AiBuildPlan.Door(new LocalPos(5, 1, 7), "south", "minecraft:spruce_door")
+        ), 0, 0);
+
+        Map<String, String> map = toMap(AiBuildRasterizer.rasterize(plan, 16, 4000, STRING_VALIDATOR, null).operations());
+        // Ceiling at y=3 blocks lifting to y=2..3, so interior threshold (5,1,6) is carved open
+        assertEquals("minecraft:spruce_door[facing=south,half=lower]", map.get("5,1,7"));
+        assertEquals("minecraft:spruce_door[facing=south,half=upper]", map.get("5,2,7"));
+        assertEquals("minecraft:air", map.get("5,1,6"));
+    }
+
+    @Test
+    void leavesSingleFloorDoorUnchangedAndClearsThinStrayObstruction() {
+        AiBuildPlan plan = new AiBuildPlan("single_floor", List.of(
+                new Fill(new LocalPos(2, 0, 2), new LocalPos(8, 0, 9), "minecraft:stone_bricks"),
+                new HollowBox(new LocalPos(3, 1, 3), new LocalPos(7, 4, 7), "minecraft:spruce_planks", null, null),
+                new AiBuildPlan.Door(new LocalPos(5, 1, 7), "south", "minecraft:spruce_door"),
+                new Place(new LocalPos(5, 1, 6), "minecraft:cobblestone")
+        ), 0, 0);
+
+        Map<String, String> map = toMap(AiBuildRasterizer.rasterize(plan, 16, 4000, STRING_VALIDATOR, null).operations());
+        assertEquals("minecraft:spruce_door[facing=south,half=lower]", map.get("5,1,7"));
+        assertEquals("minecraft:spruce_door[facing=south,half=upper]", map.get("5,2,7"));
+        assertEquals("minecraft:air", map.get("5,1,6"));
+        assertNull(map.get("5,1,8"));
+    }
+
     private static Map<String, String> toMap(List<BlockOp<String>> ops) {
         Map<String, String> map = new HashMap<>();
         for (BlockOp<String> op : ops) {

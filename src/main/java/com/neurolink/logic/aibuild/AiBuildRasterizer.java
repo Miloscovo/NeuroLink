@@ -92,6 +92,7 @@ public final class AiBuildRasterizer {
         int safeCap = Math.max(1, maxBlocksPerBuild);
 
         Map<Long, BlockOp<T>> staged = new HashMap<>();
+        List<Door> placedDoors = new ArrayList<>();
         int[] skippedInvalid = {0};
 
         for (Primitive primitive : plan.primitives()) {
@@ -143,7 +144,9 @@ public final class AiBuildRasterizer {
                 }
                 putIfInBounds(staged, plc.pos().x(), plc.pos().y(), plc.pos().z(), maxCoord, state);
             } else if (primitive instanceof Door door) {
-                rasterDoor(staged, door, maxCoord, validator, skippedInvalid);
+                if (rasterDoor(staged, door, maxCoord, validator, skippedInvalid)) {
+                    placedDoors.add(door);
+                }
             } else if (primitive instanceof Pillars pillars) {
                 T state = validator.resolve(pillars.block());
                 if (state == null) {
@@ -174,6 +177,10 @@ public final class AiBuildRasterizer {
                 }
                 rasterDome(staged, dome, maxCoord, state);
             }
+        }
+
+        if (!placedDoors.isEmpty()) {
+            alignDoorsAndClearance(staged, placedDoors, maxCoord, validator, existingGrid);
         }
 
         List<BlockOp<T>> ops = new ArrayList<>(staged.values());
@@ -398,7 +405,7 @@ public final class AiBuildRasterizer {
         }
     }
 
-    private static <T> void rasterDoor(
+    private static <T> boolean rasterDoor(
             Map<Long, BlockOp<T>> staged,
             Door door,
             int maxCoord,
@@ -408,19 +415,215 @@ public final class AiBuildRasterizer {
         BlockSpec spec = AiBuildBlockFilter.parseBlockSpec(door.block());
         if (spec == null) {
             skippedInvalid[0]++;
-            return;
+            return false;
         }
         T lower = validator.resolve(spec.withMergedProperties(Map.of("facing", door.facing(), "half", "lower")));
         T upper = validator.resolve(spec.withMergedProperties(Map.of("facing", door.facing(), "half", "upper")));
         if (lower == null || upper == null) {
             skippedInvalid[0]++;
-            return;
+            return false;
         }
         int x = door.pos().x();
         int y = door.pos().y();
         int z = door.pos().z();
         putIfInBounds(staged, x, y, z, maxCoord, lower);
         putIfInBounds(staged, x, y + 1, z, maxCoord, upper);
+        return true;
+    }
+
+    /**
+     * Prevents doorways from colliding with double-stacked raised floors (e.g., foundation at y=0 plus
+     * {@code hollow_box.floor} at y=1): raises the door +1 with an exterior step slab when headroom allows,
+     * otherwise clears the blocking threshold cells so a 2-block-high passage always remains walkable.
+     */
+    private static <T> void alignDoorsAndClearance(
+            Map<Long, BlockOp<T>> staged,
+            List<Door> doors,
+            int maxCoord,
+            BlockValidator<T> validator,
+            GridReader<T> existingGrid
+    ) {
+        for (Door door : doors) {
+            int x = door.pos().x();
+            int y = door.pos().y();
+            int z = door.pos().z();
+            if (x < 0 || x > maxCoord || y < 0 || y > maxCoord || z < 0 || z > maxCoord) {
+                continue;
+            }
+            T currentLower = stateAt(staged, existingGrid, x, y, z, maxCoord, validator);
+            if (!validator.matchesBlockId(currentLower, door.block())) {
+                continue;
+            }
+            int[] dir = facingVector(door.facing());
+            int fx = dir[0];
+            int fz = dir[1];
+            int ax = x + fx;
+            int az = z + fz;
+            int bx = x - fx;
+            int bz = z - fz;
+
+            boolean sideARaised = isRaisedFloorPlane(staged, existingGrid, ax, y, az, fx, fz, maxCoord, validator);
+            boolean sideBRaised = isRaisedFloorPlane(staged, existingGrid, bx, y, bz, -fx, -fz, maxCoord, validator);
+
+            if (sideARaised || sideBRaised) {
+                int raisedX = sideBRaised ? bx : ax;
+                int raisedZ = sideBRaised ? bz : az;
+                int otherX = sideBRaised ? ax : bx;
+                int otherZ = sideBRaised ? az : bz;
+                boolean otherRaised = sideARaised && sideBRaised;
+
+                boolean raisedHeadClear = !isSolidAt(staged, existingGrid, raisedX, y + 2, raisedZ, maxCoord, validator);
+                boolean otherHeadClear = !otherRaised
+                        || !isSolidAt(staged, existingGrid, otherX, y + 2, otherZ, maxCoord, validator);
+
+                if (y + 2 <= maxCoord && raisedHeadClear && otherHeadClear) {
+                    BlockSpec spec = AiBuildBlockFilter.parseBlockSpec(door.block());
+                    T newLower = spec != null
+                            ? validator.resolve(spec.withMergedProperties(Map.of("facing", door.facing(), "half", "lower")))
+                            : null;
+                    T newUpper = spec != null
+                            ? validator.resolve(spec.withMergedProperties(Map.of("facing", door.facing(), "half", "upper")))
+                            : null;
+                    if (newLower != null && newUpper != null) {
+                        T floorBase = stateAt(staged, existingGrid, raisedX, y, raisedZ, maxCoord, validator);
+                        putIfInBounds(staged, x, y, z, maxCoord, floorBase);
+                        putIfInBounds(staged, x, y + 1, z, maxCoord, newLower);
+                        putIfInBounds(staged, x, y + 2, z, maxCoord, newUpper);
+
+                        if (!otherRaised && otherX >= 0 && otherX <= maxCoord && otherZ >= 0 && otherZ <= maxCoord) {
+                            boolean stepGroundSupported = y == 0
+                                    || isSolidAt(staged, existingGrid, otherX, y - 1, otherZ, maxCoord, validator);
+                            if (stepGroundSupported && !isSolidAt(staged, existingGrid, otherX, y, otherZ, maxCoord, validator)) {
+                                T stepSlab = validator.resolve("minecraft:stone_brick_slab[type=bottom]");
+                                putIfInBounds(staged, otherX, y, otherZ, maxCoord, stepSlab != null ? stepSlab : floorBase);
+                            }
+                            clearIfSolid(staged, existingGrid, otherX, y + 1, otherZ, maxCoord, validator);
+                            clearIfSolid(staged, existingGrid, otherX, y + 2, otherZ, maxCoord, validator);
+                        }
+                        continue;
+                    }
+                }
+
+                // Fallback when headroom/build cap prevents lifting the door: carve a 2-block-high vestibule
+                clearIfSolid(staged, existingGrid, raisedX, y, raisedZ, maxCoord, validator);
+                clearIfSolid(staged, existingGrid, raisedX, y + 1, raisedZ, maxCoord, validator);
+                if (otherRaised) {
+                    clearIfSolid(staged, existingGrid, otherX, y, otherZ, maxCoord, validator);
+                    clearIfSolid(staged, existingGrid, otherX, y + 1, otherZ, maxCoord, validator);
+                }
+                continue;
+            }
+
+            // Clear stray thin single-block obstructions immediately blocking a flat-floor doorway
+            clearStrayDoorObstruction(staged, existingGrid, ax, y, az, fx, fz, maxCoord, validator);
+            clearStrayDoorObstruction(staged, existingGrid, bx, y, bz, -fx, -fz, maxCoord, validator);
+        }
+    }
+
+    private static <T> boolean isRaisedFloorPlane(
+            Map<Long, BlockOp<T>> staged,
+            GridReader<T> existingGrid,
+            int tx, int ty, int tz,
+            int outX, int outZ,
+            int maxCoord,
+            BlockValidator<T> validator
+    ) {
+        if (tx < 0 || tx > maxCoord || ty < 0 || ty > maxCoord || tz < 0 || tz > maxCoord) {
+            return false;
+        }
+        if (!isSolidAt(staged, existingGrid, tx, ty, tz, maxCoord, validator)) {
+            return false;
+        }
+        if (isSolidAt(staged, existingGrid, tx, ty + 1, tz, maxCoord, validator)) {
+            return false;
+        }
+        int nextX = tx + outX;
+        int nextZ = tz + outZ;
+        return isSolidAt(staged, existingGrid, nextX, ty, nextZ, maxCoord, validator)
+                && !isSolidAt(staged, existingGrid, nextX, ty + 1, nextZ, maxCoord, validator);
+    }
+
+    private static <T> void clearStrayDoorObstruction(
+            Map<Long, BlockOp<T>> staged,
+            GridReader<T> existingGrid,
+            int tx, int ty, int tz,
+            int outX, int outZ,
+            int maxCoord,
+            BlockValidator<T> validator
+    ) {
+        if (tx < 0 || tx > maxCoord || ty < 0 || ty > maxCoord || tz < 0 || tz > maxCoord) {
+            return;
+        }
+        boolean blockedLow = isSolidAt(staged, existingGrid, tx, ty, tz, maxCoord, validator);
+        boolean blockedHigh = isSolidAt(staged, existingGrid, tx, ty + 1, tz, maxCoord, validator);
+        if (!blockedLow && !blockedHigh) {
+            return;
+        }
+        // Only carve when the cell beyond is open so we never tunnel into solid cliffs
+        boolean openBeyond = !isSolidAt(staged, existingGrid, tx + outX, ty, tz + outZ, maxCoord, validator)
+                && !isSolidAt(staged, existingGrid, tx + outX, ty + 1, tz + outZ, maxCoord, validator);
+        if (openBeyond) {
+            clearIfSolid(staged, existingGrid, tx, ty, tz, maxCoord, validator);
+            clearIfSolid(staged, existingGrid, tx, ty + 1, tz, maxCoord, validator);
+        }
+    }
+
+    private static <T> void clearIfSolid(
+            Map<Long, BlockOp<T>> staged,
+            GridReader<T> existingGrid,
+            int x, int y, int z,
+            int maxCoord,
+            BlockValidator<T> validator
+    ) {
+        if (x < 0 || x > maxCoord || y < 0 || y > maxCoord || z < 0 || z > maxCoord) {
+            return;
+        }
+        if (isSolidAt(staged, existingGrid, x, y, z, maxCoord, validator)) {
+            put(staged, x, y, z, validator.air());
+        }
+    }
+
+    private static <T> boolean isSolidAt(
+            Map<Long, BlockOp<T>> staged,
+            GridReader<T> existingGrid,
+            int x, int y, int z,
+            int maxCoord,
+            BlockValidator<T> validator
+    ) {
+        if (x < 0 || x > maxCoord || y < 0 || y > maxCoord || z < 0 || z > maxCoord) {
+            return false;
+        }
+        T st = stateAt(staged, existingGrid, x, y, z, maxCoord, validator);
+        return st != null && !validator.isAir(st);
+    }
+
+    private static <T> T stateAt(
+            Map<Long, BlockOp<T>> staged,
+            GridReader<T> existingGrid,
+            int x, int y, int z,
+            int maxCoord,
+            BlockValidator<T> validator
+    ) {
+        if (x < 0 || x > maxCoord || y < 0 || y > maxCoord || z < 0 || z > maxCoord) {
+            return validator.air();
+        }
+        BlockOp<T> pending = staged.get(pack(x, y, z));
+        if (pending != null) {
+            return pending.state();
+        }
+        return existingGrid != null ? existingGrid.read(x, y, z) : validator.air();
+    }
+
+    private static int[] facingVector(String facing) {
+        if (facing == null) {
+            return new int[]{0, 1};
+        }
+        return switch (facing.toLowerCase(java.util.Locale.ROOT)) {
+            case "north" -> new int[]{0, -1};
+            case "west" -> new int[]{-1, 0};
+            case "east" -> new int[]{1, 0};
+            default -> new int[]{0, 1};
+        };
     }
 
     private static <T> void rasterWindowRow(
