@@ -30,26 +30,6 @@ public final class ModBlocks {
                     .luminance(state -> state.get(NeuralChargerBlock.CHARGING) ? 10 : 0))
     );
 
-    public static final Block SCULK_GRID_BLOCK = registerBlock(
-            "sculk_grid_block",
-            new Block(FabricBlockSettings.create()
-                    .mapColor(MapColor.BLACK)
-                    .strength(-1.0f, 3600000.0f)
-                    .dropsNothing()
-                    .luminance(state -> 6)
-                    .sounds(BlockSoundGroup.SCULK))
-    );
-
-    public static final Block SCULK_GRID_BORDER = registerBlock(
-            "sculk_grid_border",
-            new Block(FabricBlockSettings.create()
-                    .mapColor(MapColor.CYAN)
-                    .strength(-1.0f, 3600000.0f)
-                    .dropsNothing()
-                    .luminance(state -> 10)
-                    .sounds(BlockSoundGroup.SCULK))
-    );
-
     public static final BlockEntityType<NeuralChargerBlockEntity> CHARGER_BLOCK_ENTITY = Registry.register(
             Registries.BLOCK_ENTITY_TYPE,
             new Identifier(NeuroLinkMod.MOD_ID, "neural_charger"),

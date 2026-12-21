@@ -2,12 +2,9 @@ package com.neurolink.mixin;
 
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
-import com.neurolink.logic.VirtualSpaceManager;
-import com.neurolink.registry.ModDimensions;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.registry.tag.DamageTypeTags;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -41,14 +38,6 @@ public abstract class PlayerEntityMixin {
         PlayerEntity self = (PlayerEntity) (Object) this;
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(self);
         if (comp.isProjecting() && !comp.isForwardingBodyDamage()) {
-            cir.setReturnValue(false);
-            return;
-        }
-        if ((comp.isDivingVirtualSpace()
-                || VirtualSpaceManager.isPendingDive(self.getUuid())
-                || self.getWorld().getRegistryKey().equals(ModDimensions.VIRTUAL_SPACE_WORLD))
-                && !comp.isForwardingBodyDamage()
-                && !source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
             cir.setReturnValue(false);
         }
     }

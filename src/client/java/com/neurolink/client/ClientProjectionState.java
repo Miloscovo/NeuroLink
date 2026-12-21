@@ -241,9 +241,7 @@ public final class ClientProjectionState {
             Entity cam = client.getCameraEntity() != null ? client.getCameraEntity() : client.player;
             client.world.playSound(cam.getX(), cam.getY(), cam.getZ(),
                     SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), SoundCategory.PLAYERS, 1.0f, 0.55f, false);
-            String keyLabel = ClientVirtualSpaceState.isInVirtualSpace(client)
-                    ? KeybindLabelFormatter.getNeuralDiveKeyLabel()
-                    : KeybindLabelFormatter.getActiveAbilityKeyLabel();
+            String keyLabel = KeybindLabelFormatter.getActiveAbilityKeyLabel();
             client.player.sendMessage(Text.translatable("message.neurolink.body_under_attack", keyLabel), true);
         }
     }

@@ -30,10 +30,6 @@ public final class KeybindLabelFormatter {
         String useKey();
 
         String attackOrUseKey();
-
-        default String neuralDiveKey() {
-            return "V";
-        }
     }
 
     private static final KeyLabelProvider DEFAULT_PROVIDER = new KeyLabelProvider() {
@@ -111,18 +107,6 @@ public final class KeybindLabelFormatter {
 
     public static String getSneakUseComboLabel() {
         return formatSpacedCombo(getSneakKeyLabel(), getUseKeyLabel());
-    }
-
-    public static String getNeuralDiveKeyLabel() {
-        return activeProvider.neuralDiveKey();
-    }
-
-    public static String getSneakDiveComboLabel() {
-        return formatPlusCombo(getSneakKeyLabel(), getNeuralDiveKeyLabel());
-    }
-
-    public static String getSneakAttackComboLabel() {
-        return formatPlusCombo(getSneakKeyLabel(), getAttackKeyLabel());
     }
 
     /**

@@ -3,12 +3,10 @@ package com.neurolink.item;
 import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.RemoteInteractBindings;
-import com.neurolink.logic.SpatialImprintRules;
 import net.minecraft.block.Block;
 import net.minecraft.client.item.TooltipContext;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -51,9 +49,6 @@ public class NeuralChipItem extends Item {
         String keyLabel = KeybindLabelFormatter.getActiveAbilityKeyLabel();
         String sneakAbilityCombo = KeybindLabelFormatter.getSneakAbilityComboLabel();
         String sneakUseCombo = KeybindLabelFormatter.getSneakUseComboLabel();
-        String diveKeyLabel = KeybindLabelFormatter.getNeuralDiveKeyLabel();
-        String attackKeyLabel = KeybindLabelFormatter.getAttackKeyLabel();
-        String useKeyLabel = KeybindLabelFormatter.getUseKeyLabel();
         Text desc = switch (chipType) {
             case REMOTE_PULL, PROJECTILE_TRACKING ->
                     Text.translatable("tooltip.neurolink." + chipType.id(), keyLabel);
@@ -63,37 +58,10 @@ public class NeuralChipItem extends Item {
                     Text.translatable("tooltip.neurolink." + chipType.id(), sneakAbilityCombo, keyLabel);
             case REMOTE_INTERACT ->
                     Text.translatable("tooltip.neurolink." + chipType.id(), keyLabel, sneakUseCombo);
-            case NEURAL_DIVE ->
-                    Text.translatable("tooltip.neurolink." + chipType.id(), diveKeyLabel);
-            case SPATIAL_IMPRINT ->
-                    Text.translatable("tooltip.neurolink." + chipType.id(), attackKeyLabel, useKeyLabel, sneakUseCombo);
             case DANGER_WARNING ->
                     Text.translatable("tooltip.neurolink." + chipType.id());
         };
         tooltip.add(desc.copy().formatted(Formatting.GRAY));
-
-        if (chipType == NeuralChipType.SPATIAL_IMPRINT && stack.hasNbt()) {
-            NbtCompound nbt = stack.getNbt();
-            if (nbt != null && nbt.getInt(SpatialImprintRules.NBT_IMPRINT_BLOCKS) > 0) {
-                int w = nbt.getInt(SpatialImprintRules.NBT_IMPRINT_WIDTH);
-                int h = nbt.getInt(SpatialImprintRules.NBT_IMPRINT_HEIGHT);
-                int d = nbt.getInt(SpatialImprintRules.NBT_IMPRINT_DEPTH);
-                int blocks = nbt.getInt(SpatialImprintRules.NBT_IMPRINT_BLOCKS);
-                String dim = nbt.getString(SpatialImprintRules.NBT_IMPRINT_DIM);
-                tooltip.add(Text.translatable("tooltip.neurolink.spatial_imprint_summary", w, h, d, blocks)
-                        .formatted(Formatting.AQUA));
-                if (!dim.isEmpty()) {
-                    tooltip.add(Text.translatable("tooltip.neurolink.spatial_imprint_dim", dim)
-                            .formatted(Formatting.DARK_AQUA));
-                }
-            } else {
-                tooltip.add(Text.translatable("tooltip.neurolink.spatial_imprint_empty")
-                        .formatted(Formatting.DARK_GRAY));
-            }
-        } else if (chipType == NeuralChipType.SPATIAL_IMPRINT) {
-            tooltip.add(Text.translatable("tooltip.neurolink.spatial_imprint_empty")
-                    .formatted(Formatting.DARK_GRAY));
-        }
 
         if (chipType == NeuralChipType.REMOTE_INTERACT) {
             List<RemoteInteractBindings.BoundTarget> bindings = RemoteInteractBindings.readBindings(stack);

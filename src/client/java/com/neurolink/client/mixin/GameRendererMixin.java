@@ -58,7 +58,6 @@ public abstract class GameRendererMixin {
             return;
         }
         double offset = ClientProjectionState.getTransitionFovOffset()
-                + com.neurolink.client.ClientVirtualSpaceTransition.getTransitionFovOffset()
                 + MobFirstPersonHandRenderer.getBowDrawFovOffset(this.client, tickDelta);
         if (Math.abs(offset) > 1.0E-4) {
             double adjusted = Math.max(30.0, Math.min(150.0, cir.getReturnValue() + offset));

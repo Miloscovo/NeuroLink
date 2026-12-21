@@ -76,8 +76,7 @@ public final class NeuroLinkConfigManager {
                 currentLocal.energy(),
                 currentLocal.overload(),
                 currentLocal.abilities(),
-                updatedClient,
-                currentLocal.aiBuilder()
+                updatedClient
         );
         return saveLocal(nextLocal);
     }

@@ -1,15 +1,12 @@
 package com.neurolink.client.hud;
 
 import com.neurolink.client.ClientOperationHandler;
-import com.neurolink.client.ClientSpatialImprintHandler;
-import com.neurolink.client.ClientVirtualSpaceState;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.entity.TelekineticToolEntity;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.NeuralEnergyRules;
-import com.neurolink.logic.SpatialImprintRules.SelectionBox;
 import com.neurolink.logic.TelekineticOperationConstants;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -101,52 +98,11 @@ public final class LeftTelemetryPanelRenderer {
             maxRowW = Math.max(maxRowW, standbyRowW);
         }
 
-        boolean inVirtualSpace = ClientVirtualSpaceState.isInVirtualSpace(client);
-        Text virtualBannerText = null;
-        int virtualAccent = ArDrawHelper.COLOR_CYAN;
-        if (inVirtualSpace) {
-            virtualBannerText = Text.translatable("hud.neurolink.virtual_space_status");
-            maxRowW = Math.max(maxRowW, 12 + Math.round(tr.getWidth(virtualBannerText) * SUB_TEXT_SCALE));
-        } else if (ClientSpatialImprintHandler.hasActiveSelection()) {
-            SelectionBox box = ClientSpatialImprintHandler.getPreviewBox();
-            boolean validSel = ClientSpatialImprintHandler.isPreviewBoxValid(client);
-            boolean holdingScanner = ClientSpatialImprintHandler.isHoldingScannerInMainHand(client);
-            virtualAccent = !validSel
-                    ? ArDrawHelper.COLOR_RED_ALERT
-                    : (holdingScanner ? ArDrawHelper.COLOR_CYAN : ArDrawHelper.COLOR_CYAN_DIM);
-            if (box != null) {
-                if (!holdingScanner) {
-                    virtualBannerText = Text.translatable(
-                            "hud.neurolink.imprint_selection_paused",
-                            box.width(), box.height(), box.depth()
-                    );
-                } else {
-                    boolean p2Locked = ClientSpatialImprintHandler.getCornerP2() != null;
-                    virtualBannerText = p2Locked
-                            ? Text.translatable(
-                                    "hud.neurolink.imprint_selection_locked",
-                                    box.width(), box.height(), box.depth(),
-                                    KeybindLabelFormatter.getSneakUseComboLabel()
-                            )
-                            : Text.translatable(
-                                    "hud.neurolink.imprint_selection_live",
-                                    box.width(), box.height(), box.depth(),
-                                    KeybindLabelFormatter.getUseKeyLabel()
-                            );
-                }
-                maxRowW = Math.max(maxRowW, 12 + Math.round(tr.getWidth(virtualBannerText) * SUB_TEXT_SCALE));
-            }
-        }
-
-        int panelW = MathHelper.clamp(maxRowW, 126, (hasActiveTool || hasStandbyTool || virtualBannerText != null) ? 212 : 184);
-        int virtualPanelW = inVirtualSpace && virtualBannerText != null
-                ? Math.min(panelW, 12 + Math.round(tr.getWidth(virtualBannerText) * SUB_TEXT_SCALE))
-                : panelW;
+        int panelW = MathHelper.clamp(maxRowW, 126, (hasActiveTool || hasStandbyTool) ? 212 : 184);
         int panelH = 34;
-        int toolPanelH = (!inVirtualSpace && hasActiveTool) ? 32 : ((!inVirtualSpace && hasStandbyTool) ? 16 : 0);
+        int toolPanelH = hasActiveTool ? 32 : (hasStandbyTool ? 16 : 0);
         int subModulesH = toolPanelH > 0 ? (4 + toolPanelH) : 0;
-        int virtualPanelH = virtualBannerText != null ? 15 : 0;
-        int totalStackH = panelH + subModulesH + (virtualPanelH > 0 ? (4 + virtualPanelH) : 0);
+        int totalStackH = panelH + subModulesH;
 
         boolean animating = bootProgress < 0.999f;
         int scissorBottom = PANEL_Y + Math.max(6, Math.round(totalStackH * bootProgress));
@@ -200,12 +156,12 @@ public final class LeftTelemetryPanelRenderer {
             );
 
             // Active or undeployed standby Telekinetic Operation sub-module directly below main panel
-            if (!inVirtualSpace && hasActiveTool) {
+            if (hasActiveTool) {
                 renderActiveToolModule(
                         context, tr, toolStack, toolOverload, toolRecallText, toolMetaText,
                         PANEL_X, PANEL_Y + panelH + 4, panelW, toolPanelH
                 );
-            } else if (!inVirtualSpace && hasStandbyTool) {
+            } else if (hasStandbyTool) {
                 int standbyAccent = iface.supportsProjection()
                         ? ArDrawHelper.COLOR_AMETHYST_BRIGHT
                         : ArDrawHelper.COLOR_CYAN;
@@ -215,11 +171,6 @@ public final class LeftTelemetryPanelRenderer {
                         standbyDeployText, standbyAccent,
                         PANEL_X, PANEL_Y + panelH + 4, panelW, toolPanelH
                 );
-            }
-
-            if (virtualBannerText != null) {
-                int vy = PANEL_Y + panelH + subModulesH + 4;
-                renderCompactBannerModule(context, tr, virtualBannerText, virtualAccent, PANEL_X, vy, virtualPanelW, virtualPanelH);
             }
 
             if (animating) {
@@ -303,28 +254,6 @@ public final class LeftTelemetryPanelRenderer {
                 context, x + 6, y + 24, w - 12, 3,
                 10, olSegs, accent, ArDrawHelper.COLOR_SEG_EMPTY
         );
-    }
-
-    private static void renderCompactBannerModule(
-            DrawContext context,
-            TextRenderer tr,
-            Text label,
-            int accent,
-            int x,
-            int y,
-            int w,
-            int h
-    ) {
-        ArDrawHelper.drawPixelChamferedPanel(
-                context, x, y, w, h,
-                4, 0, 4, 0,
-                ArDrawHelper.COLOR_BG_SUB,
-                accent
-        );
-        context.fill(x + 1, y + 4, x + 3, y + h - 1, ArDrawHelper.hudColor(accent));
-        float avail = Math.max(24.0f, w - 12.0f);
-        float scale = ArDrawHelper.computeFittedScale(tr, label, avail, SUB_TEXT_SCALE);
-        ArDrawHelper.drawScaledText(context, tr, label, x + 6.0f, y + 4.0f + (SUB_TEXT_SCALE - scale) * 4.0f, scale, accent);
     }
 
     private static int resolveEnergyColor(int energy, int maxEnergy) {

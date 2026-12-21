@@ -1,9 +1,7 @@
 package com.neurolink.mixin;
 
 import com.neurolink.component.ModComponents;
-import com.neurolink.logic.VirtualSpaceManager;
 import net.minecraft.network.packet.c2s.play.*;
-import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -34,17 +32,9 @@ public abstract class ServerPlayNetworkHandlerMixin {
         return player != null && ModComponents.PLAYER_NEURAL.get(player).isProjecting();
     }
 
-    private boolean neurolink$isInVirtualSpace() {
-        return player != null && VirtualSpaceManager.isInVirtualSpace(player);
-    }
-
-    private boolean neurolink$isPendingExit() {
-        return player != null && VirtualSpaceManager.isPendingExit(player.getUuid());
-    }
-
     @Inject(method = "tick", at = @At("HEAD"))
     private void neurolink$resetFloatingTicks(CallbackInfo ci) {
-        if (neurolink$isProjecting() || neurolink$isPendingExit()) {
+        if (neurolink$isProjecting()) {
             this.floating = false;
             this.floatingTicks = 0;
         }
@@ -57,17 +47,6 @@ public abstract class ServerPlayNetworkHandlerMixin {
             this.floatingTicks = 0;
             this.syncWithPlayerPosition();
             ci.cancel();
-            return;
-        }
-        if (neurolink$isPendingExit()) {
-            if (packet.changesLook()) {
-                player.setYaw(packet.getYaw(player.getYaw()));
-                player.setPitch(packet.getPitch(player.getPitch()));
-            }
-            this.floating = false;
-            this.floatingTicks = 0;
-            this.syncWithPlayerPosition();
-            ci.cancel();
         }
     }
 
@@ -75,15 +54,6 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void neurolink$blockPlayerAction(PlayerActionC2SPacket packet, CallbackInfo ci) {
         if (neurolink$isProjecting()) {
             ci.cancel();
-            return;
-        }
-        if (neurolink$isInVirtualSpace()) {
-            PlayerActionC2SPacket.Action action = packet.getAction();
-            if (action == PlayerActionC2SPacket.Action.DROP_ITEM
-                    || action == PlayerActionC2SPacket.Action.DROP_ALL_ITEMS) {
-                player.currentScreenHandler.syncState();
-                ci.cancel();
-            }
         }
     }
 
@@ -118,12 +88,6 @@ public abstract class ServerPlayNetworkHandlerMixin {
     @Inject(method = "onClickSlot", at = @At("HEAD"), cancellable = true)
     private void neurolink$restrictInventoryClicks(ClickSlotC2SPacket packet, CallbackInfo ci) {
         if (neurolink$isProjecting()) {
-            ci.cancel();
-            return;
-        }
-        if (neurolink$isInVirtualSpace()
-                && (packet.getActionType() == SlotActionType.THROW || packet.getSlot() == -999)) {
-            player.currentScreenHandler.syncState();
             ci.cancel();
         }
     }

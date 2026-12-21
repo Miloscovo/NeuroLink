@@ -8,10 +8,8 @@ import com.neurolink.logic.ProjectileTrackingManager;
 import com.neurolink.logic.RemoteInteractManager;
 import com.neurolink.logic.TelekinesisPullManager;
 import com.neurolink.logic.TelekineticOperationManager;
-import com.neurolink.logic.VirtualSpaceManager;
 import com.neurolink.network.ModNetworking;
 import com.neurolink.registry.ModBlocks;
-import com.neurolink.registry.ModDimensions;
 import com.neurolink.registry.ModEntities;
 import com.neurolink.registry.ModItems;
 import com.neurolink.registry.ModRecipes;
@@ -30,31 +28,23 @@ public class NeuroLinkMod implements ModInitializer {
     public static final String MOD_ID = "neurolink";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-    private static void reloadFurnishings() {
-        com.neurolink.logic.aibuild.Furnishings.reload(
-                NeuroLinkConfigManager.getDefaultConfigPath().resolveSibling("neurolink/furnishings"));
-    }
-
     @Override
     public void onInitialize() {
         NeuroLinkConfigManager.loadLocal();
         ModItems.register();
         ModBlocks.register();
-        ModDimensions.register();
         ModEntities.register();
         ModRecipes.register();
         ModScreenHandlers.register();
         ModNetworking.registerServerReceivers();
         NeuralChargerBlock.registerEvents();
         NeuralProjectionManager.registerEvents();
-        VirtualSpaceManager.registerEvents();
         TelekinesisPullManager.registerEvents();
         TelekineticOperationManager.registerEvents();
         RemoteInteractManager.registerEvents();
         ProjectileTrackingManager.registerEvents();
         NeuralInterfaceScreenHandler.setEquipmentChangeListener(player -> {
             NeuralProjectionManager.onEquipmentChanged(player);
-            VirtualSpaceManager.onEquipmentChanged(player);
             RemoteInteractManager.onEquipmentChanged(player);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
@@ -62,10 +52,8 @@ public class NeuroLinkMod implements ModInitializer {
                         handler.player, NeuroLinkConfigManager.getLocal().toServerSyncSnapshot()
                 ))
         );
-        ServerLifecycleEvents.SERVER_STARTED.register(server->reloadFurnishings());
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) -> {
             NeuroLinkConfig reloaded = NeuroLinkConfigManager.loadLocal();
-            reloadFurnishings();
             ModNetworking.broadcastConfigSync(server, reloaded.toServerSyncSnapshot());
         });
         LOGGER.info("NeuroLink initialized.");

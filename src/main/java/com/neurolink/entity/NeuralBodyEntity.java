@@ -4,7 +4,6 @@ import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.logic.NeuralProjectionRules;
-import com.neurolink.logic.VirtualSpaceManager;
 import com.neurolink.network.ModNetworking;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
@@ -229,8 +228,7 @@ public class NeuralBodyEntity extends PathAwareEntity {
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(owner);
         boolean validProjection = comp.isProjecting() && this.getUuid().equals(comp.getBodyEntityUuid());
-        boolean validDive = comp.isDivingVirtualSpace() && this.getUuid().equals(comp.getDiveBodyEntityUuid());
-        if (!validProjection && !validDive) {
+        if (!validProjection) {
             this.discard();
             return;
         }
@@ -283,11 +281,7 @@ public class NeuralBodyEntity extends PathAwareEntity {
             ModNetworking.sendBodyAttackAlert(owner, 60);
 
             if (!owner.isAlive()) {
-                if (comp.isDivingVirtualSpace()) {
-                    VirtualSpaceManager.exitVirtualSpace(owner, true, false);
-                } else {
-                    NeuralProjectionManager.disconnectProjection(owner, false);
-                }
+                NeuralProjectionManager.disconnectProjection(owner, false);
             }
         }
         return damaged;
@@ -305,12 +299,7 @@ public class NeuralBodyEntity extends PathAwareEntity {
             getOwnerUuid().ifPresent(uuid -> {
                 ServerPlayerEntity owner = serverWorld.getServer().getPlayerManager().getPlayer(uuid);
                 if (owner != null) {
-                    PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(owner);
-                    if (comp.isDivingVirtualSpace()) {
-                        VirtualSpaceManager.exitVirtualSpace(owner, false, false);
-                    } else {
-                        NeuralProjectionManager.disconnectProjection(owner, false);
-                    }
+                    NeuralProjectionManager.disconnectProjection(owner, false);
                 }
             });
         }

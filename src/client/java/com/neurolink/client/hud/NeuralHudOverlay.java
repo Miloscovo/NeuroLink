@@ -2,7 +2,6 @@ package com.neurolink.client.hud;
 
 import com.neurolink.client.ClientOperationHandler;
 import com.neurolink.client.ClientProjectionState;
-import com.neurolink.client.ClientVirtualSpaceState;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.config.NeuroLinkConfigManager;
@@ -94,10 +93,9 @@ public final class NeuralHudOverlay {
         boolean enableArHud = NeuroLinkConfigManager.getActive().client().enableArHud();
         float activeOverload = projecting ? ClientProjectionState.getOverload() : ClientOperationHandler.getOperationOverload();
         boolean highOverload = activeOverload >= 75.0f;
-        boolean inVirtualSpace = ClientVirtualSpaceState.isInVirtualSpace(client);
         boolean outOfRange = projecting && ClientProjectionState.getSignalRatio() > NeuralHudMath.SIGNAL_CRITICAL_RATIO;
-        int bodyAttackTicks = (projecting || inVirtualSpace) ? ClientProjectionState.getBodyAttackAlertTicks() : 0;
-        boolean backlashCooldown = !inVirtualSpace && !client.player.isSpectator() && comp.getProjectionCooldownTicks() > 0;
+        int bodyAttackTicks = projecting ? ClientProjectionState.getBodyAttackAlertTicks() : 0;
+        boolean backlashCooldown = !client.player.isSpectator() && comp.getProjectionCooldownTicks() > 0;
         boolean alertActive = highOverload || outOfRange || bodyAttackTicks > 0 || backlashCooldown;
 
         if (!enableArHud) {
@@ -169,20 +167,11 @@ public final class NeuralHudOverlay {
         }
 
         if (enableArHud && isEquipped) {
-            if (!projecting && !inVirtualSpace) {
+            if (!projecting) {
                 ProjectileTrackingHudRenderer.render(context, client, tr, width, height);
                 DangerWarningHudRenderer.render(context, client, tr, equipped, width, height);
-                SpatialSelectionHudRenderer.render(context, client, tr, width, height);
-                com.neurolink.client.render.SpatialImprintVfxRenderer.renderCasterHud(context, client, tr, width, height);
             } else {
                 DangerWarningHudRenderer.reset();
-            }
-            if (!projecting) {
-                if (inVirtualSpace) {
-                    SpatialSelectionHudRenderer.render(context, client, tr, width, height);
-                    AiBuildHudRenderer.render(context, client, tr, width, height);
-                }
-                com.neurolink.client.ClientVirtualSpaceTransition.renderHud(context, client, tr, width, height);
             }
             CrosshairArRenderer.render(context, client, tr, comp, equipped, width, height, tickDelta);
         }

@@ -1,7 +1,6 @@
 package com.neurolink.client.hud;
 
 import com.neurolink.client.ClientProjectionState;
-import com.neurolink.client.ClientVirtualSpaceState;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.DangerWarningRules;
 import com.neurolink.logic.DangerWarningRules.AggregatedArc;
@@ -110,8 +109,7 @@ public final class DangerWarningHudRenderer {
                 hasChip,
                 energy,
                 client.player.isSpectator(),
-                ClientProjectionState.isProjecting(),
-                ClientVirtualSpaceState.isInVirtualSpace(client)
+                ClientProjectionState.isProjecting()
         );
         if (!active) {
             reset();
@@ -156,12 +154,8 @@ public final class DangerWarningHudRenderer {
 
         int cx = width / 2;
         int cy = height / 2;
-        boolean bottomPillVisible = SpatialSelectionHudRenderer.isPillVisible(client);
 
         for (AggregatedArc arc : arcs) {
-            if (DangerWarningRules.shouldSkipArcForBottomPill(arc.relativeAngleDeg(), bottomPillVisible)) {
-                continue;
-            }
             drawThreatArc(context, cx, cy, arc, now);
         }
 

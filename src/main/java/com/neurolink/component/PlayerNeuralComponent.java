@@ -35,19 +35,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
     private ItemStack activeToolStack = ItemStack.EMPTY;
     private UUID activeToolEntityUuid = null;
 
-    // Virtual Space neural dive persistence
-    private boolean divingVirtualSpace = false;
-    private String diveReturnDim = "";
-    private double diveReturnX = 0.0;
-    private double diveReturnY = 0.0;
-    private double diveReturnZ = 0.0;
-    private float diveReturnYaw = 0.0f;
-    private float diveReturnPitch = 0.0f;
-    private UUID diveBodyEntityUuid = null;
-    private boolean diveWasAllowFlying = false;
-    private boolean diveWasFlying = false;
-    private int virtualSpaceSlot = -1;
-
     // Server-side transient bypass flag when forwarding damage from NeuralBodyEntity
     private transient boolean forwardingBodyDamage = false;
     // Client-side appearance cache replicated to non-owner observers for 3D headgear rendering
@@ -56,10 +43,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
 
     public PlayerNeuralComponent(PlayerEntity player) {
         this.player = player;
-    }
-
-    public void switchVirtualSlot(int slot) {
-        if (divingVirtualSpace && slot>=0) virtualSpaceSlot=slot;
     }
 
     public ItemStack getEquippedInterface() {
@@ -252,88 +235,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
         this.lastSignalRatio = 0.0;
     }
 
-    public boolean isDivingVirtualSpace() {
-        return divingVirtualSpace;
-    }
-
-    public String getDiveReturnDim() {
-        return diveReturnDim;
-    }
-
-    public double getDiveReturnX() {
-        return diveReturnX;
-    }
-
-    public double getDiveReturnY() {
-        return diveReturnY;
-    }
-
-    public double getDiveReturnZ() {
-        return diveReturnZ;
-    }
-
-    public float getDiveReturnYaw() {
-        return diveReturnYaw;
-    }
-
-    public float getDiveReturnPitch() {
-        return diveReturnPitch;
-    }
-
-    public UUID getDiveBodyEntityUuid() {
-        return diveBodyEntityUuid;
-    }
-
-    public boolean wasDiveAllowFlying() {
-        return diveWasAllowFlying;
-    }
-
-    public boolean wasDiveFlying() {
-        return diveWasFlying;
-    }
-
-    public int getVirtualSpaceSlot() {
-        return virtualSpaceSlot;
-    }
-
-    public void beginVirtualDive(
-            String returnDim,
-            double x,
-            double y,
-            double z,
-            float yaw,
-            float pitch,
-            UUID bodyUuid,
-            boolean wasAllowFlying,
-            boolean wasFlying,
-            int slotIndex
-    ) {
-        this.divingVirtualSpace = true;
-        this.diveReturnDim = returnDim == null ? "" : returnDim;
-        this.diveReturnX = x;
-        this.diveReturnY = y;
-        this.diveReturnZ = z;
-        this.diveReturnYaw = yaw;
-        this.diveReturnPitch = pitch;
-        this.diveBodyEntityUuid = bodyUuid;
-        this.diveWasAllowFlying = wasAllowFlying;
-        this.diveWasFlying = wasFlying;
-        this.virtualSpaceSlot = slotIndex;
-    }
-
-    public void clearVirtualDiveState() {
-        this.divingVirtualSpace = false;
-        this.diveReturnDim = "";
-        this.diveReturnX = 0.0;
-        this.diveReturnY = 0.0;
-        this.diveReturnZ = 0.0;
-        this.diveReturnYaw = 0.0f;
-        this.diveReturnPitch = 0.0f;
-        this.diveBodyEntityUuid = null;
-        this.diveWasAllowFlying = false;
-        this.diveWasFlying = false;
-    }
-
     public void copyFromRespawn(PlayerNeuralComponent original, boolean lossless, boolean keepInventory) {
         if (lossless || keepInventory) {
             this.equippedInterface = original.equippedInterface.copy();
@@ -345,8 +246,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
             this.activeToolEntityUuid = null;
         }
         clearProjectionTransientState();
-        clearVirtualDiveState();
-        this.virtualSpaceSlot = original.virtualSpaceSlot;
         this.overload = 0.0;
         this.projectionCooldownTicks = 0;
         this.bodyAttackAlertTicks = 0;
@@ -418,18 +317,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
             this.activeToolStack = ItemStack.EMPTY;
         }
         this.activeToolEntityUuid = tag.containsUuid("ActiveToolUuid") ? tag.getUuid("ActiveToolUuid") : null;
-
-        this.divingVirtualSpace = tag.getBoolean("DivingVirtualSpace");
-        this.diveReturnDim = tag.getString("DiveReturnDim");
-        this.diveReturnX = tag.getDouble("DiveReturnX");
-        this.diveReturnY = tag.getDouble("DiveReturnY");
-        this.diveReturnZ = tag.getDouble("DiveReturnZ");
-        this.diveReturnYaw = tag.getFloat("DiveReturnYaw");
-        this.diveReturnPitch = tag.getFloat("DiveReturnPitch");
-        this.diveBodyEntityUuid = tag.containsUuid("DiveBodyUuid") ? tag.getUuid("DiveBodyUuid") : null;
-        this.diveWasAllowFlying = tag.getBoolean("DiveWasAllowFlying");
-        this.diveWasFlying = tag.getBoolean("DiveWasFlying");
-        this.virtualSpaceSlot = tag.contains("VirtualSpaceSlot", NbtElement.INT_TYPE) ? tag.getInt("VirtualSpaceSlot") : -1;
     }
 
     @Override
@@ -458,24 +345,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
         }
         if (this.activeToolEntityUuid != null) {
             tag.putUuid("ActiveToolUuid", this.activeToolEntityUuid);
-        }
-
-        tag.putBoolean("DivingVirtualSpace", this.divingVirtualSpace);
-        if (!this.diveReturnDim.isEmpty()) {
-            tag.putString("DiveReturnDim", this.diveReturnDim);
-            tag.putDouble("DiveReturnX", this.diveReturnX);
-            tag.putDouble("DiveReturnY", this.diveReturnY);
-            tag.putDouble("DiveReturnZ", this.diveReturnZ);
-            tag.putFloat("DiveReturnYaw", this.diveReturnYaw);
-            tag.putFloat("DiveReturnPitch", this.diveReturnPitch);
-        }
-        if (this.diveBodyEntityUuid != null) {
-            tag.putUuid("DiveBodyUuid", this.diveBodyEntityUuid);
-        }
-        tag.putBoolean("DiveWasAllowFlying", this.diveWasAllowFlying);
-        tag.putBoolean("DiveWasFlying", this.diveWasFlying);
-        if (this.virtualSpaceSlot >= 0) {
-            tag.putInt("VirtualSpaceSlot", this.virtualSpaceSlot);
         }
     }
 }

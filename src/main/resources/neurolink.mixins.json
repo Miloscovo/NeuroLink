@@ -6,7 +6,6 @@
     "ActiveTargetGoalMixin",
     "BlazeEntityAccessor",
     "CreeperEntityAccessor",
-    "DimensionOptionsRegistryHolderMixin",
     "EntityIsolationMixin",
     "ForgingScreenHandlerCanUseMixin",
     "GuardianEntityAccessor",
@@ -22,15 +21,7 @@
     "SpellcastingIllagerEntityAccessor",
     "TrapdoorBlockAccessor",
     "TridentEntityAccessor",
-    "VexEntityAccessor",
-    "VirtualSpaceExplosionMixin",
-    "VirtualSpaceFireBlockMixin",
-    "VirtualSpaceFlowableFluidMixin",
-    "VirtualSpaceInteractionManagerMixin",
-    "VirtualSpaceLavaFluidMixin",
-    "VirtualSpaceServerPlayerMixin",
-    "VirtualSpaceTntBlockMixin",
-    "VirtualSpaceWorldSafetyMixin"
+    "VexEntityAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

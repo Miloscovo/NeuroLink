@@ -24,7 +24,6 @@ repositories {
 
 loom {
     splitEnvironmentSourceSets()
-    accessWidenerPath = file("src/main/resources/neurolink.accesswidener")
 
     mods {
         "neurolink" {
@@ -54,10 +53,6 @@ dependencies {
 processResources {
     inputs.property "version", project.version
 
-    from('examples/blueprints') {
-        into 'assets/neurolink/blueprints'
-    }
-
     filesMatching("fabric.mod.json") {
         expand "version": project.version
     }
@@ -79,13 +74,6 @@ java {
 }
 
 jar {
-    exclude 'smoke/**', '**/JournalSmoke*.class'
-    doFirst {
-        def descriptor = new File(sourceSets.main.output.resourcesDir, 'fabric.mod.json')
-        if (descriptor.getText('UTF-8').contains('smoke.')) {
-            throw new GradleException('Integration test entrypoint found in release metadata')
-        }
-    }
     from("LICENSE") {
         rename { "${it}_${project.base.archivesName.get()}" }
     }

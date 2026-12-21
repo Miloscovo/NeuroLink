@@ -218,70 +218,24 @@ class NeuroLinkConfigTest {
     }
 
     @Test
-    void aiBuilderConfigDefaultsClampUrlResolutionAndNeverSyncsOverWire() {
-        NeuroLinkConfig.AiBuilderConfig def = NeuroLinkConfig.DEFAULTS.aiBuilder();
-        assertTrue(def.enabled());
-        assertEquals("https://api.openai.com/v1", def.apiBaseUrl());
-        assertEquals("https://api.openai.com/v1/chat/completions", def.resolvedCompletionsUrl());
-        assertEquals("", def.apiKey());
-        assertEquals("gpt-4o-mini", def.model());
-        assertEquals(45, def.timeoutSeconds());
-        assertEquals(24, def.maxBuildSize());
-        assertEquals(80, def.maxPrimitivesPerRequest());
-        assertEquals(12000, def.maxBlocksPerBuild());
-        assertEquals(32, def.blocksPerTick());
-        assertEquals(10, def.cooldownSeconds());
-        assertEquals(80, def.energyCost());
-        assertFalse(def.hasUsableAuth());
-
-        String dirty = """
+    void removedLegacySectionsAreStrippedWithWarningsOnLoad() {
+        String legacy = """
                 {
+                  "abilities": {
+                    "remotePullMaxRange": 20.0,
+                    "virtualSpaceRadius": 160
+                  },
                   "aiBuilder": {
                     "enabled": true,
-                    "apiBaseUrl": "http://localhost:11434/v1/",
-                    "apiKey": "",
-                    "model": "qwen2.5-coder:14b",
-                    "timeoutSeconds": 999,
-                    "maxBuildSize": 2,
-                    "maxPrimitivesPerRequest": 500,
-                    "maxBlocksPerBuild": 10,
-                    "blocksPerTick": 9999,
-                    "cooldownSeconds": -5,
-                    "energyCost": 5000
+                    "apiKey": "sk-legacy"
                   }
                 }
                 """;
-        NeuroLinkConfig.ParseResult parsed = NeuroLinkConfig.parseJson(dirty);
+        NeuroLinkConfig.ParseResult parsed = NeuroLinkConfig.parseJson(legacy);
         assertTrue(parsed.modified());
-        NeuroLinkConfig.AiBuilderConfig ai = parsed.config().aiBuilder();
-        assertEquals("http://localhost:11434/v1/chat/completions", ai.resolvedCompletionsUrl());
-        assertTrue(ai.isLocalEndpoint());
-        assertTrue(ai.hasUsableAuth());
-        assertEquals(120, ai.timeoutSeconds());
-        assertEquals(4, ai.maxBuildSize());
-        assertEquals(256, ai.maxPrimitivesPerRequest());
-        assertEquals(64, ai.maxBlocksPerBuild());
-        assertEquals(512, ai.blocksPerTick());
-        assertEquals(0, ai.cooldownSeconds());
-        assertEquals(1000, ai.energyCost());
-
-        NeuroLinkConfig.AiBuilderConfig alreadyComplete = new NeuroLinkConfig.AiBuilderConfig(
-                true, "https://example.com/custom/chat/completions/", "sk-secret", "m", 30, 24, 80, 12000, 32, 10, 80
-        );
-        assertEquals("https://example.com/custom/chat/completions", alreadyComplete.resolvedCompletionsUrl());
-        assertFalse(alreadyComplete.isLocalEndpoint());
-        assertTrue(alreadyComplete.hasUsableAuth());
-
-        // Sync snapshot must keep local aiBuilder untouched (never overwriting with server secret)
-        NeuroLinkConfig localWithSecret = new NeuroLinkConfig(
-                NeuroLinkConfig.InterfacesConfig.DEFAULTS,
-                NeuroLinkConfig.EnergyConfig.DEFAULTS,
-                NeuroLinkConfig.OverloadConfig.DEFAULTS,
-                NeuroLinkConfig.AbilitiesConfig.DEFAULTS,
-                NeuroLinkConfig.ClientConfig.DEFAULTS,
-                alreadyComplete
-        );
-        NeuroLinkConfig synced = localWithSecret.withServerSync(NeuroLinkConfig.DEFAULTS.toServerSyncSnapshot());
-        assertEquals("sk-secret", synced.aiBuilder().apiKey());
+        assertTrue(parsed.warnings().stream().anyMatch(w -> w.contains("abilities.virtualSpaceRadius")));
+        assertTrue(parsed.warnings().stream().anyMatch(w -> w.contains("root.aiBuilder")));
+        assertFalse(parsed.config().toJson().contains("aiBuilder"));
+        assertFalse(parsed.config().toJson().contains("virtualSpaceRadius"));
     }
 }

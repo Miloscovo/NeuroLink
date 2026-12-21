@@ -29,7 +29,6 @@ public final class DangerWarningRules {
 
     public static final double CLUSTER_MERGE_ANGLE_DEG = 30.0;
     public static final int MAX_THREAT_ARCS = 4;
-    public static final double BOTTOM_PILL_SKIP_MIN_ABS_ANGLE_DEG = 155.0;
     public static final long SOUND_COOLDOWN_MS = 1500L;
 
     public enum ThreatLevel {
@@ -103,10 +102,9 @@ public final class DangerWarningRules {
             boolean hasChip,
             int energy,
             boolean spectator,
-            boolean projecting,
-            boolean inVirtualSpace
+            boolean projecting
     ) {
-        return hasInterface && hasChip && energy > 0 && !spectator && !projecting && !inVirtualSpace;
+        return hasInterface && hasChip && energy > 0 && !spectator && !projecting;
     }
 
     /**
@@ -353,11 +351,6 @@ public final class DangerWarningRules {
             result.add(new AggregatedArc(c.anchorAngleDeg, c.level, c.nearestDistance, c.count));
         }
         return result;
-    }
-
-    public static boolean shouldSkipArcForBottomPill(double relativeAngleDeg, boolean bottomPillVisible) {
-        return bottomPillVisible
-                && Math.abs(normalizeAngleDeg(relativeAngleDeg)) >= BOTTOM_PILL_SKIP_MIN_ABS_ANGLE_DEG;
     }
 
     public static SoundCueResult evaluateSoundCue(

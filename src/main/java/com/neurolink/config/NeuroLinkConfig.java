@@ -12,36 +12,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Immutable NeuroLink configuration model organized into six sections, with pure JSON parsing,
- * missing-field completion, safe bounds clamping, and server gameplay snapshot serialization
- * (server-only {@code aiBuilder} credentials are never synchronized to clients).
+ * Immutable NeuroLink configuration model organized into five sections, with pure JSON parsing,
+ * missing-field completion, safe bounds clamping, and server gameplay snapshot serialization.
  */
 public record NeuroLinkConfig(
         InterfacesConfig interfaces,
         EnergyConfig energy,
         OverloadConfig overload,
         AbilitiesConfig abilities,
-        ClientConfig client,
-        AiBuilderConfig aiBuilder
+        ClientConfig client
 ) {
     public static final NeuroLinkConfig DEFAULTS = new NeuroLinkConfig(
             InterfacesConfig.DEFAULTS,
             EnergyConfig.DEFAULTS,
             OverloadConfig.DEFAULTS,
             AbilitiesConfig.DEFAULTS,
-            ClientConfig.DEFAULTS,
-            AiBuilderConfig.DEFAULTS
+            ClientConfig.DEFAULTS
     );
-
-    public NeuroLinkConfig(
-            InterfacesConfig interfaces,
-            EnergyConfig energy,
-            OverloadConfig overload,
-            AbilitiesConfig abilities,
-            ClientConfig client
-    ) {
-        this(interfaces, energy, overload, abilities, client, AiBuilderConfig.DEFAULTS);
-    }
 
     private static final Gson GSON = new GsonBuilder()
             .setPrettyPrinting()
@@ -54,7 +41,6 @@ public record NeuroLinkConfig(
         overload = overload != null ? overload.sanitized() : OverloadConfig.DEFAULTS;
         abilities = abilities != null ? abilities.sanitized() : AbilitiesConfig.DEFAULTS;
         client = client != null ? client.sanitized() : ClientConfig.DEFAULTS;
-        aiBuilder = aiBuilder != null ? aiBuilder.sanitized() : AiBuilderConfig.DEFAULTS;
     }
 
     public NeuroLinkConfig withServerSync(ServerSyncSnapshot snapshot) {
@@ -66,8 +52,7 @@ public record NeuroLinkConfig(
                 snapshot.energy(),
                 snapshot.overload(),
                 snapshot.abilities(),
-                this.client,
-                this.aiBuilder
+                this.client
         );
     }
 
@@ -82,7 +67,6 @@ public record NeuroLinkConfig(
         root.add("overload", overload.toJson());
         root.add("abilities", abilities.toJson());
         root.add("client", client.toJson());
-        root.add("aiBuilder", aiBuilder.toJson());
         return GSON.toJson(root) + System.lineSeparator();
     }
 
@@ -111,10 +95,9 @@ public record NeuroLinkConfig(
         OverloadConfig overloadCfg = OverloadConfig.fromJson(ctx.section(root, "overload"), ctx);
         AbilitiesConfig abilitiesCfg = AbilitiesConfig.fromJson(ctx.section(root, "abilities"), ctx);
         ClientConfig clientCfg = ClientConfig.fromJson(ctx.section(root, "client"), ctx);
-        AiBuilderConfig aiBuilderCfg = AiBuilderConfig.fromJson(ctx.section(root, "aiBuilder"), ctx);
-        ctx.checkUnexpectedKeys(root, "root", List.of("interfaces", "energy", "overload", "abilities", "client", "aiBuilder"));
+        ctx.checkUnexpectedKeys(root, "root", List.of("interfaces", "energy", "overload", "abilities", "client"));
 
-        NeuroLinkConfig result = new NeuroLinkConfig(ifaces, energyCfg, overloadCfg, abilitiesCfg, clientCfg, aiBuilderCfg);
+        NeuroLinkConfig result = new NeuroLinkConfig(ifaces, energyCfg, overloadCfg, abilitiesCfg, clientCfg);
         return new ParseResult(result, ctx.modified, List.copyOf(warnings));
     }
 
@@ -165,7 +148,6 @@ public record NeuroLinkConfig(
             buf.writeVarInt(abilities.remoteInteractMaxBindings());
             buf.writeDouble(abilities.projectileTrackingMaxRange());
             buf.writeDouble(abilities.projectileTrackingConeHalfAngle());
-            buf.writeVarInt(abilities.virtualSpaceRadius());
         }
 
         public static ServerSyncSnapshot readFromBuf(PacketByteBuf buf) {
@@ -202,7 +184,7 @@ public record NeuroLinkConfig(
                     buf.readDouble(),
                     buf.readVarInt(),
                     buf.readDouble(),
-                    buf.readDouble(), buf.isReadable() ? buf.readVarInt() : 96
+                    buf.readDouble()
             );
             return new ServerSyncSnapshot(ifaces, energyCfg, overloadCfg, abilitiesCfg);
         }
@@ -422,12 +404,8 @@ public record NeuroLinkConfig(
             double remoteInteractMaxRange,
             int remoteInteractMaxBindings,
             double projectileTrackingMaxRange,
-            double projectileTrackingConeHalfAngle,
-            int virtualSpaceRadius
+            double projectileTrackingConeHalfAngle
     ) {
-        public AbilitiesConfig(double pull,double t1,double t2,double t3,double interact,int bindings,double track,double cone) {
-            this(pull,t1,t2,t3,interact,bindings,track,cone,96);
-        }
         public static final double MIN_RANGE = 4.0;
         public static final double MAX_RANGE = 64.0;
         public static final double MIN_TRACK_RANGE = 8.0;
@@ -445,7 +423,6 @@ public record NeuroLinkConfig(
         );
 
         public AbilitiesConfig {
-            virtualSpaceRadius=clampInt(virtualSpaceRadius,96,224);
             remotePullMaxRange = clampDouble(remotePullMaxRange, 20.0, MIN_RANGE, MAX_RANGE);
             telekineticWorkT1Range = clampDouble(telekineticWorkT1Range, 16.0, MIN_RANGE, MAX_RANGE);
             telekineticWorkT2Range = clampDouble(telekineticWorkT2Range, 22.0, MIN_RANGE, MAX_RANGE);
@@ -481,7 +458,6 @@ public record NeuroLinkConfig(
             obj.addProperty("remoteInteractMaxBindings", remoteInteractMaxBindings);
             obj.addProperty("projectileTrackingMaxRange", projectileTrackingMaxRange);
             obj.addProperty("projectileTrackingConeHalfAngle", projectileTrackingConeHalfAngle);
-            obj.addProperty("virtualSpaceRadius",virtualSpaceRadius);
             return obj;
         }
 
@@ -491,7 +467,7 @@ public record NeuroLinkConfig(
                     "remotePullMaxRange",
                     "telekineticWorkT1Range", "telekineticWorkT2Range", "telekineticWorkT3Range",
                     "remoteInteractMaxRange", "remoteInteractMaxBindings",
-                    "projectileTrackingMaxRange", "projectileTrackingConeHalfAngle", "virtualSpaceRadius"
+                    "projectileTrackingMaxRange", "projectileTrackingConeHalfAngle"
             ));
             return new AbilitiesConfig(
                     ctx.readDouble(obj, "abilities", "remotePullMaxRange", d.remotePullMaxRange, MIN_RANGE, MAX_RANGE),
@@ -501,8 +477,7 @@ public record NeuroLinkConfig(
                     ctx.readDouble(obj, "abilities", "remoteInteractMaxRange", d.remoteInteractMaxRange, MIN_RANGE, MAX_RANGE),
                     ctx.readInt(obj, "abilities", "remoteInteractMaxBindings", d.remoteInteractMaxBindings, MIN_BINDINGS, MAX_BINDINGS),
                     ctx.readDouble(obj, "abilities", "projectileTrackingMaxRange", d.projectileTrackingMaxRange, MIN_TRACK_RANGE, MAX_TRACK_RANGE),
-                    ctx.readDouble(obj, "abilities", "projectileTrackingConeHalfAngle", d.projectileTrackingConeHalfAngle, MIN_CONE_ANGLE, MAX_CONE_ANGLE),
-                    ctx.readInt(obj,"abilities","virtualSpaceRadius",96,96,224)
+                    ctx.readDouble(obj, "abilities", "projectileTrackingConeHalfAngle", d.projectileTrackingConeHalfAngle, MIN_CONE_ANGLE, MAX_CONE_ANGLE)
             );
         }
     }
@@ -546,194 +521,6 @@ public record NeuroLinkConfig(
                     ctx.readBoolean(obj, "client", "enableArHud", d.enableArHud),
                     ctx.readDouble(obj, "client", "hudOpacity", d.hudOpacity, MIN_OPACITY, MAX_OPACITY),
                     ctx.readBoolean(obj, "client", "showCrosshairActionCards", d.showCrosshairActionCards)
-            );
-        }
-    }
-
-    public record AiBuilderConfig(
-            boolean enabled,
-            String apiBaseUrl,
-            String apiKey,
-            String model,
-            int timeoutSeconds,
-            int maxBuildSize,
-            int maxPrimitivesPerRequest,
-            int maxBlocksPerBuild,
-            int blocksPerTick,
-            int cooldownSeconds,
-            int energyCost,
-            int blocksPerEnergy,
-            int globalBlocksPerTick,
-            int maxConcurrentRequests,
-            int dailyCallLimit,
-            boolean allowVision,
-            String allowedModBlocks,
-            int maxProjectSize
-    ) {
-        public AiBuilderConfig(boolean enabled, String url, String key, String model,
-                               int timeout, int size, int primitives, int blocks, int speed, int cooldown, int cost) {
-            this(enabled,url,key,model,timeout,size,primitives,blocks,speed,cooldown,cost,200,128,4,0,false,"",0);
-        }
-
-        public int costForChanges(int changes) {
-            return energyCost==0 || blocksPerEnergy==0 ? energyCost :
-                    energyCost + (Math.max(0,changes)+blocksPerEnergy-1)/blocksPerEnergy;
-        }
-
-        public static final String DEFAULT_BASE_URL = "https://api.openai.com/v1";
-        public static final String DEFAULT_MODEL = "gpt-4o-mini";
-
-        public static final int MIN_TIMEOUT_SECONDS = 10;
-        public static final int MAX_TIMEOUT_SECONDS = 120;
-        public static final int MIN_BUILD_SIZE = 4;
-        public static final int MAX_BUILD_SIZE = 48;
-        public static final int MIN_PRIMITIVES = 1;
-        public static final int MAX_PRIMITIVES = 256;
-        public static final int MIN_BLOCKS_PER_BUILD = 64;
-        public static final int MAX_BLOCKS_PER_BUILD = 65_536;
-        public static final int MIN_BLOCKS_PER_TICK = 1;
-        public static final int MAX_BLOCKS_PER_TICK = 512;
-        public static final int MIN_COOLDOWN_SECONDS = 0;
-        public static final int MAX_COOLDOWN_SECONDS = 300;
-        public static final int MIN_ENERGY_COST = 0;
-        public static final int MAX_ENERGY_COST = 1_000;
-
-        public static final AiBuilderConfig DEFAULTS = new AiBuilderConfig(
-                true,
-                DEFAULT_BASE_URL,
-                "",
-                DEFAULT_MODEL,
-                45,
-                24,
-                80,
-                12_000,
-                32,
-                10,
-                80
-        );
-
-        public AiBuilderConfig {
-            apiBaseUrl = (apiBaseUrl == null || apiBaseUrl.isBlank()) ? DEFAULT_BASE_URL : apiBaseUrl.trim();
-            apiKey = apiKey == null ? "" : apiKey.trim();
-            model = (model == null || model.isBlank()) ? DEFAULT_MODEL : model.trim();
-            timeoutSeconds = clampInt(timeoutSeconds, MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS);
-            maxBuildSize = clampInt(maxBuildSize, MIN_BUILD_SIZE, MAX_BUILD_SIZE);
-            maxPrimitivesPerRequest = clampInt(maxPrimitivesPerRequest, MIN_PRIMITIVES, MAX_PRIMITIVES);
-            maxBlocksPerBuild = clampInt(maxBlocksPerBuild, MIN_BLOCKS_PER_BUILD, MAX_BLOCKS_PER_BUILD);
-            blocksPerTick = clampInt(blocksPerTick, MIN_BLOCKS_PER_TICK, MAX_BLOCKS_PER_TICK);
-            cooldownSeconds = clampInt(cooldownSeconds, MIN_COOLDOWN_SECONDS, MAX_COOLDOWN_SECONDS);
-            energyCost = clampInt(energyCost, MIN_ENERGY_COST, MAX_ENERGY_COST);
-            blocksPerEnergy = clampInt(blocksPerEnergy,0,65536);
-            globalBlocksPerTick = clampInt(globalBlocksPerTick,1,4096);
-            maxConcurrentRequests = clampInt(maxConcurrentRequests,1,128);
-            dailyCallLimit = clampInt(dailyCallLimit,0,100000);
-            maxProjectSize=clampInt(maxProjectSize,0,128);
-            allowedModBlocks = allowedModBlocks==null ? "" : allowedModBlocks.trim();
-        }
-
-        public AiBuilderConfig sanitized() {
-            return this;
-        }
-
-        public String resolvedCompletionsUrl() {
-            String trimmed = apiBaseUrl.trim();
-            while (trimmed.endsWith("/")) {
-                trimmed = trimmed.substring(0, trimmed.length() - 1);
-            }
-            if (trimmed.endsWith("/chat/completions")) {
-                return trimmed;
-            }
-            return trimmed + "/chat/completions";
-        }
-
-        public String resolvedModelsUrl() {
-            String trimmed = apiBaseUrl.trim();
-            while (trimmed.endsWith("/")) {
-                trimmed = trimmed.substring(0, trimmed.length() - 1);
-            }
-            if (trimmed.endsWith("/chat/completions")) {
-                trimmed = trimmed.substring(0, trimmed.length() - "/chat/completions".length());
-                while (trimmed.endsWith("/")) {
-                    trimmed = trimmed.substring(0, trimmed.length() - 1);
-                }
-            }
-            if (trimmed.endsWith("/models")) {
-                return trimmed;
-            }
-            return trimmed + "/models";
-        }
-
-        public boolean isLocalEndpoint() {
-            try {
-                java.net.URI uri = java.net.URI.create(resolvedCompletionsUrl());
-                String host = uri.getHost();
-                if (host == null) {
-                    return false;
-                }
-                String lower = host.toLowerCase(java.util.Locale.ROOT);
-                return lower.equals("localhost")
-                        || lower.equals("127.0.0.1")
-                        || lower.equals("::1")
-                        || lower.equals("[::1]");
-            } catch (Exception ignored) {
-                return false;
-            }
-        }
-
-        public boolean hasUsableAuth() {
-            return isLocalEndpoint() || !apiKey.isBlank();
-        }
-
-        JsonObject toJson() {
-            JsonObject obj = new JsonObject();
-            obj.addProperty("enabled", enabled);
-            obj.addProperty("apiBaseUrl", apiBaseUrl);
-            obj.addProperty("apiKey", apiKey);
-            obj.addProperty("model", model);
-            obj.addProperty("timeoutSeconds", timeoutSeconds);
-            obj.addProperty("maxBuildSize", maxBuildSize);
-            obj.addProperty("maxPrimitivesPerRequest", maxPrimitivesPerRequest);
-            obj.addProperty("maxBlocksPerBuild", maxBlocksPerBuild);
-            obj.addProperty("blocksPerTick", blocksPerTick);
-            obj.addProperty("cooldownSeconds", cooldownSeconds);
-            obj.addProperty("energyCost", energyCost);
-            obj.addProperty("blocksPerEnergy",blocksPerEnergy);
-            obj.addProperty("globalBlocksPerTick",globalBlocksPerTick);
-            obj.addProperty("maxConcurrentRequests",maxConcurrentRequests);
-            obj.addProperty("dailyCallLimit",dailyCallLimit);
-            obj.addProperty("allowVision",allowVision);
-            obj.addProperty("allowedModBlocks",allowedModBlocks);
-            obj.addProperty("maxProjectSize",maxProjectSize);
-            return obj;
-        }
-
-        static AiBuilderConfig fromJson(JsonObject obj, ValidationContext ctx) {
-            AiBuilderConfig d = DEFAULTS;
-            ctx.checkUnexpectedKeys(obj, "aiBuilder", List.of(
-                    "enabled", "apiBaseUrl", "apiKey", "model",
-                    "timeoutSeconds", "maxBuildSize", "maxPrimitivesPerRequest",
-                    "maxBlocksPerBuild", "blocksPerTick", "cooldownSeconds", "energyCost",
-                    "blocksPerEnergy", "globalBlocksPerTick", "maxConcurrentRequests", "dailyCallLimit", "allowVision", "allowedModBlocks", "maxProjectSize"
-            ));
-            return new AiBuilderConfig(
-                    ctx.readBoolean(obj, "aiBuilder", "enabled", d.enabled),
-                    ctx.readString(obj, "aiBuilder", "apiBaseUrl", d.apiBaseUrl),
-                    ctx.readString(obj, "aiBuilder", "apiKey", d.apiKey),
-                    ctx.readString(obj, "aiBuilder", "model", d.model),
-                    ctx.readInt(obj, "aiBuilder", "timeoutSeconds", d.timeoutSeconds, MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS),
-                    ctx.readInt(obj, "aiBuilder", "maxBuildSize", d.maxBuildSize, MIN_BUILD_SIZE, MAX_BUILD_SIZE),
-                    ctx.readInt(obj, "aiBuilder", "maxPrimitivesPerRequest", d.maxPrimitivesPerRequest, MIN_PRIMITIVES, MAX_PRIMITIVES),
-                    ctx.readInt(obj, "aiBuilder", "maxBlocksPerBuild", d.maxBlocksPerBuild, MIN_BLOCKS_PER_BUILD, MAX_BLOCKS_PER_BUILD),
-                    ctx.readInt(obj, "aiBuilder", "blocksPerTick", d.blocksPerTick, MIN_BLOCKS_PER_TICK, MAX_BLOCKS_PER_TICK),
-                    ctx.readInt(obj, "aiBuilder", "cooldownSeconds", d.cooldownSeconds, MIN_COOLDOWN_SECONDS, MAX_COOLDOWN_SECONDS),
-                    ctx.readInt(obj, "aiBuilder", "energyCost", d.energyCost, MIN_ENERGY_COST, MAX_ENERGY_COST),
-                    ctx.readInt(obj,"aiBuilder","blocksPerEnergy",d.blocksPerEnergy,0,65536),
-                    ctx.readInt(obj,"aiBuilder","globalBlocksPerTick",d.globalBlocksPerTick,1,4096),
-                    ctx.readInt(obj,"aiBuilder","maxConcurrentRequests",d.maxConcurrentRequests,1,128),
-                    ctx.readInt(obj,"aiBuilder","dailyCallLimit",d.dailyCallLimit,0,100000),
-                    ctx.readBoolean(obj,"aiBuilder","allowVision",d.allowVision),
-                    ctx.readString(obj,"aiBuilder","allowedModBlocks",d.allowedModBlocks),
-                    ctx.readInt(obj,"aiBuilder","maxProjectSize",d.maxProjectSize,0,128)
             );
         }
     }

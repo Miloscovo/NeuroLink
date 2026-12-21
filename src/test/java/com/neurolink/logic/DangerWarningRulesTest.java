@@ -25,15 +25,14 @@ class DangerWarningRulesTest {
     }
 
     @Test
-    void activationPreconditionsBlockUnpoweredMissingChipSpectatorProjectionAndVirtualSpace() {
-        assertTrue(DangerWarningRules.isActive(true, true, 1, false, false, false));
-        assertFalse(DangerWarningRules.isActive(false, true, 100, false, false, false));
-        assertFalse(DangerWarningRules.isActive(true, false, 100, false, false, false));
-        assertFalse(DangerWarningRules.isActive(true, true, 0, false, false, false));
-        assertFalse(DangerWarningRules.isActive(true, true, -5, false, false, false));
-        assertFalse(DangerWarningRules.isActive(true, true, 100, true, false, false));
-        assertFalse(DangerWarningRules.isActive(true, true, 100, false, true, false));
-        assertFalse(DangerWarningRules.isActive(true, true, 100, false, false, true));
+    void activationPreconditionsBlockUnpoweredMissingChipSpectatorAndProjection() {
+        assertTrue(DangerWarningRules.isActive(true, true, 1, false, false));
+        assertFalse(DangerWarningRules.isActive(false, true, 100, false, false));
+        assertFalse(DangerWarningRules.isActive(true, false, 100, false, false));
+        assertFalse(DangerWarningRules.isActive(true, true, 0, false, false));
+        assertFalse(DangerWarningRules.isActive(true, true, -5, false, false));
+        assertFalse(DangerWarningRules.isActive(true, true, 100, true, false));
+        assertFalse(DangerWarningRules.isActive(true, true, 100, false, true));
     }
 
     @Test
@@ -160,12 +159,7 @@ class DangerWarningRulesTest {
     }
 
     @Test
-    void bottomPillSkipAndSoundCooldownWorkProperly() {
-        assertTrue(DangerWarningRules.shouldSkipArcForBottomPill(180.0, true));
-        assertTrue(DangerWarningRules.shouldSkipArcForBottomPill(-160.0, true));
-        assertFalse(DangerWarningRules.shouldSkipArcForBottomPill(150.0, true));
-        assertFalse(DangerWarningRules.shouldSkipArcForBottomPill(180.0, false));
-
+    void soundCooldownWorksProperly() {
         SoundCueResult first = DangerWarningRules.evaluateSoundCue(true, false, 2000L, 0L);
         assertTrue(first.playSound());
         assertTrue(first.nextCriticalActive());

@@ -8,14 +8,20 @@
 
 ### 项目简介
 
-**NeuroLink** 是一个面向 Minecraft 1.20.1（Fabric）的原版增强（Vanilla+）模组工程，提供神经接口、远程生物意识投射、远程工作工具与功能神经芯片等机制。
+**NeuroLink** 是一个面向 Minecraft 1.20.1（Fabric）的原版增强（Vanilla+）模组，提供 T1–T3 脑机接口、内置生命扫描、60+ 原版生物意识投射、悬空工作工具、远程交互终端、弹射物追踪与被动战术危险预警。
 
-- **脑机接口（T1–T3）**：独立神经槽位穿戴（不占用头盔），提供带宽容量、NL 电池与内置生命扫描
-- **功能芯片（6 枚）**：远程拾取、远程工作、轻型链路（悦灵）、远程交互（T2 视线交互、配合神经链路连接器绑定容器并在物品栏「远程终端」分页信号半径内远程访问）、强袭劫持（铁傀儡/苦力怕）、弹射物追踪（T3 锥形锁定/切锁）
-- **配套设施与工具**：脑机充能台（支持红石/紫水晶燃料与漏斗自动化）、神经链路连接器（潜行+右键绑定/解绑容器与 GUI 方块）
-- **默认快捷键**：`N` 打开脑机接口配置面板（装有远程交互芯片时可在 `E` 物品栏顶部切换「远程终端」分页），`R` / `Shift+R` 触发统一神经能力、切换弹射锁定目标或断开意识投射
-
-- [AI 构筑指南](docs/ai-builder-2.md)涵盖多工程、建筑蓝图、预览修订、分区施工与自动化验证。
+- **脑机接口（T1–T3）**：独立神经槽位穿戴（兼容所有头盔），提供带宽容量、NL 电池、3D 穿戴模型与内置生命扫描
+- **功能芯片（7 枚）**：
+  - `远程拾取`（T1）：瞄准掉落物并牵引至身边
+  - `远程工作`（T1）：部署/召回悬空工具，单格远程挖掘、剪毛、耕地与点火
+  - `危险预警`（T1）：零耗电被动战术雷达（需供电），AR 弧标预警敌对/发怒生物与来袭弹射物，并提示前方岩浆与悬崖落差
+  - `轻型链路`（T2）：解锁全系列原版非敌对生物意识投射
+  - `远程交互`（T2）：视线远程交互方块，配合神经链路连接器绑定最多 6 个容器/界面方块并在背包「远程终端」分页信号半径内访问
+  - `强袭劫持`（T3）：解锁铁傀儡、苦力怕及主世界/下界/袭击/深暗之域非 Boss 敌对生物意识投射
+  - `弹射物追踪`（T3）：手持弹射武器时在 45° 视锥内自动锁定并追踪目标
+- **配套设施与工具**：脑机充能台（支持红石/紫水晶燃料与漏斗自动化）、神经链路连接器（潜行+右键绑定/解绑容器与 GUI 方块，终端支持右键重命名）
+- **配置与扩展**：JSON 配置文件 `config/neurolink.json`（含 `interfaces` / `energy` / `overload` / `abilities` / `client` 5 个分区）、数据包 Tags（黑名单与额外白名单扩展），以及可选 ModMenu 配置界面（`/neurolink config` 命令同样可直接打开）
+- **默认快捷键**：`N` 打开脑机配置面板（装有远程交互芯片时可在 `E` 背包顶部切换「远程终端」分页），`R` / `Shift+R` 触发统一神经能力、切换弹射锁定目标或断开意识投射
 
 ### 环境与依赖
 
@@ -26,6 +32,8 @@
   - Fabric Loader `>= 0.16.0`（当前配置：`0.16.14`）
   - Fabric API（当前配置：`0.92.12+1.20.1`）
   - Cardinal Components API Base & Entity `>= 5.2.0`（当前配置：`5.2.3`，已内嵌打包）
+- **可选集成**：
+  - ModMenu `>= 7.0.0`（提供图形化配置入口）
 
 ### 构建与运行
 
@@ -42,7 +50,7 @@
 .\gradlew.bat runClient
 ```
 
-**Linux / macOS**：
+**Linux / macOS**:
 
 ```bash
 # 运行单元测试
@@ -65,14 +73,20 @@
 
 ### Overview
 
-**NeuroLink** is a Minecraft 1.20.1 (Fabric) mod project featuring Vanilla+ neural link interfaces, remote mob projection, remote work tools, and neural chips.
+**NeuroLink** is a lightweight Vanilla+ Minecraft 1.20.1 (Fabric) mod featuring Tier 1–3 neural interfaces, built-in vital scanning, 60+ vanilla mob consciousness projection, floating remote work tools, remote container terminals, projectile tracking, and passive danger warnings.
 
-- **Neural Interfaces (Tier 1–3)**: Equipped in a dedicated neural slot alongside any helmet, providing bandwidth, NL energy, and built-in vital scanning
-- **Neural Chips (6 types)**: Remote Pull, Remote Work, Light Link (Allay), Remote Interact (Tier 2 gaze interaction + up to 6 bound containers/GUI blocks linked with a Neural Link Connector and accessed from the Inventory screen's Remote Terminal tab within signal range), Assault Hijack (Iron Golem / weakened Creeper), and Projectile Tracking (Tier 3 homing lock-on)
-- **Support Blocks & Tools**: Neural Charger (Redstone/Amethyst fueling with hopper & comparator support) and Neural Link Connector (Sneak + Right-Click to bind/unbind containers & GUI blocks)
-- **Default Keybinds**: `N` opens the Neural Interface config screen (with a top Remote Terminal tab inside `[E]` Inventory when the Remote Interact Chip is installed); `R` / `Shift+R` triggers context-aware neural abilities, cycles projectile locks, or disconnects projection
-
-- [AI building guide (Chinese)](docs/ai-builder-2.md) covers project slots, blueprints, interactive previews and integration tests.
+- **Neural Interfaces (Tier 1–3)**: Equipped in a dedicated neural slot alongside any helmet, providing 3D wearable models, chip bandwidth, NL energy, and built-in vital scanning
+- **Neural Chips (7 types)**:
+  - `Remote Pull` (T1): Highlights and pulls aimed dropped items toward you
+  - `Remote Work` (T1): Deploys/recalls a floating tool for single-block remote mining, shearing, tilling, and ignition
+  - `Danger Warning` (T1): Passive zero-drain tactical radar (requires power) with directional AR arcs for hostile/angered mobs and incoming projectiles, plus ahead lava and cliff drop alerts
+  - `Light Link` (T2): Unlocks consciousness projection for all non-hostile vanilla mobs
+  - `Remote Interact` (T2): Gaze interaction plus up to 6 bound containers/GUI blocks linked via the Neural Link Connector and accessed from the Inventory screen's Remote Terminal tab within signal range
+  - `Assault Hijack` (T3): Unlocks hijacking of Iron Golems, Creepers, and non-boss hostile mobs across the Overworld, Nether, Raids, and Deep Dark
+  - `Projectile Tracking` (T3): Auto-locks targets in a 45° cone while holding ranged weapons for homing projectiles
+- **Support Blocks & Tools**: Neural Charger (Redstone/Amethyst fueling with hopper & comparator support) and Neural Link Connector (Sneak + Right-Click to bind/unbind containers & GUI blocks, with right-click renaming in the Remote Terminal)
+- **Configuration & Datapacks**: JSON config at `config/neurolink.json` (`interfaces` / `energy` / `overload` / `abilities` / `client` sections), datapack tags for blacklists/allowlists, and optional ModMenu integration (also accessible via `/neurolink config`)
+- **Default Keybinds**: `N` opens the Neural Interface panel (with a top Remote Terminal tab inside `[E]` Inventory when the Remote Interact Chip is installed); `R` / `Shift+R` triggers context-aware neural abilities, cycles projectile locks, or disconnects projection
 
 ### Requirements & Dependencies
 
@@ -83,6 +97,8 @@
   - Fabric Loader `>= 0.16.0` (configured: `0.16.14`)
   - Fabric API (configured: `0.92.12+1.20.1`)
   - Cardinal Components API Base & Entity `>= 5.2.0` (configured: `5.2.3`, bundled via `include`)
+- **Optional Integration**:
+  - ModMenu `>= 7.0.0` (in-game config screen button)
 
 ### Build & Run
 

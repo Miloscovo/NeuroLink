@@ -162,7 +162,7 @@ public final class NeuralProjectionManager {
     }
 
     public static void startRemoteProjection(ServerPlayerEntity player, int targetEntityId) {
-        if (player == null || VirtualSpaceManager.isInVirtualSpace(player)) {
+        if (player == null) {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
@@ -422,8 +422,8 @@ public final class NeuralProjectionManager {
                 if (nonLethalDamage > 0.0f) {
                     player.damage(player.getDamageSources().magic(), nonLethalDamage);
                 }
-                player.addStatusEffect(new StatusEffectInstance(StatusEffects.DARKNESS, 100, 0));
-                player.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, 100, 0));
+                player.addStatusEffect(new StatusEffectInstance(StatusEffects.DARKNESS, 100, 0, false, false, true));
+                player.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, 100, 0, false, false, true));
                 returnWorld.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_SCULK_SHRIEKER_SHRIEK,
                         SoundCategory.PLAYERS, 0.9f, 0.6f);
                 player.sendMessage(Text.translatable("message.neurolink.proj_backlash"), true);

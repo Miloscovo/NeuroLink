@@ -150,7 +150,7 @@ public final class TelekineticOperationManager {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting() || VirtualSpaceManager.isInVirtualSpace(player)) {
+        if (comp.isProjecting()) {
             return;
         }
 
@@ -223,7 +223,7 @@ public final class TelekineticOperationManager {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting() || !comp.hasActiveTool() || player.isSpectator() || VirtualSpaceManager.isInVirtualSpace(player)) {
+        if (comp.isProjecting() || !comp.hasActiveTool() || player.isSpectator()) {
             return;
         }
         ItemStack equipped = comp.getEquippedInterface();
@@ -1022,8 +1022,8 @@ public final class TelekineticOperationManager {
             if (dmg > 0.0f) {
                 player.damage(player.getDamageSources().magic(), dmg);
             }
-            player.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 60, 0));
-            player.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, 60, 0));
+            player.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 60, 0, false, false, true));
+            player.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, 60, 0, false, false, true));
             player.getWorld().playSound(null, player.getBlockPos(), SoundEvents.BLOCK_SCULK_SHRIEKER_SHRIEK,
                     SoundCategory.PLAYERS, 0.7f, 0.8f);
         }
