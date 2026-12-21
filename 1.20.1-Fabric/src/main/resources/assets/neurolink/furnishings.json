@@ -1,0 +1,8 @@
+{
+  "apothecary": [[0,0,0,"smooth_stone"],[0,1,0,"brewing_stand"],[0,0,1,"barrel"],[0,1,1,"potted_red_mushroom"]],
+  "cartographer": [[0,0,0,"cartography_table"],[0,0,1,"bookshelf"],[0,1,1,"lantern"]],
+  "weaver": [[0,0,0,"loom"],[0,0,1,"barrel"],[0,1,1,"white_wool"]],
+  "chapel": [[0,0,0,"polished_andesite"],[0,1,0,"lantern"],[0,0,1,"lectern[facing=west]"]],
+  "bakery": [[0,0,0,"smoker[facing=west]"],[0,0,1,"barrel"],[0,1,1,"cake"]],
+  "study": [[0,0,0,"bookshelf"],[0,1,0,"bookshelf"],[0,2,0,"bookshelf"],[0,0,1,"lectern[facing=west]"]]
+}

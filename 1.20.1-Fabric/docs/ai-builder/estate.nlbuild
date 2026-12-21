@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "project": true,
+  "style": "medieval",
+  "layoutType": "village",
+  "count": 36,
+  "seed": 0,
+  "interior": true,
+  "landscape": true
+}
