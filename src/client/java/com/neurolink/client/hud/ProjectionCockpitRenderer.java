@@ -2,6 +2,8 @@ package com.neurolink.client.hud;
 
 import com.neurolink.client.ClientProjectionState;
 import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.logic.DatapackProjectionProfile.AbilitySpec;
+import com.neurolink.logic.DatapackProjectionProfile.AbilityType;
 import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.MobControlExecutor;
 import com.neurolink.logic.MobFirstPersonHandMath;
@@ -280,6 +282,28 @@ public final class ProjectionCockpitRenderer {
         }
         MobProfile profile = ProjectionMobRegistry.findProfile(mob).orElse(null);
         if (profile == null) {
+            return;
+        }
+
+        AbilitySpec datapackSpec = ProjectionMobRegistry.findDatapackAbilitySpec(mob).orElse(null);
+        if (datapackSpec != null && datapackSpec.abilityType() != AbilityType.BUILTIN) {
+            if (datapackSpec.abilityType() == AbilityType.NONE) {
+                return;
+            }
+            int cd = ClientProjectionState.getAbilityCooldownTicks();
+            boolean ready = cd <= 0;
+            int maxCd = Math.max(1, profile.abilityCooldownTicks());
+            float readyRatio = ready ? 1.0f : 1.0f - MathHelper.clamp(cd / (float) maxCd, 0.0f, 1.0f);
+            Text text = ready
+                    ? formatCockpitAbilityText(profile)
+                    : Text.translatable("hud.neurolink.cockpit.skill_cooldown", String.format("%.1f", cd / 20.0f));
+            int col = ready ? ArDrawHelper.COLOR_GREEN_OK : ArDrawHelper.COLOR_AMBER;
+            ArDrawHelper.drawScaledTextFitted(context, tr, text, x, y + 0.5f, w, SCALE, col);
+            ArDrawHelper.drawSegmentedBar(
+                    context, x, y + 11, w, 4,
+                    8, NeuralHudMath.computeActiveSegments(readyRatio, 8),
+                    col, ArDrawHelper.COLOR_SEG_EMPTY
+            );
             return;
         }
 

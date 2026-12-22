@@ -20,8 +20,16 @@
   - `强袭劫持`（T3）：解锁铁傀儡、苦力怕及主世界/下界/袭击/深暗之域非 Boss 敌对生物意识投射
   - `弹射物追踪`（T3）：手持弹射武器时在 45° 视锥内自动锁定并追踪目标
 - **配套设施与工具**：脑机充能台（支持红石/紫水晶燃料与漏斗自动化）、神经链路连接器（潜行+右键绑定/解绑容器与 GUI 方块，终端支持右键重命名）
-- **配置与扩展**：JSON 配置文件 `config/neurolink.json`（含 `interfaces` / `energy` / `overload` / `abilities` / `client` 5 个分区）、数据包 Tags（黑名单与额外白名单扩展），以及可选 ModMenu 配置界面（`/neurolink config` 命令同样可直接打开）
+- **配置与扩展**：JSON 配置文件 `config/neurolink.json`（含 `interfaces` / `energy` / `overload` / `abilities` / `client` 5 个分区）、数据包 Tags（黑名单与额外白名单扩展）、数据包自定义生物投射配置（`data/<namespace>/neurolink/projection_profiles/*.json`），以及可选 ModMenu 配置界面（`/neurolink config` 命令同样可直接打开）
 - **默认快捷键**：`N` 打开脑机配置面板（装有远程交互芯片时可在 `E` 背包顶部切换「远程终端」分页），`R` / `Shift+R` 触发统一神经能力、切换弹射锁定目标或断开意识投射
+
+### 数据包自定义投射配置
+
+在任意数据包中创建 `data/<namespace>/neurolink/projection_profiles/<name>.json` 并执行 `/reload`，即可为模组生物新增意识投射支持，或局部覆盖原版内置生物参数（服务端会自动通过 S2C 同步至客户端）：
+
+- **优先级**：`projection_blacklist` 标签 > 数据包自定义配置 > 内置原版配置 > `light_link_extra` / `assault_hijack_extra` 标签回退
+- **主要字段**：`entityType`（必填 `namespace:path`）、`requiredChip`（`light_link` / `assault_hijack`，新增生物必填，覆盖原版可省略）、`energyCostPerSecond`（`1..500`）、`movementKind`（如 `AERIAL_3D` / `GROUND_AGILE` / `AQUATIC_3D` / `AMPHIBIOUS_3D` / `LAVA_STRIDER` / `GROUND_GLIDE` / `GROUND_HEAVY`）、`moveSpeed`（`0.05..1.5`）、`verticalSpeed`（`0.0..1.0`）、`jumpVelocity`（`0.0..1.5`）、`immuneToFallDamage`、`abilityCooldownTicks`（`0..1200`）、`abilityKey`、`abilityInput`（`PASSIVE` / `ATTACK` / `USE` / `ATTACK_OR_USE`）
+- **声明式技能 `ability`**：支持 `type`（`BUILTIN` / `NONE` / `MELEE` / `LUNGE` / `DASH`）及参数 `reach`、`damageMultiplier`、`knockback`、`dashSpeed`、`dashLift`
 
 ### 环境与依赖
 
@@ -85,8 +93,16 @@
   - `Assault Hijack` (T3): Unlocks hijacking of Iron Golems, Creepers, and non-boss hostile mobs across the Overworld, Nether, Raids, and Deep Dark
   - `Projectile Tracking` (T3): Auto-locks targets in a 45° cone while holding ranged weapons for homing projectiles
 - **Support Blocks & Tools**: Neural Charger (Redstone/Amethyst fueling with hopper & comparator support) and Neural Link Connector (Sneak + Right-Click to bind/unbind containers & GUI blocks, with right-click renaming in the Remote Terminal)
-- **Configuration & Datapacks**: JSON config at `config/neurolink.json` (`interfaces` / `energy` / `overload` / `abilities` / `client` sections), datapack tags for blacklists/allowlists, and optional ModMenu integration (also accessible via `/neurolink config`)
+- **Configuration & Datapacks**: JSON config at `config/neurolink.json` (`interfaces` / `energy` / `overload` / `abilities` / `client` sections), datapack tags for blacklists/allowlists, custom datapack projection profiles (`data/<namespace>/neurolink/projection_profiles/*.json`), and optional ModMenu integration (also accessible via `/neurolink config`)
 - **Default Keybinds**: `N` opens the Neural Interface panel (with a top Remote Terminal tab inside `[E]` Inventory when the Remote Interact Chip is installed); `R` / `Shift+R` triggers context-aware neural abilities, cycles projectile locks, or disconnects projection
+
+### Datapack Projection Profiles
+
+Place JSON files under `data/<namespace>/neurolink/projection_profiles/<name>.json` and run `/reload` to add modded mob projection support or override built-in mob stats (automatically synced to clients over S2C):
+
+- **Resolution Priority**: `projection_blacklist` tag > datapack profile > built-in vanilla profile > `light_link_extra` / `assault_hijack_extra` tag fallback
+- **Fields**: `entityType` (required `namespace:path`), `requiredChip` (`light_link` / `assault_hijack`; required for new mobs, optional when overriding built-ins), `energyCostPerSecond` (`1..500`), `movementKind` (`AERIAL_3D` / `GROUND_AGILE` / `AQUATIC_3D` / `AMPHIBIOUS_3D` / `LAVA_STRIDER` / `GROUND_GLIDE` / `GROUND_HEAVY`), `moveSpeed` (`0.05..1.5`), `verticalSpeed` (`0.0..1.0`), `jumpVelocity` (`0.0..1.5`), `immuneToFallDamage`, `abilityCooldownTicks` (`0..1200`), `abilityKey`, `abilityInput` (`PASSIVE` / `ATTACK` / `USE` / `ATTACK_OR_USE`)
+- **Declarative `ability` object**: `type` (`BUILTIN` / `NONE` / `MELEE` / `LUNGE` / `DASH`), plus optional `reach`, `damageMultiplier`, `knockback`, `dashSpeed`, and `dashLift`
 
 ### Requirements & Dependencies
 

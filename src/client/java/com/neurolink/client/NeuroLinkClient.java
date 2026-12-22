@@ -17,6 +17,7 @@ import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.entity.TelekineticToolEntity;
 import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.KeybindLabelFormatter.ShortKeyStrings;
+import com.neurolink.logic.ProjectionMobRegistry;
 import com.neurolink.network.ModNetworking;
 import com.neurolink.registry.ModBlocks;
 import com.neurolink.registry.ModEntities;
@@ -189,6 +190,7 @@ public class NeuroLinkClient implements ClientModInitializer {
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             NeuroLinkConfigManager.clearServerSync();
+            ProjectionMobRegistry.clearDatapackProfiles();
             ClientProjectionState.reset();
             ClientProjectionTargetHandler.reset();
             ClientProjectileTrackingHandler.reset();
@@ -348,6 +350,11 @@ public class NeuroLinkClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.CONFIG_SYNC_S2C, (client, handler, buf, responseSender) -> {
             var snapshot = ModNetworking.readConfigSync(buf);
             client.execute(() -> NeuroLinkConfigManager.applyServerSync(snapshot));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.PROJECTION_PROFILES_S2C, (client, handler, buf, responseSender) -> {
+            var profiles = ModNetworking.readProjectionProfilesSync(buf);
+            client.execute(() -> ProjectionMobRegistry.setDatapackProfiles(profiles));
         });
 
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.OPEN_BIND_NAMING_S2C, (client, handler, buf, responseSender) -> {

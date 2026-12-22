@@ -1,6 +1,9 @@
 package com.neurolink.logic.projection;
 
 import com.neurolink.component.PlayerNeuralComponent;
+import com.neurolink.logic.DatapackProjectionProfile;
+import com.neurolink.logic.DatapackProjectionProfile.AbilitySpec;
+import com.neurolink.logic.DatapackProjectionProfile.AbilityType;
 import com.neurolink.logic.MobControlExecutor.ControlInput;
 import com.neurolink.logic.ProjectionMobRegistry;
 import com.neurolink.logic.ProjectionMobRegistry.MobProfile;
@@ -88,6 +91,26 @@ public final class MobAbilityDispatcher {
             MobProfile profile,
             ControlInput input
     ) {
+        AbilitySpec datapackSpec = ProjectionMobRegistry.findDatapackAbilitySpec(mob).orElse(null);
+        if (datapackSpec != null && datapackSpec.abilityType() != AbilityType.BUILTIN) {
+            if (datapackSpec.abilityType() == AbilityType.NONE || comp.getAbilityCooldownTicks() > 0) {
+                return;
+            }
+            if (!DatapackProjectionProfile.matchesAbilityInput(
+                    profile.abilityInput(), input.attackPressed(), input.abilityHeld())) {
+                return;
+            }
+            comp.setAbilityCooldownTicks(profile.abilityCooldownTicks());
+            switch (datapackSpec.abilityType()) {
+                case MELEE -> MobCombatHelper.performDatapackMelee(player, mob, datapackSpec);
+                case LUNGE -> MobCombatHelper.performDatapackLunge(player, mob, input, datapackSpec);
+                case DASH -> MobCombatHelper.performDatapackDash(mob, input, datapackSpec);
+                default -> {
+                }
+            }
+            return;
+        }
+
         if (mob instanceof AllayEntity allay) {
             PassiveMobAbilities.tickAllayVacuum(allay, input);
             return;

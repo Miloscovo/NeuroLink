@@ -229,6 +229,9 @@
   "hud.neurolink.cockpit.trident_charge": "投戟蓄力：%s%%",
   "hud.neurolink.cockpit.skill_cooldown": "技能冷却：%s 秒",
   "hud.neurolink.cockpit.skill_generic_modded": "泛用链路 · 近战 [%s]",
+  "hud.neurolink.cockpit.skill_datapack_melee": "近战打击：就绪 [%s]",
+  "hud.neurolink.cockpit.skill_datapack_lunge": "突进攻击：就绪 [%s]",
+  "hud.neurolink.cockpit.skill_datapack_dash": "位移冲刺：就绪 [%s]",
   "hud.neurolink.connected": "已连接",
 
   "config.neurolink.title": "NeuroLink 神经链路配置",

@@ -4,6 +4,8 @@ import com.neurolink.NeuroLinkMod;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.config.NeuroLinkConfig;
+import com.neurolink.logic.DatapackProjectionProfile;
+import com.neurolink.logic.DatapackProjectionProfile.CustomProfileEntry;
 import com.neurolink.logic.MobControlExecutor;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.logic.ProjectileTrackingManager;
@@ -27,7 +29,9 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Defines C2S and S2C networking channels and registers server packet receivers.
@@ -53,6 +57,7 @@ public final class ModNetworking {
     public static final Identifier BODY_ATTACK_ALERT_S2C = new Identifier(NeuroLinkMod.MOD_ID, "body_attack_alert");
     public static final Identifier SERVER_RULES_S2C = new Identifier(NeuroLinkMod.MOD_ID, "server_rules");
     public static final Identifier CONFIG_SYNC_S2C = new Identifier(NeuroLinkMod.MOD_ID, "config_sync");
+    public static final Identifier PROJECTION_PROFILES_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_profiles_sync");
     public static final Identifier OPEN_BIND_NAMING_S2C = new Identifier(NeuroLinkMod.MOD_ID, "open_bind_naming");
     public static final Identifier VITAL_SCAN_S2C = new Identifier(NeuroLinkMod.MOD_ID, "vital_scan_result");
 
@@ -221,6 +226,28 @@ public final class ModNetworking {
 
     public static NeuroLinkConfig.ServerSyncSnapshot readConfigSync(PacketByteBuf buf) {
         return NeuroLinkConfig.ServerSyncSnapshot.readFromBuf(buf);
+    }
+
+    public static void sendProjectionProfilesSync(ServerPlayerEntity player, Collection<CustomProfileEntry> entries) {
+        if (player == null) {
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        DatapackProjectionProfile.writeProfilesToBuf(buf, entries);
+        ServerPlayNetworking.send(player, PROJECTION_PROFILES_S2C, buf);
+    }
+
+    public static void broadcastProjectionProfilesSync(MinecraftServer server, Collection<CustomProfileEntry> entries) {
+        if (server == null) {
+            return;
+        }
+        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+            sendProjectionProfilesSync(player, entries);
+        }
+    }
+
+    public static Map<String, CustomProfileEntry> readProjectionProfilesSync(PacketByteBuf buf) {
+        return DatapackProjectionProfile.readProfilesFromBuf(buf);
     }
 
     public static void sendOpenBindNaming(ServerPlayerEntity player, BlockPos pos, Text defaultName) {

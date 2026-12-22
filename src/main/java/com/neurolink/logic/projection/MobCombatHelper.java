@@ -1,6 +1,7 @@
 package com.neurolink.logic.projection;
 
 import com.neurolink.entity.NeuralBodyEntity;
+import com.neurolink.logic.DatapackProjectionProfile.AbilitySpec;
 import com.neurolink.logic.MobControlExecutor.ControlInput;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.attribute.EntityAttributes;
@@ -282,5 +283,66 @@ public final class MobCombatHelper {
             }
         }
         return bestTarget;
+    }
+
+    public static void performDatapackMelee(ServerPlayerEntity player, MobEntity mob, AbilitySpec spec) {
+        mob.swingHand(Hand.MAIN_HAND);
+        LivingEntity target = findClosestTargetInReach(player, mob, spec.reach(), 1.25);
+        if (target != null) {
+            float damage = resolveDatapackAttackDamage(mob, spec.damageMultiplier());
+            target.damage(mob.getDamageSources().mobAttack(mob), damage);
+            Vec3d look = Vec3d.fromPolar(mob.getPitch(), mob.getYaw()).normalize();
+            target.addVelocity(look.x * spec.knockback(), 0.18, look.z * spec.knockback());
+            target.velocityDirty = true;
+        }
+        if (mob.getWorld() instanceof ServerWorld sw) {
+            sw.playSound(null, mob.getBlockPos(), SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP,
+                    SoundCategory.NEUTRAL, 0.7f, 1.0f);
+        }
+    }
+
+    public static void performDatapackLunge(ServerPlayerEntity player, MobEntity mob, ControlInput input, AbilitySpec spec) {
+        mob.swingHand(Hand.MAIN_HAND);
+        Vec3d look = Vec3d.fromPolar(0.0f, input.yaw()).normalize();
+        Vec3d vel = mob.getVelocity();
+        double nextY = mob.isOnGround() ? spec.dashLift() : Math.max(vel.y, spec.dashLift() * 0.6);
+        mob.setVelocity(look.x * spec.dashSpeed(), nextY, look.z * spec.dashSpeed());
+        mob.velocityDirty = true;
+
+        LivingEntity target = findClosestTargetInReach(player, mob, spec.reach(), 1.35);
+        if (target != null) {
+            float damage = resolveDatapackAttackDamage(mob, spec.damageMultiplier());
+            target.damage(mob.getDamageSources().mobAttack(mob), damage);
+            target.addVelocity(look.x * spec.knockback(), 0.24, look.z * spec.knockback());
+            target.velocityDirty = true;
+        }
+        if (mob.getWorld() instanceof ServerWorld sw) {
+            sw.playSound(null, mob.getBlockPos(), SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP,
+                    SoundCategory.NEUTRAL, 0.85f, 0.95f);
+            sw.spawnParticles(ParticleTypes.CLOUD, mob.getX(), mob.getY() + 0.3, mob.getZ(),
+                    6, 0.25, 0.12, 0.25, 0.03);
+        }
+    }
+
+    public static void performDatapackDash(MobEntity mob, ControlInput input, AbilitySpec spec) {
+        Vec3d look = Vec3d.fromPolar(0.0f, input.yaw()).normalize();
+        Vec3d vel = mob.getVelocity();
+        double nextY = mob.isOnGround() ? spec.dashLift() : Math.max(vel.y, spec.dashLift() * 0.6);
+        mob.setVelocity(look.x * spec.dashSpeed(), nextY, look.z * spec.dashSpeed());
+        mob.velocityDirty = true;
+        if (mob.getWorld() instanceof ServerWorld sw) {
+            sw.playSound(null, mob.getBlockPos(), SoundEvents.ENTITY_PHANTOM_FLAP,
+                    SoundCategory.NEUTRAL, 0.7f, 1.25f);
+            sw.spawnParticles(ParticleTypes.CLOUD, mob.getX(), mob.getY() + 0.3, mob.getZ(),
+                    8, 0.3, 0.15, 0.3, 0.04);
+        }
+    }
+
+    private static float resolveDatapackAttackDamage(MobEntity mob, double damageMultiplier) {
+        double base = (mob.getAttributes().hasAttribute(EntityAttributes.GENERIC_ATTACK_DAMAGE)
+                && mob.getAttributeValue(EntityAttributes.GENERIC_ATTACK_DAMAGE) > 0.0)
+                ? mob.getAttributeValue(EntityAttributes.GENERIC_ATTACK_DAMAGE)
+                : 4.0;
+        return (float) Math.max(0.5, base * damageMultiplier);
     }
 }

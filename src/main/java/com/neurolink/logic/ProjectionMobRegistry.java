@@ -62,11 +62,17 @@ import net.minecraft.entity.passive.TadpoleEntity;
 import net.minecraft.entity.passive.TurtleEntity;
 import net.minecraft.entity.passive.WolfEntity;
 
+import com.neurolink.logic.DatapackProjectionProfile.AbilitySpec;
+import com.neurolink.logic.DatapackProjectionProfile.CustomProfileEntry;
 import com.neurolink.registry.ModTags;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -470,6 +476,8 @@ public final class ProjectionMobRegistry {
     public static final int FALLBACK_ASSAULT_HIJACK_COST = 14;
     public static final int FALLBACK_MELEE_COOLDOWN_TICKS = 14;
 
+    private static volatile Map<String, CustomProfileEntry> DATAPACK_PROFILES = Map.of();
+
     private ProjectionMobRegistry() {
     }
 
@@ -477,26 +485,82 @@ public final class ProjectionMobRegistry {
         return profile != null && profile.id() != null && profile.id().startsWith(GENERIC_FALLBACK_ID_PREFIX);
     }
 
+    public static Collection<CustomProfileEntry> getDatapackProfiles() {
+        return DATAPACK_PROFILES.values();
+    }
+
+    public static void setDatapackProfiles(Map<String, CustomProfileEntry> profiles) {
+        if (profiles == null || profiles.isEmpty()) {
+            DATAPACK_PROFILES = Map.of();
+            return;
+        }
+        Map<String, CustomProfileEntry> copy = new LinkedHashMap<>();
+        for (Map.Entry<String, CustomProfileEntry> entry : profiles.entrySet()) {
+            String key = entry.getKey();
+            CustomProfileEntry val = entry.getValue();
+            if (key != null && val != null && DatapackProjectionProfile.isValidEntityId(key)) {
+                copy.put(key, val);
+            }
+        }
+        DATAPACK_PROFILES = Collections.unmodifiableMap(copy);
+    }
+
+    public static void setDatapackProfilesForTesting(Map<String, CustomProfileEntry> profiles) {
+        setDatapackProfiles(profiles);
+    }
+
+    public static void clearDatapackProfiles() {
+        DATAPACK_PROFILES = Map.of();
+    }
+
+    public static Optional<String> findBuiltInIdForEntityKey(String entityKey) {
+        if (entityKey == null || entityKey.isBlank()) {
+            return Optional.empty();
+        }
+        String path = entityKey.startsWith("minecraft:") ? entityKey.substring("minecraft:".length()) : null;
+        if (path == null) {
+            return Optional.empty();
+        }
+        return findById(path).map(MobProfile::id);
+    }
+
+    public static Optional<AbilitySpec> findDatapackAbilitySpec(MobEntity mob) {
+        if (mob == null || DATAPACK_PROFILES.isEmpty()) {
+            return Optional.empty();
+        }
+        Identifier typeId = Registries.ENTITY_TYPE.getId(mob.getType());
+        if (typeId == null) {
+            return Optional.empty();
+        }
+        CustomProfileEntry entry = DATAPACK_PROFILES.get(typeId.toString());
+        if (entry == null || entry.ability() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(entry.ability());
+    }
+
     public static Optional<MobProfile> findProfile(MobEntity mob) {
         if (mob == null) {
             return Optional.empty();
         }
         EntityType<?> type = mob.getType();
-        boolean blacklisted = type.isIn(ModTags.EntityTypes.PROJECTION_BLACKLIST);
-        if (blacklisted) {
-            return Optional.empty();
-        }
-        Optional<MobProfile> builtIn = findByClass(mob.getClass());
-        if (builtIn.isPresent()) {
-            return builtIn;
-        }
-        boolean inLightExtra = type.isIn(ModTags.EntityTypes.LIGHT_LINK_EXTRA);
-        boolean inAssaultExtra = type.isIn(ModTags.EntityTypes.ASSAULT_HIJACK_EXTRA);
-        if (!inLightExtra && !inAssaultExtra) {
+        if (type.isIn(ModTags.EntityTypes.PROJECTION_BLACKLIST)) {
             return Optional.empty();
         }
         Identifier typeId = Registries.ENTITY_TYPE.getId(type);
-        String suffix = typeId != null ? typeId.toString() : mob.getClass().getSimpleName();
+        String entityKey = typeId != null ? typeId.toString() : mob.getClass().getSimpleName();
+        CustomProfileEntry datapackEntry = typeId != null ? DATAPACK_PROFILES.get(entityKey) : null;
+        Optional<MobProfile> builtIn = findByClass(mob.getClass());
+        boolean inLightExtra = type.isIn(ModTags.EntityTypes.LIGHT_LINK_EXTRA);
+        boolean inAssaultExtra = type.isIn(ModTags.EntityTypes.ASSAULT_HIJACK_EXTRA);
+
+        if (datapackEntry == null && builtIn.isPresent()) {
+            return builtIn;
+        }
+        if (datapackEntry == null && !inLightExtra && !inAssaultExtra) {
+            return Optional.empty();
+        }
+
         boolean aerial = mob instanceof FlyingEntity || mob instanceof Flutterer;
         boolean aquatic = mob instanceof WaterCreatureEntity || mob instanceof FishEntity;
         boolean amphibious = !aquatic && mob.canBreatheInWater();
@@ -507,12 +571,13 @@ public final class ProjectionMobRegistry {
         double flyAttr = mob.getAttributes().hasAttribute(EntityAttributes.GENERIC_FLYING_SPEED)
                 ? mob.getAttributeValue(EntityAttributes.GENERIC_FLYING_SPEED)
                 : moveAttr;
-        return resolveFallbackProfile(
+        return resolveProfile(
                 false,
-                Optional.empty(),
+                datapackEntry,
+                builtIn,
                 inLightExtra,
                 inAssaultExtra,
-                suffix,
+                entityKey,
                 mob.getClass(),
                 aerial,
                 aquatic,
@@ -520,6 +585,68 @@ public final class ProjectionMobRegistry {
                 fireImmuneInLava,
                 moveAttr,
                 flyAttr
+        );
+    }
+
+    /**
+     * Pure priority resolver shared by runtime entity lookups and unit tests.
+     * Priority: projection_blacklist -> datapack profile -> built-in profile -> tag fallback.
+     */
+    public static Optional<MobProfile> resolveProfile(
+            boolean blacklisted,
+            CustomProfileEntry datapackEntry,
+            Optional<MobProfile> builtInProfile,
+            boolean inLightExtra,
+            boolean inAssaultExtra,
+            String entityKey,
+            Class<? extends MobEntity> mobClass,
+            boolean aerial,
+            boolean aquatic,
+            boolean amphibious,
+            boolean fireImmuneInLava,
+            double movementSpeedAttr,
+            double flyingSpeedAttr
+    ) {
+        if (blacklisted) {
+            return Optional.empty();
+        }
+        if (datapackEntry != null) {
+            if (builtInProfile != null && builtInProfile.isPresent()) {
+                return DatapackProjectionProfile.mergeProfile(datapackEntry, builtInProfile.get(), mobClass, true);
+            }
+            NeuralChipType chip = datapackEntry.parseRequiredChip();
+            if (chip == null) {
+                return Optional.empty();
+            }
+            Optional<MobProfile> inferredBase = resolveFallbackProfile(
+                    false,
+                    Optional.empty(),
+                    chip == NeuralChipType.LIGHT_LINK,
+                    chip == NeuralChipType.ASSAULT_HIJACK,
+                    entityKey,
+                    mobClass,
+                    aerial,
+                    aquatic,
+                    amphibious,
+                    fireImmuneInLava,
+                    movementSpeedAttr,
+                    flyingSpeedAttr
+            );
+            return inferredBase.flatMap(base -> DatapackProjectionProfile.mergeProfile(datapackEntry, base, mobClass, false));
+        }
+        return resolveFallbackProfile(
+                false,
+                builtInProfile,
+                inLightExtra,
+                inAssaultExtra,
+                entityKey,
+                mobClass,
+                aerial,
+                aquatic,
+                amphibious,
+                fireImmuneInLava,
+                movementSpeedAttr,
+                flyingSpeedAttr
         );
     }
 

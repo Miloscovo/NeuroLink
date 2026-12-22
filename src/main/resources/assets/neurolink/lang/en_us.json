@@ -229,6 +229,9 @@
   "hud.neurolink.cockpit.trident_charge": "Trident Charge: %s%%",
   "hud.neurolink.cockpit.skill_cooldown": "Cooldown: %ss",
   "hud.neurolink.cockpit.skill_generic_modded": "Generic Link · Melee [%s]",
+  "hud.neurolink.cockpit.skill_datapack_melee": "Strike: READY [%s]",
+  "hud.neurolink.cockpit.skill_datapack_lunge": "Lunge: READY [%s]",
+  "hud.neurolink.cockpit.skill_datapack_dash": "Dash: READY [%s]",
   "hud.neurolink.connected": "Connected",
 
   "config.neurolink.title": "NeuroLink Configuration",
