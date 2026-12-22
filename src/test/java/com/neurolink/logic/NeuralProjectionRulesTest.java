@@ -410,4 +410,46 @@ class NeuralProjectionRulesTest {
         assertEquals(20.0, OverloadCalculator.applyDamageSpike(0.0, 5.0f, 4.0), 1e-6);
         assertEquals(35.0, OverloadCalculator.applyDamageSpike(10.0, 5.0f, 5.0), 1e-6);
     }
+
+    @Test
+    void returnLocationPrefersActiveTicketThenPersistedNbtThenCurrentPlayer() {
+        NeuralProjectionRules.ReturnLocation fromTicket = NeuralProjectionRules.resolveReturnLocation(
+                true, "minecraft:overworld", 10.5, 64.0, -20.5, 90.0f,
+                true, "minecraft:the_nether", 1.0, 70.0, 2.0, 180.0f,
+                "minecraft:the_end", 50.0, 80.0, 50.0, 0.0f
+        );
+        assertEquals(NeuralProjectionRules.ReturnSource.ACTIVE_TICKET, fromTicket.source());
+        assertEquals("minecraft:overworld", fromTicket.dimensionId());
+        assertEquals(10.5, fromTicket.x(), 1e-6);
+        assertEquals(90.0f, fromTicket.yaw(), 1e-6f);
+
+        NeuralProjectionRules.ReturnLocation fromNbt = NeuralProjectionRules.resolveReturnLocation(
+                false, null, 0.0, 0.0, 0.0, 0.0f,
+                true, "minecraft:the_nether", 1.0, 70.0, 2.0, 180.0f,
+                "minecraft:overworld", 50.0, 80.0, 50.0, 0.0f
+        );
+        assertEquals(NeuralProjectionRules.ReturnSource.PERSISTED_NBT, fromNbt.source());
+        assertEquals("minecraft:the_nether", fromNbt.dimensionId());
+        assertEquals(70.0, fromNbt.y(), 1e-6);
+        assertEquals(180.0f, fromNbt.yaw(), 1e-6f);
+
+        NeuralProjectionRules.ReturnLocation fallbackPlayer = NeuralProjectionRules.resolveReturnLocation(
+                false, null, 0.0, 0.0, 0.0, 0.0f,
+                false, null, 0.0, 0.0, 0.0, 0.0f,
+                "minecraft:overworld", 50.0, 80.0, 50.0, 45.0f
+        );
+        assertEquals(NeuralProjectionRules.ReturnSource.CURRENT_PLAYER, fallbackPlayer.source());
+        assertEquals("minecraft:overworld", fallbackPlayer.dimensionId());
+        assertEquals(50.0, fallbackPlayer.x(), 1e-6);
+        assertEquals(45.0f, fallbackPlayer.yaw(), 1e-6f);
+
+        // Blank dimension or NaN coordinates safely fall through to the next tier
+        NeuralProjectionRules.ReturnLocation corruptNbt = NeuralProjectionRules.resolveReturnLocation(
+                false, null, 0.0, 0.0, 0.0, 0.0f,
+                true, "", Double.NaN, 70.0, 2.0, 180.0f,
+                "minecraft:overworld", 12.0, 65.0, -4.0, -90.0f
+        );
+        assertEquals(NeuralProjectionRules.ReturnSource.CURRENT_PLAYER, corruptNbt.source());
+        assertEquals(12.0, corruptNbt.x(), 1e-6);
+    }
 }

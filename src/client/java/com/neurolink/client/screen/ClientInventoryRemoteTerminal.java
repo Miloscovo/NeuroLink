@@ -2,6 +2,8 @@ package com.neurolink.client.screen;
 
 import com.neurolink.client.ClientProjectionState;
 import com.neurolink.component.ModComponents;
+import com.neurolink.config.NeuroLinkConfig;
+import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.InventoryTerminalLayout;
 import com.neurolink.logic.KeybindLabelFormatter;
@@ -19,6 +21,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.Element;
+import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.InventoryScreen;
 import net.minecraft.client.gui.screen.recipebook.RecipeBookWidget;
 import net.minecraft.client.gui.widget.TexturedButtonWidget;
@@ -52,10 +55,26 @@ import java.util.WeakHashMap;
 public final class ClientInventoryRemoteTerminal {
     private static final Map<InventoryScreen, Boolean> ACTIVE_TABS =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<InventoryScreen, Integer> SCROLL_OFFSETS =
+    private static final Map<Screen, Integer> SCROLL_OFFSETS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private ClientInventoryRemoteTerminal() {
+    }
+
+    public static boolean areInventoryTabsEnabled() {
+        return NeuroLinkConfigManager.getActive().client().showInventoryTerminalTabs();
+    }
+
+    public static int getTabOffsetX() {
+        return NeuroLinkConfigManager.getActive().client().inventoryTerminalTabOffsetX();
+    }
+
+    public static int getTabOffsetY() {
+        return NeuroLinkConfigManager.getActive().client().inventoryTerminalTabOffsetY();
+    }
+
+    public static boolean isInventoryTabStripVisible() {
+        return areInventoryTabsEnabled() && isTerminalAvailable();
     }
 
     public static boolean isTerminalAvailable() {
@@ -71,7 +90,7 @@ public final class ClientInventoryRemoteTerminal {
     }
 
     public static boolean isTerminalTabActive(InventoryScreen screen) {
-        if (screen == null || !isTerminalAvailable()) {
+        if (screen == null || !areInventoryTabsEnabled() || !isTerminalAvailable()) {
             return false;
         }
         return Boolean.TRUE.equals(ACTIVE_TABS.get(screen));
@@ -86,7 +105,7 @@ public final class ClientInventoryRemoteTerminal {
         if (screen == null) {
             return;
         }
-        boolean next = active && isTerminalAvailable();
+        boolean next = active && areInventoryTabsEnabled() && isTerminalAvailable();
         ACTIVE_TABS.put(screen, next);
 
         if (next && recipeBook != null && recipeBook.isOpen()) {
@@ -103,7 +122,7 @@ public final class ClientInventoryRemoteTerminal {
             return;
         }
         boolean wasActive = Boolean.TRUE.equals(ACTIVE_TABS.get(screen));
-        if (wasActive && isTerminalAvailable()) {
+        if (wasActive && areInventoryTabsEnabled() && isTerminalAvailable()) {
             if (recipeBook != null && recipeBook.isOpen()) {
                 recipeBook.toggleOpen();
                 if (refreshLayoutOnClose != null) {
@@ -122,7 +141,7 @@ public final class ClientInventoryRemoteTerminal {
             return;
         }
         if (Boolean.TRUE.equals(ACTIVE_TABS.get(screen))) {
-            if (!isTerminalAvailable()) {
+            if (!areInventoryTabsEnabled() || !isTerminalAvailable()) {
                 setTerminalTabActive(screen, false, recipeBook, refreshLayoutOnClose);
             } else if (recipeBook != null && recipeBook.isOpen()) {
                 recipeBook.toggleOpen();
@@ -145,15 +164,19 @@ public final class ClientInventoryRemoteTerminal {
             int mouseY,
             boolean terminalActive
     ) {
-        if (!isTerminalAvailable()) {
+        if (!isInventoryTabStripVisible()) {
             return;
         }
-        int hoveredTab = InventoryTerminalLayout.hitTestTab(mouseX, mouseY, panelX, panelY);
+        NeuroLinkConfig.ClientConfig cfg = NeuroLinkConfigManager.getActive().client();
+        int offsetX = cfg.inventoryTerminalTabOffsetX();
+        int offsetY = cfg.inventoryTerminalTabOffsetY();
+        int hoveredTab = InventoryTerminalLayout.hitTestTab(mouseX, mouseY, panelX, panelY, offsetX, offsetY);
+        int tabY = InventoryTerminalLayout.getTabY(panelY, offsetY);
         drawSingleTab(
                 context,
                 textRenderer,
-                InventoryTerminalLayout.getBagTabX(panelX),
-                InventoryTerminalLayout.getTabY(panelY),
+                InventoryTerminalLayout.getBagTabX(panelX, offsetX),
+                tabY,
                 InventoryTerminalLayout.BAG_TAB_WIDTH,
                 Text.translatable("gui.neurolink.inventory_tab_bag"),
                 !terminalActive,
@@ -163,8 +186,8 @@ public final class ClientInventoryRemoteTerminal {
         drawSingleTab(
                 context,
                 textRenderer,
-                InventoryTerminalLayout.getTerminalTabX(panelX),
-                InventoryTerminalLayout.getTabY(panelY),
+                InventoryTerminalLayout.getTerminalTabX(panelX, offsetX),
+                tabY,
                 InventoryTerminalLayout.TERMINAL_TAB_WIDTH,
                 Text.translatable("gui.neurolink.inventory_tab_terminal"),
                 terminalActive,
@@ -223,6 +246,18 @@ public final class ClientInventoryRemoteTerminal {
             int mouseX,
             int mouseY
     ) {
+        drawTerminalPanel(context, textRenderer, panelX, panelY, mouseX, mouseY, true);
+    }
+
+    public static void drawTerminalPanel(
+            DrawContext context,
+            TextRenderer textRenderer,
+            int panelX,
+            int panelY,
+            int mouseX,
+            int mouseY,
+            boolean drawTabs
+    ) {
         MinecraftClient client = MinecraftClient.getInstance();
         int width = InventoryTerminalLayout.PANEL_WIDTH;
         int height = InventoryTerminalLayout.PANEL_HEIGHT;
@@ -233,14 +268,16 @@ public final class ClientInventoryRemoteTerminal {
         context.fill(panelX, panelY, panelX + width, panelY + 19, 0xFF1A2933);
         context.fill(panelX, panelY + 19, panelX + width, panelY + 20, 0xFF8C53B5);
 
-        // Draw tabs above frame so active tab edge merges seamlessly
-        drawTopTabs(context, textRenderer, panelX, panelY, mouseX, mouseY, true);
+        // Draw tabs above frame when embedded in InventoryScreen
+        if (drawTabs) {
+            drawTopTabs(context, textRenderer, panelX, panelY, mouseX, mouseY, true);
+        }
 
         ItemStack equipped = getEquippedInterface(client);
         List<RemoteInteractBindings.BoundTarget> bindings = RemoteInteractBindings.readFromEquippedInterface(equipped);
         int total = bindings.size();
         int maxAllowed = RemoteInteractBindings.getMaxBindings();
-        InventoryScreen screen = client.currentScreen instanceof InventoryScreen invScreen ? invScreen : null;
+        Screen screen = client.currentScreen;
         int scrollOffset = getClampedScrollOffset(screen, total);
         int visibleCount = Math.min(InventoryTerminalLayout.VISIBLE_ROWS, Math.max(0, total - scrollOffset));
 
@@ -382,7 +419,7 @@ public final class ClientInventoryRemoteTerminal {
         }
         ItemStack equipped = getEquippedInterface(client);
         List<RemoteInteractBindings.BoundTarget> bindings = RemoteInteractBindings.readFromEquippedInterface(equipped);
-        InventoryScreen screen = client.currentScreen instanceof InventoryScreen invScreen ? invScreen : null;
+        Screen screen = client.currentScreen;
         int scrollOffset = getClampedScrollOffset(screen, bindings.size());
         int visibleCount = Math.min(InventoryTerminalLayout.VISIBLE_ROWS, Math.max(0, bindings.size() - scrollOffset));
         int hoveredVisualRow = InventoryTerminalLayout.hitTestVisualRow(mouseX, mouseY, panelX, panelY, visibleCount);
@@ -420,10 +457,10 @@ public final class ClientInventoryRemoteTerminal {
             RecipeBookWidget recipeBook,
             Runnable refreshLayoutOnClose
     ) {
-        if (button != 0 || !isTerminalAvailable()) {
+        if (button != 0 || !isInventoryTabStripVisible()) {
             return false;
         }
-        int clickedTab = InventoryTerminalLayout.hitTestTab(mouseX, mouseY, panelX, panelY);
+        int clickedTab = InventoryTerminalLayout.hitTestTab(mouseX, mouseY, panelX, panelY, getTabOffsetX(), getTabOffsetY());
         if (clickedTab == InventoryTerminalLayout.TAB_BAG) {
             if (isTerminalTabActive(screen)) {
                 setTerminalTabActive(screen, false, recipeBook, refreshLayoutOnClose);
@@ -445,7 +482,7 @@ public final class ClientInventoryRemoteTerminal {
         MinecraftClient client = MinecraftClient.getInstance();
         ItemStack equipped = getEquippedInterface(client);
         List<RemoteInteractBindings.BoundTarget> bindings = RemoteInteractBindings.readFromEquippedInterface(equipped);
-        InventoryScreen screen = client.currentScreen instanceof InventoryScreen invScreen ? invScreen : null;
+        Screen screen = client.currentScreen;
         int scrollOffset = getClampedScrollOffset(screen, bindings.size());
         int visibleCount = Math.min(InventoryTerminalLayout.VISIBLE_ROWS, Math.max(0, bindings.size() - scrollOffset));
 
@@ -486,7 +523,7 @@ public final class ClientInventoryRemoteTerminal {
     }
 
     public static boolean handleTerminalScroll(
-            InventoryScreen screen,
+            Screen screen,
             double mouseX,
             double mouseY,
             double verticalAmount,
@@ -512,7 +549,7 @@ public final class ClientInventoryRemoteTerminal {
         return true;
     }
 
-    private static int getClampedScrollOffset(InventoryScreen screen, int totalEntries) {
+    private static int getClampedScrollOffset(Screen screen, int totalEntries) {
         int current = screen != null ? SCROLL_OFFSETS.getOrDefault(screen, 0) : 0;
         int clamped = InventoryTerminalLayout.clampScrollOffset(current, totalEntries);
         if (screen != null && clamped != current) {

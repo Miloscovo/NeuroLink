@@ -24,6 +24,56 @@ public final class NeuralProjectionRules {
         VALID
     }
 
+    public enum ReturnSource {
+        ACTIVE_TICKET,
+        PERSISTED_NBT,
+        CURRENT_PLAYER
+    }
+
+    public record ReturnLocation(
+            ReturnSource source,
+            String dimensionId,
+            double x,
+            double y,
+            double z,
+            float yaw
+    ) {
+    }
+
+    /**
+     * Resolves the safest return anchor when disconnecting projection:
+     * active in-memory ticket > persisted NBT fallback > current player position.
+     */
+    public static ReturnLocation resolveReturnLocation(
+            boolean hasTicket,
+            String ticketDimId,
+            double ticketX,
+            double ticketY,
+            double ticketZ,
+            float ticketYaw,
+            boolean hasNbtFallback,
+            String nbtDimId,
+            double nbtX,
+            double nbtY,
+            double nbtZ,
+            float nbtYaw,
+            String playerDimId,
+            double playerX,
+            double playerY,
+            double playerZ,
+            float playerYaw
+    ) {
+        if (hasTicket && ticketDimId != null && !ticketDimId.isBlank()
+                && Double.isFinite(ticketX) && Double.isFinite(ticketY) && Double.isFinite(ticketZ)) {
+            return new ReturnLocation(ReturnSource.ACTIVE_TICKET, ticketDimId, ticketX, ticketY, ticketZ, ticketYaw);
+        }
+        if (hasNbtFallback && nbtDimId != null && !nbtDimId.isBlank()
+                && Double.isFinite(nbtX) && Double.isFinite(nbtY) && Double.isFinite(nbtZ)) {
+            return new ReturnLocation(ReturnSource.PERSISTED_NBT, nbtDimId, nbtX, nbtY, nbtZ, nbtYaw);
+        }
+        return new ReturnLocation(ReturnSource.CURRENT_PLAYER, playerDimId, playerX, playerY, playerZ, playerYaw);
+    }
+
     private NeuralProjectionRules() {
     }
 

@@ -248,6 +248,14 @@ public class NeuroLinkConfigScreen extends Screen {
                         () -> draft.hudOpacity, v -> draft.hudOpacity = v, editable);
                 addBooleanToggle("show_crosshair_action_cards",
                         () -> draft.showCrosshairActionCards, v -> draft.showCrosshairActionCards = v, editable);
+                addBooleanToggle("show_inventory_terminal_tabs",
+                        () -> draft.showInventoryTerminalTabs, v -> draft.showInventoryTerminalTabs = v, editable);
+                addIntSlider("inventory_terminal_tab_offset_x",
+                        ClientConfig.MIN_TAB_OFFSET_X, ClientConfig.MAX_TAB_OFFSET_X,
+                        () -> draft.inventoryTerminalTabOffsetX, v -> draft.inventoryTerminalTabOffsetX = v, editable);
+                addIntSlider("inventory_terminal_tab_offset_y",
+                        ClientConfig.MIN_TAB_OFFSET_Y, ClientConfig.MAX_TAB_OFFSET_Y,
+                        () -> draft.inventoryTerminalTabOffsetY, v -> draft.inventoryTerminalTabOffsetY = v, editable);
             }
         }
     }
@@ -332,7 +340,10 @@ public class NeuroLinkConfigScreen extends Screen {
             ClientConfig savedClient = new ClientConfig(
                     draft.enableArHud,
                     draft.hudOpacity,
-                    draft.showCrosshairActionCards
+                    draft.showCrosshairActionCards,
+                    draft.showInventoryTerminalTabs,
+                    draft.inventoryTerminalTabOffsetX,
+                    draft.inventoryTerminalTabOffsetY
             );
             NeuroLinkConfigManager.saveClientOnly(savedClient);
             close();
@@ -903,6 +914,9 @@ public class NeuroLinkConfigScreen extends Screen {
         boolean enableArHud;
         double hudOpacity;
         boolean showCrosshairActionCards;
+        boolean showInventoryTerminalTabs;
+        int inventoryTerminalTabOffsetX;
+        int inventoryTerminalTabOffsetY;
 
         static DraftConfig fromConfigs(NeuroLinkConfig gameplay, ClientConfig clientCfg) {
             DraftConfig d = new DraftConfig();
@@ -940,6 +954,9 @@ public class NeuroLinkConfigScreen extends Screen {
             d.enableArHud = clientCfg.enableArHud();
             d.hudOpacity = clientCfg.hudOpacity();
             d.showCrosshairActionCards = clientCfg.showCrosshairActionCards();
+            d.showInventoryTerminalTabs = clientCfg.showInventoryTerminalTabs();
+            d.inventoryTerminalTabOffsetX = clientCfg.inventoryTerminalTabOffsetX();
+            d.inventoryTerminalTabOffsetY = clientCfg.inventoryTerminalTabOffsetY();
             return d;
         }
 
@@ -954,6 +971,9 @@ public class NeuroLinkConfigScreen extends Screen {
             enableArHud = c.enableArHud();
             hudOpacity = c.hudOpacity();
             showCrosshairActionCards = c.showCrosshairActionCards();
+            showInventoryTerminalTabs = c.showInventoryTerminalTabs();
+            inventoryTerminalTabOffsetX = c.inventoryTerminalTabOffsetX();
+            inventoryTerminalTabOffsetY = c.inventoryTerminalTabOffsetY();
         }
 
         private void copyGameplayFrom(DraftConfig other) {
@@ -1012,7 +1032,14 @@ public class NeuroLinkConfigScreen extends Screen {
                             remoteInteractMaxRange, remoteInteractMaxBindings,
                             projectileTrackingMaxRange, projectileTrackingConeHalfAngle
                     ),
-                    new ClientConfig(enableArHud, hudOpacity, showCrosshairActionCards)
+                    new ClientConfig(
+                            enableArHud,
+                            hudOpacity,
+                            showCrosshairActionCards,
+                            showInventoryTerminalTabs,
+                            inventoryTerminalTabOffsetX,
+                            inventoryTerminalTabOffsetY
+                    )
             );
         }
     }

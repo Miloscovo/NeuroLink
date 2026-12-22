@@ -21,6 +21,7 @@
   "key.categories.neurolink": "脑机互联",
   "key.neurolink.open_gui": "打开脑机配置面板",
   "key.neurolink.active_ability": "意识投射 / 断开与触发能力",
+  "key.neurolink.open_remote_terminal": "打开独立远程终端",
   "key.neurolink.short.lmb": "左键",
   "key.neurolink.short.rmb": "右键",
   "key.neurolink.short.mmb": "中键",
@@ -310,5 +311,11 @@
   "config.neurolink.option.hud_opacity": "HUD 整体透明度",
   "config.neurolink.tooltip.hud_opacity": "控制全部 NeuroLink 2D HUD 界面元素的透明度（0.20 - 1.00）。",
   "config.neurolink.option.show_crosshair_action_cards": "显示准星动作提示卡",
-  "config.neurolink.tooltip.show_crosshair_action_cards": "控制准星右下角隔空牵引、远程部署与交互提示卡的显示（保留生命扫描）。"
+  "config.neurolink.tooltip.show_crosshair_action_cards": "控制准星右下角隔空牵引、远程部署与交互提示卡的显示（保留生命扫描）。",
+  "config.neurolink.option.show_inventory_terminal_tabs": "显示背包远程终端页签",
+  "config.neurolink.tooltip.show_inventory_terminal_tabs": "在原版背包界面顶部显示「背包 / 远程终端」切换页签。若与其他模组冲突可关闭并使用独立快捷键。",
+  "config.neurolink.option.inventory_terminal_tab_offset_x": "终端页签 X 偏移",
+  "config.neurolink.tooltip.inventory_terminal_tab_offset_x": "原版背包顶部远程终端页签的水平像素偏移（-120 至 120）。",
+  "config.neurolink.option.inventory_terminal_tab_offset_y": "终端页签 Y 偏移",
+  "config.neurolink.tooltip.inventory_terminal_tab_offset_y": "原版背包顶部远程终端页签的垂直像素偏移（-60 至 60）。"
 }

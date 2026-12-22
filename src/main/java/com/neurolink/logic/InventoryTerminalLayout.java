@@ -40,15 +40,27 @@ public final class InventoryTerminalLayout {
     }
 
     public static int getTabY(int panelY) {
-        return panelY - TAB_HEIGHT;
+        return getTabY(panelY, 0);
+    }
+
+    public static int getTabY(int panelY, int offsetY) {
+        return panelY - TAB_HEIGHT + offsetY;
     }
 
     public static int getBagTabX(int panelX) {
-        return panelX + BAG_TAB_X_OFFSET;
+        return getBagTabX(panelX, 0);
+    }
+
+    public static int getBagTabX(int panelX, int offsetX) {
+        return panelX + BAG_TAB_X_OFFSET + offsetX;
     }
 
     public static int getTerminalTabX(int panelX) {
-        return panelX + TERMINAL_TAB_X_OFFSET;
+        return getTerminalTabX(panelX, 0);
+    }
+
+    public static int getTerminalTabX(int panelX, int offsetX) {
+        return panelX + TERMINAL_TAB_X_OFFSET + offsetX;
     }
 
     public static int getRowX(int panelX) {
@@ -76,18 +88,26 @@ public final class InventoryTerminalLayout {
     }
 
     public static int hitTestTab(double mouseX, double mouseY, int panelX, int panelY) {
-        int tabY = getTabY(panelY);
-        if (isPointWithinRect(mouseX, mouseY, getBagTabX(panelX), tabY, BAG_TAB_WIDTH, TAB_HEIGHT)) {
+        return hitTestTab(mouseX, mouseY, panelX, panelY, 0, 0);
+    }
+
+    public static int hitTestTab(double mouseX, double mouseY, int panelX, int panelY, int offsetX, int offsetY) {
+        int tabY = getTabY(panelY, offsetY);
+        if (isPointWithinRect(mouseX, mouseY, getBagTabX(panelX, offsetX), tabY, BAG_TAB_WIDTH, TAB_HEIGHT)) {
             return TAB_BAG;
         }
-        if (isPointWithinRect(mouseX, mouseY, getTerminalTabX(panelX), tabY, TERMINAL_TAB_WIDTH, TAB_HEIGHT)) {
+        if (isPointWithinRect(mouseX, mouseY, getTerminalTabX(panelX, offsetX), tabY, TERMINAL_TAB_WIDTH, TAB_HEIGHT)) {
             return TAB_TERMINAL;
         }
         return TAB_NONE;
     }
 
     public static boolean isPointInTabStrip(double mouseX, double mouseY, int panelX, int panelY) {
-        return hitTestTab(mouseX, mouseY, panelX, panelY) != TAB_NONE;
+        return isPointInTabStrip(mouseX, mouseY, panelX, panelY, 0, 0);
+    }
+
+    public static boolean isPointInTabStrip(double mouseX, double mouseY, int panelX, int panelY, int offsetX, int offsetY) {
+        return hitTestTab(mouseX, mouseY, panelX, panelY, offsetX, offsetY) != TAB_NONE;
     }
 
     public static int clampScrollOffset(int scrollOffset, int totalEntries) {

@@ -74,4 +74,40 @@ class InventoryTerminalLayoutTest {
         assertEquals(4, InventoryTerminalLayout.clampScrollOffset(9, 10));
         assertEquals(6, InventoryTerminalLayout.clampScrollOffset(9, 12));
     }
+
+    @Test
+    void topTabOffsetsShiftDrawingAndHitTestingConsistently() {
+        int panelX = 120;
+        int panelY = 60;
+        int offsetX = -24;
+        int offsetY = 12;
+
+        int shiftedBagX = InventoryTerminalLayout.getBagTabX(panelX, offsetX);
+        int shiftedTermX = InventoryTerminalLayout.getTerminalTabX(panelX, offsetX);
+        int shiftedTabY = InventoryTerminalLayout.getTabY(panelY, offsetY);
+
+        assertEquals(InventoryTerminalLayout.getBagTabX(panelX) + offsetX, shiftedBagX);
+        assertEquals(InventoryTerminalLayout.getTerminalTabX(panelX) + offsetX, shiftedTermX);
+        assertEquals(InventoryTerminalLayout.getTabY(panelY) + offsetY, shiftedTabY);
+
+        // Original unshifted spot no longer hits when offset moves it away
+        assertEquals(InventoryTerminalLayout.TAB_NONE,
+                InventoryTerminalLayout.hitTestTab(
+                        InventoryTerminalLayout.getBagTabX(panelX) + 5,
+                        InventoryTerminalLayout.getTabY(panelY) + 2,
+                        panelX, panelY, offsetX, offsetY));
+        assertFalse(InventoryTerminalLayout.isPointInTabStrip(
+                InventoryTerminalLayout.getBagTabX(panelX) + 5,
+                InventoryTerminalLayout.getTabY(panelY) + 2,
+                panelX, panelY, offsetX, offsetY));
+
+        // Shifted coordinates hit cleanly across both tabs and still reject the 4px gap
+        assertEquals(InventoryTerminalLayout.TAB_BAG,
+                InventoryTerminalLayout.hitTestTab(shiftedBagX + 10, shiftedTabY + 8, panelX, panelY, offsetX, offsetY));
+        assertEquals(InventoryTerminalLayout.TAB_TERMINAL,
+                InventoryTerminalLayout.hitTestTab(shiftedTermX + 10, shiftedTabY + 8, panelX, panelY, offsetX, offsetY));
+        assertTrue(InventoryTerminalLayout.isPointInTabStrip(shiftedTermX + 10, shiftedTabY + 8, panelX, panelY, offsetX, offsetY));
+        assertEquals(InventoryTerminalLayout.TAB_NONE,
+                InventoryTerminalLayout.hitTestTab(shiftedBagX + InventoryTerminalLayout.BAG_TAB_WIDTH + 1, shiftedTabY + 8, panelX, panelY, offsetX, offsetY));
+    }
 }

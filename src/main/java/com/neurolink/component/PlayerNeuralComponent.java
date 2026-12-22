@@ -8,6 +8,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.math.Vec3d;
 
 import java.util.UUID;
 
@@ -22,6 +23,12 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
     private boolean projecting = false;
     private UUID possessedEntityUuid = null;
     private UUID bodyEntityUuid = null;
+    private String bodyDimensionId = null;
+    private boolean hasBodyFallbackPos = false;
+    private double bodyFallbackX = 0.0;
+    private double bodyFallbackY = 0.0;
+    private double bodyFallbackZ = 0.0;
+    private float bodyFallbackYaw = 0.0f;
 
     private double overload = 0.0;
     private int outOfRangeTicks = 0;
@@ -103,6 +110,52 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
 
     public void setBodyEntityUuid(UUID bodyEntityUuid) {
         this.bodyEntityUuid = bodyEntityUuid;
+    }
+
+    public String getBodyDimensionId() {
+        return bodyDimensionId;
+    }
+
+    public boolean hasBodyFallbackPos() {
+        return hasBodyFallbackPos;
+    }
+
+    public double getBodyFallbackX() {
+        return bodyFallbackX;
+    }
+
+    public double getBodyFallbackY() {
+        return bodyFallbackY;
+    }
+
+    public double getBodyFallbackZ() {
+        return bodyFallbackZ;
+    }
+
+    public float getBodyFallbackYaw() {
+        return bodyFallbackYaw;
+    }
+
+    public void setBodyFallbackLocation(String dimId, Vec3d pos, float yaw) {
+        if (dimId == null || dimId.isBlank() || pos == null) {
+            clearBodyFallbackLocation();
+            return;
+        }
+        this.bodyDimensionId = dimId;
+        this.hasBodyFallbackPos = true;
+        this.bodyFallbackX = pos.x;
+        this.bodyFallbackY = pos.y;
+        this.bodyFallbackZ = pos.z;
+        this.bodyFallbackYaw = yaw;
+    }
+
+    public void clearBodyFallbackLocation() {
+        this.bodyDimensionId = null;
+        this.hasBodyFallbackPos = false;
+        this.bodyFallbackX = 0.0;
+        this.bodyFallbackY = 0.0;
+        this.bodyFallbackZ = 0.0;
+        this.bodyFallbackYaw = 0.0f;
     }
 
     public double getOverload() {
@@ -229,6 +282,7 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
         this.projecting = false;
         this.possessedEntityUuid = null;
         this.bodyEntityUuid = null;
+        clearBodyFallbackLocation();
         this.outOfRangeTicks = 0;
         this.creeperChargeTicks = 0;
         this.golemAttackCooldownTicks = 0;
@@ -303,6 +357,16 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
         this.projecting = tag.getBoolean("Projecting");
         this.possessedEntityUuid = tag.containsUuid("PossessedUuid") ? tag.getUuid("PossessedUuid") : null;
         this.bodyEntityUuid = tag.containsUuid("BodyUuid") ? tag.getUuid("BodyUuid") : null;
+        if (tag.contains("BodyDimensionId", NbtElement.STRING_TYPE) && tag.getBoolean("HasBodyFallbackPos")) {
+            this.bodyDimensionId = tag.getString("BodyDimensionId");
+            this.hasBodyFallbackPos = true;
+            this.bodyFallbackX = tag.getDouble("BodyFallbackX");
+            this.bodyFallbackY = tag.getDouble("BodyFallbackY");
+            this.bodyFallbackZ = tag.getDouble("BodyFallbackZ");
+            this.bodyFallbackYaw = tag.getFloat("BodyFallbackYaw");
+        } else {
+            clearBodyFallbackLocation();
+        }
         this.overload = tag.getDouble("Overload");
         this.outOfRangeTicks = tag.getInt("OutOfRangeTicks");
         this.projectionCooldownTicks = tag.getInt("ProjectionCooldown");
@@ -331,6 +395,14 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
         }
         if (this.bodyEntityUuid != null) {
             tag.putUuid("BodyUuid", this.bodyEntityUuid);
+        }
+        if (this.hasBodyFallbackPos && this.bodyDimensionId != null && !this.bodyDimensionId.isBlank()) {
+            tag.putString("BodyDimensionId", this.bodyDimensionId);
+            tag.putBoolean("HasBodyFallbackPos", true);
+            tag.putDouble("BodyFallbackX", this.bodyFallbackX);
+            tag.putDouble("BodyFallbackY", this.bodyFallbackY);
+            tag.putDouble("BodyFallbackZ", this.bodyFallbackZ);
+            tag.putFloat("BodyFallbackYaw", this.bodyFallbackYaw);
         }
         tag.putDouble("Overload", this.overload);
         tag.putInt("OutOfRangeTicks", this.outOfRangeTicks);

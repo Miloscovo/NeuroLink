@@ -72,7 +72,14 @@ public final class TelekineticOperationManager {
         }
     }
 
+    private record CachedOperationTelemetry(
+            TelemetryThrottle.OperationTelemetrySnapshot snapshot,
+            int sentTick
+    ) {
+    }
+
     private static final Map<UUID, ToolSession> ACTIVE_SESSIONS = new ConcurrentHashMap<>();
+    private static final Map<UUID, CachedOperationTelemetry> OPERATION_TELEMETRY_CACHE = new ConcurrentHashMap<>();
 
     private TelekineticOperationManager() {
     }
@@ -88,15 +95,17 @@ public final class TelekineticOperationManager {
             }
         }));
 
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                recallTool(handler.player, true, null)
-        );
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            OPERATION_TELEMETRY_CACHE.remove(handler.player.getUuid());
+            recallTool(handler.player, true, null);
+        });
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             for (ServerPlayerEntity player : List.copyOf(server.getPlayerManager().getPlayerList())) {
                 recallTool(player, true, null);
             }
             ACTIVE_SESSIONS.clear();
+            OPERATION_TELEMETRY_CACHE.clear();
         });
 
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) ->
@@ -305,7 +314,11 @@ public final class TelekineticOperationManager {
             if (messageKey != null) {
                 player.sendMessage(Text.translatable(messageKey), true);
             }
+            OPERATION_TELEMETRY_CACHE.remove(player.getUuid());
+            NeuralProjectionManager.clearOperationTelemetryCache(player.getUuid());
             ModNetworking.sendOperationTelemetry(player, (float) comp.getOverload());
+        } else {
+            OPERATION_TELEMETRY_CACHE.remove(player.getUuid());
         }
     }
 
@@ -461,7 +474,25 @@ public final class TelekineticOperationManager {
         driveToolAction(player, comp, world, toolEntity, session, toolStack, maxRange);
 
         if (comp.hasActiveTool()) {
-            ModNetworking.sendOperationTelemetry(player, (float) comp.getOverload());
+            sendOperationTelemetryThrottled(player, (float) comp.getOverload());
+        }
+    }
+
+    private static void sendOperationTelemetryThrottled(ServerPlayerEntity player, float overload) {
+        MinecraftServer server = player.getServer();
+        int currentTick = server != null ? server.getTicks() : 0;
+        UUID playerUuid = player.getUuid();
+        TelemetryThrottle.OperationTelemetrySnapshot next =
+                new TelemetryThrottle.OperationTelemetrySnapshot(overload);
+        CachedOperationTelemetry prev = OPERATION_TELEMETRY_CACHE.get(playerUuid);
+        if (TelemetryThrottle.shouldSendOperation(
+                prev != null ? prev.snapshot() : null,
+                prev != null ? prev.sentTick() : 0,
+                next,
+                currentTick
+        )) {
+            OPERATION_TELEMETRY_CACHE.put(playerUuid, new CachedOperationTelemetry(next, currentTick));
+            ModNetworking.sendOperationTelemetry(player, overload);
         }
     }
 
@@ -1028,6 +1059,8 @@ public final class TelekineticOperationManager {
                     SoundCategory.PLAYERS, 0.7f, 0.8f);
         }
         comp.sync();
+        OPERATION_TELEMETRY_CACHE.remove(player.getUuid());
+        NeuralProjectionManager.clearOperationTelemetryCache(player.getUuid());
         ModNetworking.sendOperationTelemetry(player, 0.0f);
     }
 

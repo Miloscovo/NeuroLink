@@ -59,6 +59,9 @@ class NeuroLinkConfigTest {
         assertTrue(def.client().enableArHud());
         assertEquals(1.0, def.client().hudOpacity(), 1e-6);
         assertTrue(def.client().showCrosshairActionCards());
+        assertTrue(def.client().showInventoryTerminalTabs());
+        assertEquals(0, def.client().inventoryTerminalTabOffsetX());
+        assertEquals(0, def.client().inventoryTerminalTabOffsetY());
     }
 
     @Test
@@ -80,6 +83,9 @@ class NeuroLinkConfigTest {
         assertEquals(1000, parsed.config().interfaces().t1MaxEnergy());
         assertEquals(0.6, parsed.config().client().hudOpacity(), 1e-6);
         assertTrue(parsed.config().client().enableArHud());
+        assertTrue(parsed.config().client().showInventoryTerminalTabs());
+        assertEquals(0, parsed.config().client().inventoryTerminalTabOffsetX());
+        assertEquals(0, parsed.config().client().inventoryTerminalTabOffsetY());
     }
 
     @Test
@@ -105,7 +111,10 @@ class NeuroLinkConfigTest {
                   },
                   "client": {
                     "enableArHud": "not_a_boolean",
-                    "hudOpacity": 0.01
+                    "hudOpacity": 0.01,
+                    "showInventoryTerminalTabs": false,
+                    "inventoryTerminalTabOffsetX": 500,
+                    "inventoryTerminalTabOffsetY": -999
                   },
                   "extraUnknownKey": 123
                 }
@@ -131,6 +140,9 @@ class NeuroLinkConfigTest {
 
         assertTrue(cfg.client().enableArHud());
         assertEquals(NeuroLinkConfig.ClientConfig.MIN_OPACITY, cfg.client().hudOpacity(), 1e-6);
+        assertFalse(cfg.client().showInventoryTerminalTabs());
+        assertEquals(NeuroLinkConfig.ClientConfig.MAX_TAB_OFFSET_X, cfg.client().inventoryTerminalTabOffsetX());
+        assertEquals(NeuroLinkConfig.ClientConfig.MIN_TAB_OFFSET_Y, cfg.client().inventoryTerminalTabOffsetY());
 
         // Clean serialized output parses back cleanly with modified == false
         NeuroLinkConfig.ParseResult roundTrip = NeuroLinkConfig.parseJson(cfg.toJson());

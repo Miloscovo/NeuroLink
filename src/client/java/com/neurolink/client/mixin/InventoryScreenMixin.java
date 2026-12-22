@@ -118,8 +118,15 @@ public abstract class InventoryScreenMixin extends AbstractInventoryScreen<Playe
             int button,
             CallbackInfoReturnable<Boolean> cir
     ) {
-        if (ClientInventoryRemoteTerminal.isTerminalAvailable()
-                && InventoryTerminalLayout.isPointInTabStrip(mouseX, mouseY, this.x, this.y)) {
+        if (ClientInventoryRemoteTerminal.isInventoryTabStripVisible()
+                && InventoryTerminalLayout.isPointInTabStrip(
+                        mouseX,
+                        mouseY,
+                        this.x,
+                        this.y,
+                        ClientInventoryRemoteTerminal.getTabOffsetX(),
+                        ClientInventoryRemoteTerminal.getTabOffsetY()
+                )) {
             cir.setReturnValue(false);
         }
     }

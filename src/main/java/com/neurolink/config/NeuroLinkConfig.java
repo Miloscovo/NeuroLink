@@ -485,15 +485,32 @@ public record NeuroLinkConfig(
     public record ClientConfig(
             boolean enableArHud,
             double hudOpacity,
-            boolean showCrosshairActionCards
+            boolean showCrosshairActionCards,
+            boolean showInventoryTerminalTabs,
+            int inventoryTerminalTabOffsetX,
+            int inventoryTerminalTabOffsetY
     ) {
         public static final double MIN_OPACITY = 0.2;
         public static final double MAX_OPACITY = 1.0;
+        public static final int MIN_TAB_OFFSET_X = -120;
+        public static final int MAX_TAB_OFFSET_X = 120;
+        public static final int MIN_TAB_OFFSET_Y = -60;
+        public static final int MAX_TAB_OFFSET_Y = 60;
 
-        public static final ClientConfig DEFAULTS = new ClientConfig(true, 1.0, true);
+        public static final ClientConfig DEFAULTS = new ClientConfig(true, 1.0, true, true, 0, 0);
+
+        public ClientConfig(
+                boolean enableArHud,
+                double hudOpacity,
+                boolean showCrosshairActionCards
+        ) {
+            this(enableArHud, hudOpacity, showCrosshairActionCards, true, 0, 0);
+        }
 
         public ClientConfig {
             hudOpacity = clampDouble(hudOpacity, 1.0, MIN_OPACITY, MAX_OPACITY);
+            inventoryTerminalTabOffsetX = clampInt(inventoryTerminalTabOffsetX, MIN_TAB_OFFSET_X, MAX_TAB_OFFSET_X);
+            inventoryTerminalTabOffsetY = clampInt(inventoryTerminalTabOffsetY, MIN_TAB_OFFSET_Y, MAX_TAB_OFFSET_Y);
         }
 
         public ClientConfig sanitized() {
@@ -509,18 +526,25 @@ public record NeuroLinkConfig(
             obj.addProperty("enableArHud", enableArHud);
             obj.addProperty("hudOpacity", hudOpacity);
             obj.addProperty("showCrosshairActionCards", showCrosshairActionCards);
+            obj.addProperty("showInventoryTerminalTabs", showInventoryTerminalTabs);
+            obj.addProperty("inventoryTerminalTabOffsetX", inventoryTerminalTabOffsetX);
+            obj.addProperty("inventoryTerminalTabOffsetY", inventoryTerminalTabOffsetY);
             return obj;
         }
 
         static ClientConfig fromJson(JsonObject obj, ValidationContext ctx) {
             ClientConfig d = DEFAULTS;
             ctx.checkUnexpectedKeys(obj, "client", List.of(
-                    "enableArHud", "hudOpacity", "showCrosshairActionCards"
+                    "enableArHud", "hudOpacity", "showCrosshairActionCards",
+                    "showInventoryTerminalTabs", "inventoryTerminalTabOffsetX", "inventoryTerminalTabOffsetY"
             ));
             return new ClientConfig(
                     ctx.readBoolean(obj, "client", "enableArHud", d.enableArHud),
                     ctx.readDouble(obj, "client", "hudOpacity", d.hudOpacity, MIN_OPACITY, MAX_OPACITY),
-                    ctx.readBoolean(obj, "client", "showCrosshairActionCards", d.showCrosshairActionCards)
+                    ctx.readBoolean(obj, "client", "showCrosshairActionCards", d.showCrosshairActionCards),
+                    ctx.readBoolean(obj, "client", "showInventoryTerminalTabs", d.showInventoryTerminalTabs),
+                    ctx.readInt(obj, "client", "inventoryTerminalTabOffsetX", d.inventoryTerminalTabOffsetX, MIN_TAB_OFFSET_X, MAX_TAB_OFFSET_X),
+                    ctx.readInt(obj, "client", "inventoryTerminalTabOffsetY", d.inventoryTerminalTabOffsetY, MIN_TAB_OFFSET_Y, MAX_TAB_OFFSET_Y)
             );
         }
     }

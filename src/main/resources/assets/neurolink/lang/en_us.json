@@ -21,6 +21,7 @@
   "key.categories.neurolink": "NeuroLink",
   "key.neurolink.open_gui": "Open Neural Interface Panel",
   "key.neurolink.active_ability": "Consciousness Projection / Neural Action",
+  "key.neurolink.open_remote_terminal": "Open Remote Terminal",
   "key.neurolink.short.lmb": "LMB",
   "key.neurolink.short.rmb": "RMB",
   "key.neurolink.short.mmb": "MMB",
@@ -310,5 +311,11 @@
   "config.neurolink.option.hud_opacity": "HUD Opacity",
   "config.neurolink.tooltip.hud_opacity": "Overall opacity multiplier (0.20 - 1.00) applied to NeuroLink 2D HUD overlays.",
   "config.neurolink.option.show_crosshair_action_cards": "Show Action Hint Cards",
-  "config.neurolink.tooltip.show_crosshair_action_cards": "Show lower-right crosshair action prompt cards for pull, deploy, and interact."
+  "config.neurolink.tooltip.show_crosshair_action_cards": "Show lower-right crosshair action prompt cards for pull, deploy, and interact.",
+  "config.neurolink.option.show_inventory_terminal_tabs": "Show Inventory Terminal Tabs",
+  "config.neurolink.tooltip.show_inventory_terminal_tabs": "Display the top Bag / Remote Terminal tab strip on the Inventory screen. Disable if it conflicts with another mod.",
+  "config.neurolink.option.inventory_terminal_tab_offset_x": "Terminal Tab Offset X",
+  "config.neurolink.tooltip.inventory_terminal_tab_offset_x": "Horizontal pixel offset (-120 to 120) for the Inventory screen's Remote Terminal tabs.",
+  "config.neurolink.option.inventory_terminal_tab_offset_y": "Terminal Tab Offset Y",
+  "config.neurolink.tooltip.inventory_terminal_tab_offset_y": "Vertical pixel offset (-60 to 60) for the Inventory screen's Remote Terminal tabs."
 }

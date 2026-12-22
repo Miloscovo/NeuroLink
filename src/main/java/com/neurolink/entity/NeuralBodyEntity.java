@@ -18,7 +18,6 @@ import net.minecraft.entity.mob.PathAwareEntity;
 import net.minecraft.entity.mob.WardenEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.tag.DamageTypeTags;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -32,8 +31,8 @@ import java.util.UUID;
 
 /**
  * Physical body proxy left behind at the player's origin while projecting consciousness.
- * Copies the player's skin and all 4 armor slots, emits soul resonance particles, and forwards
- * all incoming damage straight to the real ServerPlayerEntity.
+ * Copies the player's skin and all 4 armor slots, and forwards all incoming damage straight
+ * to the real ServerPlayerEntity.
  */
 public class NeuralBodyEntity extends PathAwareEntity {
     private static final TrackedData<Optional<UUID>> OWNER_UUID = DataTracker.registerData(
@@ -194,22 +193,6 @@ public class NeuralBodyEntity extends PathAwareEntity {
         this.headYaw = this.bodyYaw;
 
         if (this.getWorld().isClient) {
-            Optional<UUID> ownerId = getOwnerUuid();
-            if (ownerId.isPresent()) {
-                var ownerPlayer = this.getWorld().getPlayerByUuid(ownerId.get());
-                if (ownerPlayer != null && !ModComponents.PLAYER_NEURAL.get(ownerPlayer).isProjecting()) {
-                    return;
-                }
-            }
-            if (this.random.nextInt(4) == 0) {
-                this.getWorld().addParticle(
-                        ParticleTypes.SCULK_SOUL,
-                        this.getX() + (this.random.nextDouble() - 0.5) * 0.6,
-                        this.getY() + 0.8 + this.random.nextDouble() * 0.9,
-                        this.getZ() + (this.random.nextDouble() - 0.5) * 0.6,
-                        0.0, 0.02, 0.0
-                );
-            }
             return;
         }
 

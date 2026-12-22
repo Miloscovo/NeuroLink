@@ -27,6 +27,7 @@ import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ChunkTicketType;
@@ -34,6 +35,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
@@ -58,23 +60,59 @@ public final class NeuralProjectionManager {
     private record BodyTicketRecord(RegistryKey<World> worldKey, ChunkPos chunkPos, Vec3d fallbackPos, float yaw) {
     }
 
+    private record CachedProjectionTelemetry(
+            TelemetryThrottle.ProjectionTelemetrySnapshot snapshot,
+            int sentTick
+    ) {
+    }
+
+    private record CachedOperationTelemetry(
+            TelemetryThrottle.OperationTelemetrySnapshot snapshot,
+            int sentTick
+    ) {
+    }
+
     private static final Map<UUID, BodyTicketRecord> ACTIVE_TICKETS = new ConcurrentHashMap<>();
+    private static final Map<UUID, CachedProjectionTelemetry> PROJECTION_TELEMETRY_CACHE = new ConcurrentHashMap<>();
+    private static final Map<UUID, CachedOperationTelemetry> OPERATION_TELEMETRY_CACHE = new ConcurrentHashMap<>();
 
     private NeuralProjectionManager() {
+    }
+
+    public static void clearOperationTelemetryCache(UUID playerUuid) {
+        if (playerUuid != null) {
+            OPERATION_TELEMETRY_CACHE.remove(playerUuid);
+        }
     }
 
     public static void registerEvents() {
         ServerTickEvents.END_SERVER_TICK.register(NeuralProjectionManager::tickAllPlayers);
 
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                disconnectProjection(handler.player, false)
-        );
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> server.execute(() -> {
+            ServerPlayerEntity player = handler.player;
+            if (player.isDisconnected()) {
+                return;
+            }
+            PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
+            if (comp.isProjecting() || comp.getBodyEntityUuid() != null) {
+                disconnectProjection(player, false);
+            }
+        }));
+
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            UUID playerUuid = handler.player.getUuid();
+            PROJECTION_TELEMETRY_CACHE.remove(playerUuid);
+            OPERATION_TELEMETRY_CACHE.remove(playerUuid);
+            disconnectProjection(handler.player, false);
+        });
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             for (ServerPlayerEntity player : List.copyOf(server.getPlayerManager().getPlayerList())) {
                 disconnectProjection(player, false);
             }
             ACTIVE_TICKETS.clear();
+            PROJECTION_TELEMETRY_CACHE.clear();
+            OPERATION_TELEMETRY_CACHE.clear();
         });
 
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) ->
@@ -267,10 +305,13 @@ public final class NeuralProjectionManager {
         comp.setProjecting(true);
         comp.setPossessedEntityUuid(mob.getUuid());
         comp.setBodyEntityUuid(body.getUuid());
+        comp.setBodyFallbackLocation(world.getRegistryKey().getValue().toString(), bodyPos, bodyYaw);
         comp.setOutOfRangeTicks(0);
         comp.setCreeperChargeTicks(0);
         comp.setGolemAttackCooldownTicks(0);
         comp.setLastSignalRatio(signalRatio);
+        PROJECTION_TELEMETRY_CACHE.remove(player.getUuid());
+        OPERATION_TELEMETRY_CACHE.remove(player.getUuid());
         comp.sync();
 
         player.closeHandledScreen();
@@ -354,7 +395,15 @@ public final class NeuralProjectionManager {
 
         UUID bodyUuid = comp.getBodyEntityUuid();
         UUID mobUuid = comp.getPossessedEntityUuid();
+        boolean hasNbtFallback = comp.hasBodyFallbackPos();
+        String nbtDimId = comp.getBodyDimensionId();
+        double nbtX = comp.getBodyFallbackX();
+        double nbtY = comp.getBodyFallbackY();
+        double nbtZ = comp.getBodyFallbackZ();
+        float nbtYaw = comp.getBodyFallbackYaw();
         comp.clearProjectionTransientState();
+        PROJECTION_TELEMETRY_CACHE.remove(player.getUuid());
+        OPERATION_TELEMETRY_CACHE.remove(player.getUuid());
         MobControlExecutor.clearInput(player.getUuid());
 
         MinecraftServer server = player.getServer();
@@ -372,10 +421,30 @@ public final class NeuralProjectionManager {
             }
         }
 
-        // Locate return position & discard body proxy + release 1x1 chunk ticket
+        // Locate return position (active ticket > persisted NBT fallback > current player pos)
+        NeuralProjectionRules.ReturnLocation anchor = NeuralProjectionRules.resolveReturnLocation(
+                ticket != null,
+                ticket != null ? ticket.worldKey().getValue().toString() : null,
+                ticket != null ? ticket.fallbackPos().x : 0.0,
+                ticket != null ? ticket.fallbackPos().y : 0.0,
+                ticket != null ? ticket.fallbackPos().z : 0.0,
+                ticket != null ? ticket.yaw() : 0.0f,
+                hasNbtFallback,
+                nbtDimId,
+                nbtX,
+                nbtY,
+                nbtZ,
+                nbtYaw,
+                player.getServerWorld().getRegistryKey().getValue().toString(),
+                player.getX(),
+                player.getY(),
+                player.getZ(),
+                player.getYaw()
+        );
+
         ServerWorld returnWorld = player.getServerWorld();
-        Vec3d returnPos = player.getPos();
-        float returnYaw = player.getYaw();
+        Vec3d returnPos = new Vec3d(anchor.x(), anchor.y(), anchor.z());
+        float returnYaw = anchor.yaw();
 
         if (ticket != null && server != null) {
             ServerWorld ticketWorld = server.getWorld(ticket.worldKey());
@@ -383,11 +452,22 @@ public final class NeuralProjectionManager {
                 returnWorld = ticketWorld;
                 ticketWorld.getChunkManager().removeTicket(BODY_TICKET, ticket.chunkPos(), 2, ticket.chunkPos());
             }
-            returnPos = ticket.fallbackPos();
-            returnYaw = ticket.yaw();
+        } else if (anchor.source() == NeuralProjectionRules.ReturnSource.PERSISTED_NBT && server != null) {
+            Identifier dimId = Identifier.tryParse(anchor.dimensionId());
+            ServerWorld fallbackWorld = dimId != null
+                    ? server.getWorld(RegistryKey.of(RegistryKeys.WORLD, dimId))
+                    : null;
+            if (fallbackWorld != null) {
+                returnWorld = fallbackWorld;
+            } else {
+                returnPos = player.getPos();
+                returnYaw = player.getYaw();
+            }
         }
 
+        // Discard body proxy; if absent from loaded entities, load the fallback chunk once and retry
         if (bodyUuid != null && server != null) {
+            boolean discardedBody = false;
             for (ServerWorld sw : server.getWorlds()) {
                 Entity bodyEntity = sw.getEntity(bodyUuid);
                 if (bodyEntity instanceof NeuralBodyEntity body) {
@@ -395,7 +475,18 @@ public final class NeuralProjectionManager {
                     returnPos = body.getPos();
                     returnYaw = body.getYaw();
                     body.discard();
+                    discardedBody = true;
                     break;
+                }
+            }
+            if (!discardedBody) {
+                BlockPos bodyBlockPos = BlockPos.ofFloored(returnPos);
+                returnWorld.getChunk(bodyBlockPos);
+                Entity bodyEntity = returnWorld.getEntity(bodyUuid);
+                if (bodyEntity instanceof NeuralBodyEntity body) {
+                    returnPos = body.getPos();
+                    returnYaw = body.getYaw();
+                    body.discard();
                 }
             }
         }
@@ -437,6 +528,7 @@ public final class NeuralProjectionManager {
         comp.sync();
         if (!player.isDisconnected()) {
             ModNetworking.sendProjectionState(player, false, -1, returnPos, isForced);
+            ModNetworking.sendOperationTelemetry(player, (float) comp.getOverload());
         }
     }
 
@@ -460,9 +552,16 @@ public final class NeuralProjectionManager {
         }
 
         if (!comp.isProjecting()) {
-            if (!comp.hasActiveTool() && comp.getOverload() > 0.0) {
-                comp.setOverload(OverloadCalculator.stepOverload(comp.getOverload(), 0.0, 0.05));
-                ModNetworking.sendOperationTelemetry(player, (float) comp.getOverload());
+            if (!comp.hasActiveTool()) {
+                double prevOverload = comp.getOverload();
+                if (prevOverload > 0.0) {
+                    double nextOverload = OverloadCalculator.stepOverload(prevOverload, 0.0, 0.05);
+                    comp.setOverload(nextOverload);
+                    sendOperationTelemetryThrottled(player, (float) nextOverload);
+                    if (nextOverload == 0.0) {
+                        OPERATION_TELEMETRY_CACHE.remove(player.getUuid());
+                    }
+                }
             }
             return;
         }
@@ -537,13 +636,55 @@ public final class NeuralProjectionManager {
             return;
         }
 
-        ModNetworking.sendProjectionTelemetry(
+        sendProjectionTelemetryThrottled(
                 player,
                 (float) comp.getOverload(),
                 comp.getCreeperChargeTicks(),
                 comp.getGolemAttackCooldownTicks(),
                 (float) comp.getLastSignalRatio()
         );
+    }
+
+    private static void sendProjectionTelemetryThrottled(
+            ServerPlayerEntity player,
+            float overload,
+            int creeperChargeTicks,
+            int golemCooldownTicks,
+            float signalRatio
+    ) {
+        MinecraftServer server = player.getServer();
+        int currentTick = server != null ? server.getTicks() : 0;
+        UUID playerUuid = player.getUuid();
+        TelemetryThrottle.ProjectionTelemetrySnapshot next =
+                new TelemetryThrottle.ProjectionTelemetrySnapshot(overload, creeperChargeTicks, golemCooldownTicks, signalRatio);
+        CachedProjectionTelemetry prev = PROJECTION_TELEMETRY_CACHE.get(playerUuid);
+        if (TelemetryThrottle.shouldSendProjection(
+                prev != null ? prev.snapshot() : null,
+                prev != null ? prev.sentTick() : 0,
+                next,
+                currentTick
+        )) {
+            PROJECTION_TELEMETRY_CACHE.put(playerUuid, new CachedProjectionTelemetry(next, currentTick));
+            ModNetworking.sendProjectionTelemetry(player, overload, creeperChargeTicks, golemCooldownTicks, signalRatio);
+        }
+    }
+
+    private static void sendOperationTelemetryThrottled(ServerPlayerEntity player, float overload) {
+        MinecraftServer server = player.getServer();
+        int currentTick = server != null ? server.getTicks() : 0;
+        UUID playerUuid = player.getUuid();
+        TelemetryThrottle.OperationTelemetrySnapshot next =
+                new TelemetryThrottle.OperationTelemetrySnapshot(overload);
+        CachedOperationTelemetry prev = OPERATION_TELEMETRY_CACHE.get(playerUuid);
+        if (TelemetryThrottle.shouldSendOperation(
+                prev != null ? prev.snapshot() : null,
+                prev != null ? prev.sentTick() : 0,
+                next,
+                currentTick
+        )) {
+            OPERATION_TELEMETRY_CACHE.put(playerUuid, new CachedOperationTelemetry(next, currentTick));
+            ModNetworking.sendOperationTelemetry(player, overload);
+        }
     }
 
     private static int getTickEnergyCost(MobEntity mob, int playerAge) {

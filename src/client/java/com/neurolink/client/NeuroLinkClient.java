@@ -9,7 +9,9 @@ import com.neurolink.client.render.TelekineticToolEntityRenderer;
 import com.neurolink.client.screen.NeuralChargerScreen;
 import com.neurolink.client.screen.NeuralInterfaceScreen;
 import com.neurolink.client.screen.NeuroLinkConfigScreen;
+import com.neurolink.client.screen.ClientInventoryRemoteTerminal;
 import com.neurolink.client.screen.RemoteTargetNameScreen;
+import com.neurolink.client.screen.RemoteTerminalScreen;
 import com.neurolink.component.ModComponents;
 import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.entity.TelekineticToolEntity;
@@ -48,6 +50,7 @@ import org.lwjgl.glfw.GLFW;
 public class NeuroLinkClient implements ClientModInitializer {
     private static KeyBinding openGuiKey;
     private static KeyBinding activeAbilityKey;
+    private static KeyBinding openRemoteTerminalKey;
     private static boolean openConfigScreenNextTick = false;
 
     public static KeyBinding getOpenGuiKey() {
@@ -56,6 +59,10 @@ public class NeuroLinkClient implements ClientModInitializer {
 
     public static KeyBinding getActiveAbilityKey() {
         return activeAbilityKey;
+    }
+
+    public static KeyBinding getOpenRemoteTerminalKey() {
+        return openRemoteTerminalKey;
     }
 
     public static String getKeyLabel(KeyBinding key, String fallback) {
@@ -113,6 +120,12 @@ public class NeuroLinkClient implements ClientModInitializer {
                 "key.neurolink.active_ability",
                 InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_R,
+                "key.categories.neurolink"
+        ));
+        openRemoteTerminalKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.neurolink.open_remote_terminal",
+                InputUtil.Type.KEYSYM,
+                InputUtil.UNKNOWN_KEY.getCode(),
                 "key.categories.neurolink"
         ));
         KeybindLabelFormatter.setClientProvider(new KeybindLabelFormatter.KeyLabelProvider() {
@@ -202,6 +215,20 @@ public class NeuroLinkClient implements ClientModInitializer {
             while (openGuiKey.wasPressed()) {
                 if (!ClientProjectionState.isProjecting() && !client.player.isSpectator()) {
                     ClientPlayNetworking.send(ModNetworking.OPEN_GUI_C2S, PacketByteBufs.empty());
+                }
+            }
+            while (openRemoteTerminalKey.wasPressed()) {
+                if (client.currentScreen instanceof RemoteTerminalScreen) {
+                    client.setScreen(null);
+                    continue;
+                }
+                if (ClientProjectionState.isProjecting() || client.player.isSpectator() || !client.player.isAlive()) {
+                    continue;
+                }
+                if (ClientInventoryRemoteTerminal.isTerminalAvailable()) {
+                    client.setScreen(new RemoteTerminalScreen());
+                } else {
+                    client.player.sendMessage(Text.translatable("message.neurolink.connector_need_chip"), true);
                 }
             }
             while (activeAbilityKey.wasPressed()) {
