@@ -73,7 +73,7 @@
 
 ### 开源协议
 
-本项目基于 [MIT License](LICENSE) 开源。
+本项目基于 [GNU General Public License v3.0 or later (GPL-3.0-or-later)](LICENSE) 开源。
 
 ---
 
@@ -146,4 +146,4 @@ Place JSON files under `data/<namespace>/neurolink/projection_profiles/<name>.js
 
 ### License
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [GNU General Public License v3.0 or later (GPL-3.0-or-later)](LICENSE).
