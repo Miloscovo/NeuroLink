@@ -9,6 +9,7 @@ import com.neurolink.entity.NeuralBodyEntity;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.network.ModNetworking;
 import com.neurolink.registry.ModEntities;
+import com.neurolink.registry.ModSounds;
 import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
@@ -33,7 +34,6 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ChunkTicketType;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
@@ -322,7 +322,7 @@ public final class NeuralProjectionManager {
         player.fallDistance = 0.0f;
         player.teleport(world, mob.getX(), mob.getY(), mob.getZ(), mob.getHeadYaw(), mob.getPitch());
 
-        world.playSound(null, BlockPos.ofFloored(bodyPos), SoundEvents.BLOCK_SCULK_SHRIEKER_SHRIEK,
+        world.playSound(null, BlockPos.ofFloored(bodyPos), ModSounds.PROJECTION_CONNECT,
                 SoundCategory.PLAYERS, 0.45f, 1.4f);
         ModNetworking.sendProjectionState(player, true, mob.getId(), bodyPos, false);
         player.sendMessage(Text.translatable("message.neurolink.proj_started", mob.getDisplayName()), true);
@@ -515,12 +515,12 @@ public final class NeuralProjectionManager {
                 }
                 player.addStatusEffect(new StatusEffectInstance(StatusEffects.DARKNESS, 100, 0, false, false, true));
                 player.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, 100, 0, false, false, true));
-                returnWorld.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_SCULK_SHRIEKER_SHRIEK,
+                returnWorld.playSound(null, player.getBlockPos(), ModSounds.PROJECTION_BACKLASH,
                         SoundCategory.PLAYERS, 0.9f, 0.6f);
                 player.sendMessage(Text.translatable("message.neurolink.proj_backlash"), true);
             }
         } else if (!player.isDisconnected()) {
-            returnWorld.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE,
+            returnWorld.playSound(null, player.getBlockPos(), ModSounds.PROJECTION_DISCONNECT,
                     SoundCategory.PLAYERS, 0.7f, 0.9f);
             player.sendMessage(Text.translatable("message.neurolink.proj_disconnected"), true);
         }

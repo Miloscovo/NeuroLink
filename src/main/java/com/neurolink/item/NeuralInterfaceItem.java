@@ -8,6 +8,7 @@ import com.neurolink.logic.NeuralEnergyRules;
 import com.neurolink.logic.NeuralInterfaceSpec;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.logic.RemoteInteractManager;
+import com.neurolink.registry.ModSounds;
 import net.minecraft.client.item.TooltipContext;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -17,7 +18,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Hand;
@@ -96,7 +96,7 @@ public class NeuralInterfaceItem extends Item {
         world.playSound(
                 null,
                 user.getBlockPos(),
-                SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+                ModSounds.INTERFACE_EQUIP,
                 SoundCategory.PLAYERS,
                 0.9f,
                 tier >= 2 ? 1.25f : 1.0f

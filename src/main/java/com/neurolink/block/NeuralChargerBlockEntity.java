@@ -4,6 +4,7 @@ import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.NeuralEnergyRules;
 import com.neurolink.logic.RemoteInteractManager;
 import com.neurolink.registry.ModBlocks;
+import com.neurolink.registry.ModSounds;
 import com.neurolink.screen.NeuralChargerScreenHandler;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -23,7 +24,6 @@ import net.minecraft.screen.PropertyDelegate;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
@@ -134,7 +134,7 @@ public class NeuralChargerBlockEntity extends BlockEntity implements NamedScreen
                     syncRenderState = true;
                 }
                 if (isFullAfter) {
-                    world.playSound(null, pos, SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+                    world.playSound(null, pos, ModSounds.CHARGER_FULL,
                             SoundCategory.BLOCKS, 0.55f, 1.55f);
                 }
             }

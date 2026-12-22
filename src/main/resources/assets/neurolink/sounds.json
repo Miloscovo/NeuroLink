@@ -1,0 +1,218 @@
+{
+  "projection.connect": {
+    "subtitle": "subtitles.neurolink.projection.connect",
+    "sounds": [
+      {
+        "name": "minecraft:block.sculk_shrieker.shriek",
+        "type": "event"
+      }
+    ]
+  },
+  "projection.disconnect": {
+    "subtitle": "subtitles.neurolink.projection.disconnect",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.resonate",
+        "type": "event"
+      }
+    ]
+  },
+  "projection.backlash": {
+    "subtitle": "subtitles.neurolink.projection.backlash",
+    "sounds": [
+      {
+        "name": "minecraft:block.sculk_shrieker.shriek",
+        "type": "event"
+      }
+    ]
+  },
+  "projection.transition_enter": {
+    "subtitle": "subtitles.neurolink.projection.transition_enter",
+    "sounds": [
+      {
+        "name": "minecraft:block.beacon.activate",
+        "type": "event"
+      }
+    ]
+  },
+  "projection.transition_exit": {
+    "subtitle": "subtitles.neurolink.projection.transition_exit",
+    "sounds": [
+      {
+        "name": "minecraft:block.beacon.deactivate",
+        "type": "event"
+      }
+    ]
+  },
+  "projection.transition_backlash": {
+    "subtitle": "subtitles.neurolink.projection.transition_backlash",
+    "sounds": [
+      {
+        "name": "minecraft:block.respawn_anchor.deplete",
+        "type": "event"
+      }
+    ]
+  },
+  "projection.body_alert": {
+    "subtitle": "subtitles.neurolink.projection.body_alert",
+    "sounds": [
+      {
+        "name": "minecraft:block.note_block.bell",
+        "type": "event"
+      }
+    ]
+  },
+  "telekinesis.pull": {
+    "subtitle": "subtitles.neurolink.telekinesis.pull",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.chime",
+        "type": "event"
+      }
+    ]
+  },
+  "telekinesis.pull_target": {
+    "subtitle": "subtitles.neurolink.telekinesis.pull_target",
+    "sounds": [
+      {
+        "name": "minecraft:block.sculk.charge",
+        "type": "event"
+      }
+    ]
+  },
+  "telekinesis.tool_deploy": {
+    "subtitle": "subtitles.neurolink.telekinesis.tool_deploy",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.resonate",
+        "type": "event"
+      }
+    ]
+  },
+  "telekinesis.tool_retarget": {
+    "subtitle": "subtitles.neurolink.telekinesis.tool_retarget",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.chime",
+        "type": "event"
+      }
+    ]
+  },
+  "telekinesis.tool_recall": {
+    "subtitle": "subtitles.neurolink.telekinesis.tool_recall",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.chime",
+        "type": "event"
+      }
+    ]
+  },
+  "telekinesis.overload_fuse": {
+    "subtitle": "subtitles.neurolink.telekinesis.overload_fuse",
+    "sounds": [
+      {
+        "name": "minecraft:block.sculk_shrieker.shriek",
+        "type": "event"
+      }
+    ]
+  },
+  "remote_interact.bind": {
+    "subtitle": "subtitles.neurolink.remote_interact.bind",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.resonate",
+        "type": "event"
+      }
+    ]
+  },
+  "remote_interact.unbind": {
+    "subtitle": "subtitles.neurolink.remote_interact.unbind",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.chime",
+        "type": "event"
+      }
+    ]
+  },
+  "remote_interact.rename": {
+    "subtitle": "subtitles.neurolink.remote_interact.rename",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.chime",
+        "type": "event"
+      }
+    ]
+  },
+  "remote_interact.trigger": {
+    "subtitle": "subtitles.neurolink.remote_interact.trigger",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.chime",
+        "type": "event"
+      }
+    ]
+  },
+  "remote_interact.target_pulse": {
+    "subtitle": "subtitles.neurolink.remote_interact.target_pulse",
+    "sounds": [
+      {
+        "name": "minecraft:block.sculk_sensor.clicking",
+        "type": "event"
+      }
+    ]
+  },
+  "projectile.lock_cycle": {
+    "subtitle": "subtitles.neurolink.projectile.lock_cycle",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.chime",
+        "type": "event"
+      }
+    ]
+  },
+  "projectile.launch_lock": {
+    "subtitle": "subtitles.neurolink.projectile.launch_lock",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.chime",
+        "type": "event"
+      }
+    ]
+  },
+  "danger.warning": {
+    "subtitle": "subtitles.neurolink.danger.warning",
+    "sounds": [
+      {
+        "name": "minecraft:block.sculk_sensor.clicking",
+        "type": "event"
+      }
+    ]
+  },
+  "vital_scan.complete": {
+    "subtitle": "subtitles.neurolink.vital_scan.complete",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.chime",
+        "type": "event"
+      }
+    ]
+  },
+  "interface.equip": {
+    "subtitle": "subtitles.neurolink.interface.equip",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.chime",
+        "type": "event"
+      }
+    ]
+  },
+  "charger.full": {
+    "subtitle": "subtitles.neurolink.charger.full",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.chime",
+        "type": "event"
+      }
+    ]
+  }
+}

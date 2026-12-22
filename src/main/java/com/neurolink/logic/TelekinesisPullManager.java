@@ -3,6 +3,7 @@ package com.neurolink.logic;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.registry.ModSounds;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -16,7 +17,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -150,9 +150,9 @@ public final class TelekinesisPullManager {
                 new PullTask(item.getUuid(), player.getUuid(), world.getRegistryKey(), TelekinesisConstants.MAX_PULL_TICKS)
         );
 
-        world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+        world.playSound(null, player.getBlockPos(), ModSounds.TELEKINESIS_PULL,
                 SoundCategory.PLAYERS, 0.65f, 1.45f);
-        world.playSound(null, item.getBlockPos(), SoundEvents.BLOCK_SCULK_CHARGE,
+        world.playSound(null, item.getBlockPos(), ModSounds.TELEKINESIS_PULL_TARGET,
                 SoundCategory.PLAYERS, 0.45f, 1.55f);
     }
 

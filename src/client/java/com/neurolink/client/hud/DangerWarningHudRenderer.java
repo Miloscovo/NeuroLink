@@ -10,6 +10,7 @@ import com.neurolink.logic.DangerWarningRules.SoundCueResult;
 import com.neurolink.logic.DangerWarningRules.ThreatKind;
 import com.neurolink.logic.DangerWarningRules.ThreatLevel;
 import com.neurolink.logic.NeuralChipType;
+import com.neurolink.registry.ModSounds;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -39,7 +40,6 @@ import net.minecraft.entity.projectile.thrown.EnderPearlEntity;
 import net.minecraft.entity.projectile.thrown.ExperienceBottleEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.tag.FluidTags;
-import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
@@ -148,7 +148,7 @@ public final class DangerWarningHudRenderer {
         lastSoundMs = soundCue.nextLastSoundMs();
         if (soundCue.playSound() && client.getSoundManager() != null) {
             client.getSoundManager().play(PositionedSoundInstance.master(
-                    SoundEvents.BLOCK_SCULK_SENSOR_CLICKING, ALERT_SOUND_PITCH, ALERT_SOUND_VOLUME
+                    ModSounds.DANGER_WARNING, ALERT_SOUND_PITCH, ALERT_SOUND_VOLUME
             ));
         }
 

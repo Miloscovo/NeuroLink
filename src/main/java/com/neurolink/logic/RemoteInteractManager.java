@@ -4,6 +4,7 @@ import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.network.ModNetworking;
+import com.neurolink.registry.ModSounds;
 import com.neurolink.registry.ModTags;
 import com.neurolink.screen.NeuralInterfaceScreenHandler;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
@@ -25,7 +26,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
@@ -188,7 +188,7 @@ public final class RemoteInteractManager {
             syncOpenInterfaceScreen(player);
             RemoteInteractBindings.BoundTarget removed = removedRef.get();
             Text unboundName = resolveTargetDisplayName(world, removed);
-            world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+            world.playSound(null, player.getBlockPos(), ModSounds.REMOTE_INTERACT_UNBIND,
                     SoundCategory.PLAYERS, 0.55f, 0.9f);
             player.sendMessage(Text.translatable(
                     "message.neurolink.remote_interact_unbound",
@@ -272,7 +272,7 @@ public final class RemoteInteractManager {
 
         comp.sync();
         syncOpenInterfaceScreen(player);
-        world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE,
+        world.playSound(null, player.getBlockPos(), ModSounds.REMOTE_INTERACT_BIND,
                 SoundCategory.PLAYERS, 0.6f, 1.45f);
         Text shownName = result.affected() != null && result.affected().hasCustomName()
                 ? Text.literal(result.affected().customName())
@@ -312,7 +312,7 @@ public final class RemoteInteractManager {
 
         comp.sync();
         syncOpenInterfaceScreen(player);
-        player.getWorld().playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+        player.getWorld().playSound(null, player.getBlockPos(), ModSounds.REMOTE_INTERACT_RENAME,
                 SoundCategory.PLAYERS, 0.5f, 1.3f);
         if (sanitized.isEmpty()) {
             player.sendMessage(Text.translatable(
@@ -402,7 +402,7 @@ public final class RemoteInteractManager {
         syncOpenInterfaceScreen(player);
         RemoteInteractBindings.BoundTarget removed = removedRef.get();
         Text blockName = resolveTargetDisplayName(player.getServerWorld(), removed);
-        player.getWorld().playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+        player.getWorld().playSound(null, player.getBlockPos(), ModSounds.REMOTE_INTERACT_UNBIND,
                 SoundCategory.PLAYERS, 0.5f, 0.9f);
         player.sendMessage(Text.translatable("message.neurolink.remote_interact_unbound", blockName), true);
     }
@@ -520,10 +520,10 @@ public final class RemoteInteractManager {
         }
 
         if (redstoneSwitch) {
-            world.playSound(null, pos, SoundEvents.BLOCK_SCULK_SENSOR_CLICKING,
+            world.playSound(null, pos, ModSounds.REMOTE_INTERACT_TARGET_PULSE,
                     SoundCategory.PLAYERS, 0.8f, 1.4f);
         } else if (screenOpened) {
-            world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+            world.playSound(null, player.getBlockPos(), ModSounds.REMOTE_INTERACT_TRIGGER,
                     SoundCategory.PLAYERS, 0.35f, 1.45f);
         }
     }

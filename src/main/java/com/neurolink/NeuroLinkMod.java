@@ -15,6 +15,7 @@ import com.neurolink.registry.ModEntities;
 import com.neurolink.registry.ModItems;
 import com.neurolink.registry.ModRecipes;
 import com.neurolink.registry.ModScreenHandlers;
+import com.neurolink.registry.ModSounds;
 import com.neurolink.screen.NeuralInterfaceScreenHandler;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -34,6 +35,7 @@ public class NeuroLinkMod implements ModInitializer {
         NeuroLinkConfigManager.loadLocal();
         ModItems.register();
         ModBlocks.register();
+        ModSounds.register();
         ModEntities.register();
         ModRecipes.register();
         ModScreenHandlers.register();

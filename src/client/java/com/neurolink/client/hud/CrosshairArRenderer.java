@@ -19,6 +19,7 @@ import com.neurolink.logic.VitalScanMath;
 import com.neurolink.logic.VitalScanMath.EffectEntry;
 import com.neurolink.logic.VitalScanMath.ScanPayload;
 import com.neurolink.network.ModNetworking;
+import com.neurolink.registry.ModSounds;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
@@ -31,7 +32,6 @@ import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.registry.Registries;
-import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
@@ -176,7 +176,7 @@ public final class CrosshairArRenderer {
         sendVitalScanRequest(targetId, now);
         if (client.getSoundManager() != null) {
             client.getSoundManager().play(PositionedSoundInstance.master(
-                    SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.85f, 0.38f
+                    ModSounds.VITAL_SCAN_COMPLETE, 1.85f, 0.38f
             ));
         }
     }

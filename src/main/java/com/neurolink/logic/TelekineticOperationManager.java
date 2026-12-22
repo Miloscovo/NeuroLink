@@ -9,6 +9,7 @@ import com.neurolink.logic.telekinesis.TelekineticTargetResolver;
 import com.neurolink.logic.telekinesis.ToolSession;
 import com.neurolink.network.ModNetworking;
 import com.neurolink.registry.ModEntities;
+import com.neurolink.registry.ModSounds;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -187,7 +188,7 @@ public final class TelekineticOperationManager {
 
         comp.setActiveTool(hostedStack, toolEntity.getUuid());
         ACTIVE_SESSIONS.put(player.getUuid(), session);
-        world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE,
+        world.playSound(null, player.getBlockPos(), ModSounds.TELEKINESIS_TOOL_DEPLOY,
                 SoundCategory.PLAYERS, 0.85f, 1.3f);
         player.sendMessage(Text.translatable("message.neurolink.op_deployed", hostedStack.getName()), true);
     }
@@ -225,7 +226,7 @@ public final class TelekineticOperationManager {
                 && toolEntity.getPos().distanceTo(Vec3d.ofCenter(session.targetBlockPos)) <= 2.25;
         toolEntity.setWorking(immediateWork);
         toolEntity.setReturning(!hasTarget && !immediateWork);
-        world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+        world.playSound(null, player.getBlockPos(), ModSounds.TELEKINESIS_TOOL_RETARGET,
                 SoundCategory.PLAYERS, 0.55f, 1.55f);
     }
 
@@ -260,7 +261,7 @@ public final class TelekineticOperationManager {
 
         OPERATION_TELEMETRY_CACHE.remove(player.getUuid());
         if (!player.isDisconnected() && player.isAlive()) {
-            player.getWorld().playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+            player.getWorld().playSound(null, player.getBlockPos(), ModSounds.TELEKINESIS_TOOL_RECALL,
                     SoundCategory.PLAYERS, 0.7f, 0.9f);
             if (messageKey != null) {
                 player.sendMessage(Text.translatable(messageKey), true);
@@ -463,7 +464,7 @@ public final class TelekineticOperationManager {
             }
             player.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 60, 0, false, false, true));
             player.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, 60, 0, false, false, true));
-            player.getWorld().playSound(null, player.getBlockPos(), SoundEvents.BLOCK_SCULK_SHRIEKER_SHRIEK,
+            player.getWorld().playSound(null, player.getBlockPos(), ModSounds.TELEKINESIS_OVERLOAD_FUSE,
                     SoundCategory.PLAYERS, 0.7f, 0.8f);
         }
         comp.sync();

@@ -5,6 +5,7 @@ import com.neurolink.logic.KeybindLabelFormatter;
 import com.neurolink.logic.ProjectionTransitionMath;
 import com.neurolink.logic.ProjectionTransitionMath.TransitionKind;
 import com.neurolink.network.ModNetworking;
+import com.neurolink.registry.ModSounds;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
@@ -206,19 +207,19 @@ public final class ClientProjectionState {
         switch (kind) {
             case CONNECT -> {
                 client.getSoundManager().play(PositionedSoundInstance.master(
-                        SoundEvents.BLOCK_BEACON_ACTIVATE, 1.55f, 0.45f));
+                        ModSounds.PROJECTION_TRANSITION_ENTER, 1.55f, 0.45f));
                 client.getSoundManager().play(PositionedSoundInstance.master(
                         SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE, 1.45f, 0.50f));
             }
             case DISCONNECT_NORMAL -> {
                 client.getSoundManager().play(PositionedSoundInstance.master(
-                        SoundEvents.BLOCK_BEACON_DEACTIVATE, 1.25f, 0.42f));
+                        ModSounds.PROJECTION_TRANSITION_EXIT, 1.25f, 0.42f));
                 client.getSoundManager().play(PositionedSoundInstance.master(
                         SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 0.85f, 0.40f));
             }
             case DISCONNECT_BACKLASH -> {
                 client.getSoundManager().play(PositionedSoundInstance.master(
-                        SoundEvents.BLOCK_RESPAWN_ANCHOR_DEPLETE.value(), 0.75f, 0.62f));
+                        ModSounds.PROJECTION_TRANSITION_BACKLASH, 0.75f, 0.62f));
                 client.getSoundManager().play(PositionedSoundInstance.master(
                         SoundEvents.BLOCK_GLASS_BREAK, 0.70f, 0.45f));
             }
@@ -240,7 +241,7 @@ public final class ClientProjectionState {
         if (client.world != null && client.player != null) {
             Entity cam = client.getCameraEntity() != null ? client.getCameraEntity() : client.player;
             client.world.playSound(cam.getX(), cam.getY(), cam.getZ(),
-                    SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(), SoundCategory.PLAYERS, 1.0f, 0.55f, false);
+                    ModSounds.PROJECTION_BODY_ALERT, SoundCategory.PLAYERS, 1.0f, 0.55f, false);
             String keyLabel = KeybindLabelFormatter.getActiveAbilityKeyLabel();
             client.player.sendMessage(Text.translatable("message.neurolink.body_under_attack", keyLabel), true);
         }

@@ -8,6 +8,7 @@ import com.neurolink.logic.NeuralEnergyRules;
 import com.neurolink.logic.NeuralHudMath;
 import com.neurolink.logic.ProjectileTrackingRules;
 import com.neurolink.network.ModNetworking;
+import com.neurolink.registry.ModSounds;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
@@ -22,7 +23,6 @@ import net.minecraft.item.SnowballItem;
 import net.minecraft.item.ThrowablePotionItem;
 import net.minecraft.item.TridentItem;
 import net.minecraft.network.PacketByteBuf;
-import net.minecraft.sound.SoundEvents;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -144,7 +144,7 @@ public final class ClientProjectileTrackingHandler {
             lockedTarget = nextLiving;
             pinned = true;
             lockPulseStartMs = System.currentTimeMillis();
-            client.player.playSound(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 0.45f, 1.9f);
+            client.player.playSound(ModSounds.PROJECTILE_LOCK_CYCLE, 0.45f, 1.9f);
             syncTargetToServer(nextId);
         }
     }

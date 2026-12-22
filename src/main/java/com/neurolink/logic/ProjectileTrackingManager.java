@@ -6,6 +6,7 @@ import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.mixin.PersistentProjectileEntityAccessor;
 import com.neurolink.mixin.TridentEntityAccessor;
 import com.neurolink.network.ModNetworking;
+import com.neurolink.registry.ModSounds;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -28,7 +29,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
@@ -201,7 +201,7 @@ public final class ProjectileTrackingManager {
             }
             lockedTargetUuid = target.getUuid();
             VOLLEY_CACHE.put(player.getUuid(), new VolleyLock(currentTick, lockedTargetUuid, true));
-            world.playSound(null, player.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+            world.playSound(null, player.getBlockPos(), ModSounds.PROJECTILE_LAUNCH_LOCK,
                     SoundCategory.PLAYERS, 0.55f, 1.75f);
         }
 
