@@ -317,5 +317,21 @@
   "config.neurolink.option.inventory_terminal_tab_offset_x": "Terminal Tab Offset X",
   "config.neurolink.tooltip.inventory_terminal_tab_offset_x": "Horizontal pixel offset (-120 to 120) for the Inventory screen's Remote Terminal tabs.",
   "config.neurolink.option.inventory_terminal_tab_offset_y": "Terminal Tab Offset Y",
-  "config.neurolink.tooltip.inventory_terminal_tab_offset_y": "Vertical pixel offset (-60 to 60) for the Inventory screen's Remote Terminal tabs."
+  "config.neurolink.tooltip.inventory_terminal_tab_offset_y": "Vertical pixel offset (-60 to 60) for the Inventory screen's Remote Terminal tabs.",
+
+  "command.neurolink.reload.success": "Reloaded NeuroLink configuration and synced to all online players.",
+  "command.neurolink.status.header": "=== NeuroLink Status: %s ===",
+  "command.neurolink.status.interface_none": "Interface: None equipped",
+  "command.neurolink.status.interface": "Interface: T%s (%s / %s NL)",
+  "command.neurolink.status.chips": "Chips: %s",
+  "command.neurolink.status.chips_none": "None",
+  "command.neurolink.status.overload": "Overload: %s%%",
+  "command.neurolink.status.projection_active": "Projection: Active (%s)",
+  "command.neurolink.status.projection_inactive": "Projection: Inactive",
+  "command.neurolink.status.unknown_entity": "Unknown",
+  "command.neurolink.disconnect.success": "Disconnected consciousness projection for %s.",
+  "command.neurolink.disconnect.not_projecting": "%s is not currently projecting consciousness.",
+  "command.neurolink.charge.success": "Charged %s's interface by +%s NL (%s / %s NL).",
+  "command.neurolink.charge.already_full": "%s's interface is already full (%s / %s NL).",
+  "command.neurolink.charge.no_interface": "%s does not have a Neural Interface equipped."
 }

@@ -10,6 +10,9 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -38,6 +41,10 @@ class NeuroLinkConfigTest {
         assertEquals(4, def.energy().telekineticHoverCost());
         assertEquals(8, def.energy().telekineticActionCost());
         assertEquals(1.0, def.energy().projectionEnergyMultiplier(), 1e-6);
+        assertEquals(100, def.energy().chargerFuels().get("minecraft:redstone"));
+        assertEquals(150, def.energy().chargerFuels().get("minecraft:amethyst_shard"));
+        assertEquals(900, def.energy().chargerFuels().get("minecraft:redstone_block"));
+        assertEquals(3, def.energy().chargerFuels().size());
 
         assertEquals(3.0, def.overload().naturalDecayPerSecond(), 1e-6);
         assertEquals(4.0, def.overload().damageOverloadMultiplier(), 1e-6);
@@ -80,6 +87,7 @@ class NeuroLinkConfigTest {
         assertTrue(parsed.modified());
         assertEquals(0.5, parsed.config().energy().energyCostMultiplier(), 1e-6);
         assertEquals(10, parsed.config().energy().remotePullCost());
+        assertEquals(NeuroLinkConfig.EnergyConfig.DEFAULT_CHARGER_FUELS, parsed.config().energy().chargerFuels());
         assertEquals(1000, parsed.config().interfaces().t1MaxEnergy());
         assertEquals(0.6, parsed.config().client().hudOpacity(), 1e-6);
         assertTrue(parsed.config().client().enableArHud());
@@ -182,9 +190,12 @@ class NeuroLinkConfigTest {
         assertEquals(1200, NeuralEnergyRules.getMaxEnergyForTier(1));
         assertFalse(NeuroLinkConfigManager.getActive().client().enableArHud());
 
+        Map<String, Integer> customFuels = new LinkedHashMap<>();
+        customFuels.put("minecraft:redstone", 120);
+        customFuels.put("custom:energy_cell", 750);
         NeuroLinkConfig serverSource = new NeuroLinkConfig(
                 new NeuroLinkConfig.InterfacesConfig(2000, 5000, 9000, 32, 64, 128, 4000, 3),
-                new NeuroLinkConfig.EnergyConfig(2.0, 15, 12, 30, 6, 10, 1.5),
+                new NeuroLinkConfig.EnergyConfig(2.0, 15, 12, 30, 6, 10, 1.5, customFuels),
                 new NeuroLinkConfig.OverloadConfig(5.0, 2.5, 5.0, 20.0),
                 new NeuroLinkConfig.AbilitiesConfig(32.0, 20.0, 28.0, 36.0, 32.0, 10, 72.0, 60.0),
                 new NeuroLinkConfig.ClientConfig(true, 1.0, true)
@@ -202,6 +213,8 @@ class NeuroLinkConfigTest {
             assertEquals(2000, NeuralEnergyRules.getMaxEnergyForTier(1));
             assertEquals(64, NeuralEnergyRules.getSignalRadiusForTier(2));
             assertEquals(10, NeuroLinkConfigManager.getActive().abilities().remoteInteractMaxBindings());
+            assertEquals(customFuels, NeuroLinkConfigManager.getActive().energy().chargerFuels());
+            assertEquals(List.copyOf(customFuels.keySet()), List.copyOf(decoded.energy().chargerFuels().keySet()));
             // Client section must remain driven by local preferences while server sync is active
             assertFalse(NeuroLinkConfigManager.getActive().client().enableArHud());
             assertEquals(0.55, NeuroLinkConfigManager.getActive().client().hudOpacity(), 1e-6);
@@ -210,6 +223,7 @@ class NeuroLinkConfigTest {
             NeuroLinkConfigManager.clearServerSync();
             assertEquals(1200, NeuralEnergyRules.getMaxEnergyForTier(1));
             assertEquals(6, NeuroLinkConfigManager.getActive().abilities().remoteInteractMaxBindings());
+            assertEquals(NeuroLinkConfig.EnergyConfig.DEFAULT_CHARGER_FUELS, NeuroLinkConfigManager.getActive().energy().chargerFuels());
         } finally {
             buf.release();
         }
@@ -249,5 +263,52 @@ class NeuroLinkConfigTest {
         assertTrue(parsed.warnings().stream().anyMatch(w -> w.contains("root.aiBuilder")));
         assertFalse(parsed.config().toJson().contains("aiBuilder"));
         assertFalse(parsed.config().toJson().contains("virtualSpaceRadius"));
+    }
+
+    @Test
+    void chargerFuelsParseValidateClampAndPreserveOrder() {
+        String raw = """
+                {
+                  "energy": {
+                    "chargerFuels": {
+                      "minecraft:coal": 0,
+                      "thermal:redstone_servo": 500,
+                      "mod_a:sub/item-1.2": 200000,
+                      "BadUpper:coal": 50,
+                      "no_namespace": 50,
+                      "minecraft:diamond": "lots"
+                    }
+                  }
+                }
+                """;
+        NeuroLinkConfig.ParseResult parsed = NeuroLinkConfig.parseJson(raw);
+        assertTrue(parsed.modified());
+        assertTrue(parsed.warnings().stream().anyMatch(w -> w.contains("BadUpper:coal")));
+        assertTrue(parsed.warnings().stream().anyMatch(w -> w.contains("no_namespace")));
+        assertTrue(parsed.warnings().stream().anyMatch(w -> w.contains("minecraft:diamond")));
+
+        Map<String, Integer> fuels = parsed.config().energy().chargerFuels();
+        assertEquals(List.of("minecraft:coal", "thermal:redstone_servo", "mod_a:sub/item-1.2"), List.copyOf(fuels.keySet()));
+        assertEquals(NeuroLinkConfig.EnergyConfig.MIN_FUEL_VALUE, fuels.get("minecraft:coal"));
+        assertEquals(500, fuels.get("thermal:redstone_servo"));
+        assertEquals(NeuroLinkConfig.EnergyConfig.MAX_FUEL_VALUE, fuels.get("mod_a:sub/item-1.2"));
+
+        assertThrows(UnsupportedOperationException.class, () -> fuels.put("minecraft:stick", 10));
+
+        NeuroLinkConfig.ParseResult clean = NeuroLinkConfig.parseJson(parsed.config().toJson());
+        assertFalse(clean.modified());
+        assertEquals(fuels, clean.config().energy().chargerFuels());
+
+        // Explicit empty object remains empty rather than silently restoring defaults
+        NeuroLinkConfig emptyFuels = new NeuroLinkConfig(
+                NeuroLinkConfig.InterfacesConfig.DEFAULTS,
+                new NeuroLinkConfig.EnergyConfig(1.0, 10, 10, 20, 4, 8, 1.0, Map.of()),
+                NeuroLinkConfig.OverloadConfig.DEFAULTS,
+                NeuroLinkConfig.AbilitiesConfig.DEFAULTS,
+                NeuroLinkConfig.ClientConfig.DEFAULTS
+        );
+        NeuroLinkConfig.ParseResult parsedEmpty = NeuroLinkConfig.parseJson(emptyFuels.toJson());
+        assertFalse(parsedEmpty.modified());
+        assertTrue(parsedEmpty.config().energy().chargerFuels().isEmpty());
     }
 }

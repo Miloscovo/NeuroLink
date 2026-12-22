@@ -1,6 +1,7 @@
 package com.neurolink;
 
 import com.neurolink.block.NeuralChargerBlock;
+import com.neurolink.command.NeuroLinkCommands;
 import com.neurolink.config.NeuroLinkConfig;
 import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.logic.NeuralProjectionManager;
@@ -37,6 +38,7 @@ public class NeuroLinkMod implements ModInitializer {
         ModRecipes.register();
         ModScreenHandlers.register();
         ModNetworking.registerServerReceivers();
+        NeuroLinkCommands.register();
         NeuralChargerBlock.registerEvents();
         NeuralProjectionManager.registerEvents();
         TelekinesisPullManager.registerEvents();

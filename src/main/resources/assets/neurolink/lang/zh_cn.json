@@ -317,5 +317,21 @@
   "config.neurolink.option.inventory_terminal_tab_offset_x": "终端页签 X 偏移",
   "config.neurolink.tooltip.inventory_terminal_tab_offset_x": "原版背包顶部远程终端页签的水平像素偏移（-120 至 120）。",
   "config.neurolink.option.inventory_terminal_tab_offset_y": "终端页签 Y 偏移",
-  "config.neurolink.tooltip.inventory_terminal_tab_offset_y": "原版背包顶部远程终端页签的垂直像素偏移（-60 至 60）。"
+  "config.neurolink.tooltip.inventory_terminal_tab_offset_y": "原版背包顶部远程终端页签的垂直像素偏移（-60 至 60）。",
+
+  "command.neurolink.reload.success": "已重新加载 NeuroLink 配置并同步至所有在线玩家。",
+  "command.neurolink.status.header": "=== NeuroLink 状态：%s ===",
+  "command.neurolink.status.interface_none": "脑机接口：未装备",
+  "command.neurolink.status.interface": "脑机接口：T%s（%s / %s NL）",
+  "command.neurolink.status.chips": "已安装芯片：%s",
+  "command.neurolink.status.chips_none": "无",
+  "command.neurolink.status.overload": "当前过载：%s%%",
+  "command.neurolink.status.projection_active": "意识投射：进行中（%s）",
+  "command.neurolink.status.projection_inactive": "意识投射：未激活",
+  "command.neurolink.status.unknown_entity": "未知",
+  "command.neurolink.disconnect.success": "已强制安全断开 %s 的意识投射。",
+  "command.neurolink.disconnect.not_projecting": "%s 当前未处于意识投射状态。",
+  "command.neurolink.charge.success": "已为 %s 的脑机充入 +%s NL（%s / %s NL）。",
+  "command.neurolink.charge.already_full": "%s 的脑机电量已满（%s / %s NL）。",
+  "command.neurolink.charge.no_interface": "%s 当前未装备脑机接口。"
 }

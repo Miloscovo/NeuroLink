@@ -6,10 +6,15 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import com.neurolink.logic.NeuralEnergyRules;
 import net.minecraft.network.PacketByteBuf;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Immutable NeuroLink configuration model organized into five sections, with pure JSON parsing,
@@ -134,6 +139,12 @@ public record NeuroLinkConfig(
             buf.writeVarInt(energy.telekineticHoverCost());
             buf.writeVarInt(energy.telekineticActionCost());
             buf.writeDouble(energy.projectionEnergyMultiplier());
+            Map<String, Integer> fuels = energy.chargerFuels();
+            buf.writeVarInt(fuels.size());
+            for (Map.Entry<String, Integer> entry : fuels.entrySet()) {
+                buf.writeString(entry.getKey());
+                buf.writeVarInt(entry.getValue());
+            }
 
             buf.writeDouble(overload.naturalDecayPerSecond());
             buf.writeDouble(overload.damageOverloadMultiplier());
@@ -161,14 +172,29 @@ public record NeuroLinkConfig(
                     buf.readVarInt(),
                     buf.readVarInt()
             );
+            double energyCostMultiplier = buf.readDouble();
+            int remotePullCost = buf.readVarInt();
+            int remoteInteractCost = buf.readVarInt();
+            int projectileTrackingCost = buf.readVarInt();
+            int telekineticHoverCost = buf.readVarInt();
+            int telekineticActionCost = buf.readVarInt();
+            double projectionEnergyMultiplier = buf.readDouble();
+            int fuelCount = Math.max(0, buf.readVarInt());
+            Map<String, Integer> chargerFuels = new LinkedHashMap<>();
+            for (int i = 0; i < fuelCount; i++) {
+                String itemId = buf.readString();
+                int value = buf.readVarInt();
+                chargerFuels.put(itemId, value);
+            }
             EnergyConfig energyCfg = new EnergyConfig(
-                    buf.readDouble(),
-                    buf.readVarInt(),
-                    buf.readVarInt(),
-                    buf.readVarInt(),
-                    buf.readVarInt(),
-                    buf.readVarInt(),
-                    buf.readDouble()
+                    energyCostMultiplier,
+                    remotePullCost,
+                    remoteInteractCost,
+                    projectileTrackingCost,
+                    telekineticHoverCost,
+                    telekineticActionCost,
+                    projectionEnergyMultiplier,
+                    chargerFuels
             );
             OverloadConfig overloadCfg = new OverloadConfig(
                     buf.readDouble(),
@@ -282,14 +308,42 @@ public record NeuroLinkConfig(
             int projectileTrackingCost,
             int telekineticHoverCost,
             int telekineticActionCost,
-            double projectionEnergyMultiplier
+            double projectionEnergyMultiplier,
+            Map<String, Integer> chargerFuels
     ) {
         public static final double MIN_MULTIPLIER = 0.0;
         public static final double MAX_MULTIPLIER = 10.0;
         public static final int MIN_COST = 0;
         public static final int MAX_COST = 1_000;
+        public static final int MIN_FUEL_VALUE = 1;
+        public static final int MAX_FUEL_VALUE = 100_000;
+        private static final Pattern FUEL_ID_PATTERN = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
 
-        public static final EnergyConfig DEFAULTS = new EnergyConfig(1.0, 10, 10, 20, 4, 8, 1.0);
+        public static final Map<String, Integer> DEFAULT_CHARGER_FUELS = buildDefaultChargerFuels();
+        public static final EnergyConfig DEFAULTS = new EnergyConfig(
+                1.0, 10, 10, 20, 4, 8, 1.0, DEFAULT_CHARGER_FUELS
+        );
+
+        public EnergyConfig(
+                double energyCostMultiplier,
+                int remotePullCost,
+                int remoteInteractCost,
+                int projectileTrackingCost,
+                int telekineticHoverCost,
+                int telekineticActionCost,
+                double projectionEnergyMultiplier
+        ) {
+            this(
+                    energyCostMultiplier,
+                    remotePullCost,
+                    remoteInteractCost,
+                    projectileTrackingCost,
+                    telekineticHoverCost,
+                    telekineticActionCost,
+                    projectionEnergyMultiplier,
+                    DEFAULT_CHARGER_FUELS
+            );
+        }
 
         public EnergyConfig {
             energyCostMultiplier = clampDouble(energyCostMultiplier, 1.0, MIN_MULTIPLIER, MAX_MULTIPLIER);
@@ -299,6 +353,34 @@ public record NeuroLinkConfig(
             telekineticHoverCost = clampInt(telekineticHoverCost, MIN_COST, MAX_COST);
             telekineticActionCost = clampInt(telekineticActionCost, MIN_COST, MAX_COST);
             projectionEnergyMultiplier = clampDouble(projectionEnergyMultiplier, 1.0, MIN_MULTIPLIER, MAX_MULTIPLIER);
+            chargerFuels = sanitizeFuelMap(chargerFuels);
+        }
+
+        private static Map<String, Integer> buildDefaultChargerFuels() {
+            Map<String, Integer> defaults = new LinkedHashMap<>();
+            defaults.put("minecraft:redstone", NeuralEnergyRules.FUEL_REDSTONE_VALUE);
+            defaults.put("minecraft:amethyst_shard", NeuralEnergyRules.FUEL_AMETHYST_VALUE);
+            defaults.put("minecraft:redstone_block", NeuralEnergyRules.FUEL_REDSTONE_BLOCK_VALUE);
+            return Collections.unmodifiableMap(defaults);
+        }
+
+        private static Map<String, Integer> sanitizeFuelMap(Map<String, Integer> raw) {
+            if (raw == null) {
+                return DEFAULT_CHARGER_FUELS;
+            }
+            Map<String, Integer> cleaned = new LinkedHashMap<>();
+            for (Map.Entry<String, Integer> entry : raw.entrySet()) {
+                String key = entry.getKey();
+                Integer val = entry.getValue();
+                if (isValidFuelItemId(key) && val != null) {
+                    cleaned.put(key, clampInt(val, MIN_FUEL_VALUE, MAX_FUEL_VALUE));
+                }
+            }
+            return Collections.unmodifiableMap(cleaned);
+        }
+
+        public static boolean isValidFuelItemId(String itemId) {
+            return itemId != null && FUEL_ID_PATTERN.matcher(itemId).matches();
         }
 
         public EnergyConfig sanitized() {
@@ -314,6 +396,11 @@ public record NeuroLinkConfig(
             obj.addProperty("telekineticHoverCost", telekineticHoverCost);
             obj.addProperty("telekineticActionCost", telekineticActionCost);
             obj.addProperty("projectionEnergyMultiplier", projectionEnergyMultiplier);
+            JsonObject fuelsObj = new JsonObject();
+            for (Map.Entry<String, Integer> entry : chargerFuels.entrySet()) {
+                fuelsObj.addProperty(entry.getKey(), entry.getValue());
+            }
+            obj.add("chargerFuels", fuelsObj);
             return obj;
         }
 
@@ -322,7 +409,7 @@ public record NeuroLinkConfig(
             ctx.checkUnexpectedKeys(obj, "energy", List.of(
                     "energyCostMultiplier", "remotePullCost", "remoteInteractCost",
                     "projectileTrackingCost", "telekineticHoverCost", "telekineticActionCost",
-                    "projectionEnergyMultiplier"
+                    "projectionEnergyMultiplier", "chargerFuels"
             ));
             return new EnergyConfig(
                     ctx.readDouble(obj, "energy", "energyCostMultiplier", d.energyCostMultiplier, MIN_MULTIPLIER, MAX_MULTIPLIER),
@@ -331,7 +418,8 @@ public record NeuroLinkConfig(
                     ctx.readInt(obj, "energy", "projectileTrackingCost", d.projectileTrackingCost, MIN_COST, MAX_COST),
                     ctx.readInt(obj, "energy", "telekineticHoverCost", d.telekineticHoverCost, MIN_COST, MAX_COST),
                     ctx.readInt(obj, "energy", "telekineticActionCost", d.telekineticActionCost, MIN_COST, MAX_COST),
-                    ctx.readDouble(obj, "energy", "projectionEnergyMultiplier", d.projectionEnergyMultiplier, MIN_MULTIPLIER, MAX_MULTIPLIER)
+                    ctx.readDouble(obj, "energy", "projectionEnergyMultiplier", d.projectionEnergyMultiplier, MIN_MULTIPLIER, MAX_MULTIPLIER),
+                    ctx.readFuelMap(obj, "energy", "chargerFuels", d.chargerFuels, MIN_FUEL_VALUE, MAX_FUEL_VALUE)
             );
         }
     }
@@ -690,6 +778,66 @@ public record NeuroLinkConfig(
                 return defaultValue;
             }
             return prim.getAsString();
+        }
+
+        Map<String, Integer> readFuelMap(
+                JsonObject obj,
+                String section,
+                String key,
+                Map<String, Integer> defaultMap,
+                int min,
+                int max
+        ) {
+            JsonElement el = obj.get(key);
+            if (el == null || el.isJsonNull()) {
+                modified = true;
+                return defaultMap;
+            }
+            if (!el.isJsonObject()) {
+                warnings.add("Invalid fuel map for '" + section + "." + key + "'; resetting to defaults.");
+                modified = true;
+                return defaultMap;
+            }
+            Map<String, Integer> result = new LinkedHashMap<>();
+            for (Map.Entry<String, JsonElement> entry : el.getAsJsonObject().entrySet()) {
+                String itemId = entry.getKey();
+                JsonElement val = entry.getValue();
+                if (!EnergyConfig.isValidFuelItemId(itemId)) {
+                    warnings.add("Skipping invalid fuel item ID '" + itemId + "' in '" + section + "." + key + "'.");
+                    modified = true;
+                    continue;
+                }
+                if (val == null || !val.isJsonPrimitive() || !val.getAsJsonPrimitive().isNumber()) {
+                    warnings.add("Skipping non-numeric fuel value for '" + itemId + "' in '" + section + "." + key + "'.");
+                    modified = true;
+                    continue;
+                }
+                double raw;
+                try {
+                    raw = val.getAsDouble();
+                } catch (Exception ex) {
+                    warnings.add("Skipping unparseable fuel value for '" + itemId + "' in '" + section + "." + key + "'.");
+                    modified = true;
+                    continue;
+                }
+                if (!Double.isFinite(raw)) {
+                    warnings.add("Skipping non-finite fuel value for '" + itemId + "' in '" + section + "." + key + "'.");
+                    modified = true;
+                    continue;
+                }
+                long rounded = Math.round(raw);
+                if (Math.abs(raw - rounded) > 1.0E-6) {
+                    warnings.add("Fractional fuel value " + raw + " for '" + section + "." + key + "." + itemId + "'; rounded to " + rounded + ".");
+                    modified = true;
+                }
+                int clamped = (int) Math.max(min, Math.min(max, rounded));
+                if (rounded < min || rounded > max) {
+                    warnings.add("Out-of-bounds fuel value " + rounded + " for '" + section + "." + key + "." + itemId + "' (" + min + ".." + max + "); clamped to " + clamped + ".");
+                    modified = true;
+                }
+                result.put(itemId, clamped);
+            }
+            return Collections.unmodifiableMap(result);
         }
     }
 }

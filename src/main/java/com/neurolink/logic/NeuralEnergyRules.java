@@ -3,8 +3,11 @@ package com.neurolink.logic;
 import com.neurolink.config.NeuroLinkConfig;
 import com.neurolink.config.NeuroLinkConfigManager;
 import net.minecraft.item.Item;
-import net.minecraft.item.Items;
+import net.minecraft.registry.Registries;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
+
+import java.util.Map;
 
 /**
  * Pure energy math, capacities, operation costs, fuel conversions, and UI color helpers.
@@ -144,17 +147,20 @@ public final class NeuralEnergyRules {
         return 0xFF000000 | computeEnergyColorRgb(energy, maxEnergy);
     }
 
+    public static int getFuelEnergyValue(String itemId, Map<String, Integer> fuelMap) {
+        if (itemId == null || itemId.isBlank() || fuelMap == null || fuelMap.isEmpty()) {
+            return 0;
+        }
+        Integer value = fuelMap.get(itemId);
+        return value != null && value > 0 ? value : 0;
+    }
+
     public static int getFuelEnergyValue(Item item) {
-        if (item == Items.REDSTONE) {
-            return FUEL_REDSTONE_VALUE;
+        if (item == null) {
+            return 0;
         }
-        if (item == Items.AMETHYST_SHARD) {
-            return FUEL_AMETHYST_VALUE;
-        }
-        if (item == Items.REDSTONE_BLOCK) {
-            return FUEL_REDSTONE_BLOCK_VALUE;
-        }
-        return 0;
+        Identifier id = Registries.ITEM.getId(item);
+        return getFuelEnergyValue(id.toString(), NeuroLinkConfigManager.getActive().energy().chargerFuels());
     }
 
     /**

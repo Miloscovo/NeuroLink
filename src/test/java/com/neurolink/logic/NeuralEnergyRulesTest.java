@@ -2,6 +2,8 @@ package com.neurolink.logic;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class NeuralEnergyRulesTest {
@@ -63,5 +65,22 @@ class NeuralEnergyRulesTest {
         assertEquals(6_000, NeuralEnergyRules.computeChargeDurationTicks(NeuralEnergyRules.T3_MAX_ENERGY,
                 NeuralEnergyRules.CHARGER_CHARGE_RATE_PER_TICK));
         assertEquals(0, NeuralEnergyRules.computeChargeDurationTicks(0, NeuralEnergyRules.CHARGER_CHARGE_RATE_PER_TICK));
+    }
+
+    @Test
+    void customFuelMapLookupHandlesValidMissingAndEdgeValues() {
+        Map<String, Integer> fuels = Map.of(
+                "minecraft:redstone", 100,
+                "custom:battery", 450,
+                "custom:zero_entry", 0
+        );
+        assertEquals(100, NeuralEnergyRules.getFuelEnergyValue("minecraft:redstone", fuels));
+        assertEquals(450, NeuralEnergyRules.getFuelEnergyValue("custom:battery", fuels));
+        assertEquals(0, NeuralEnergyRules.getFuelEnergyValue("minecraft:diamond", fuels));
+        assertEquals(0, NeuralEnergyRules.getFuelEnergyValue("custom:zero_entry", fuels));
+        assertEquals(0, NeuralEnergyRules.getFuelEnergyValue(null, fuels));
+        assertEquals(0, NeuralEnergyRules.getFuelEnergyValue("", fuels));
+        assertEquals(0, NeuralEnergyRules.getFuelEnergyValue("minecraft:redstone", null));
+        assertEquals(0, NeuralEnergyRules.getFuelEnergyValue("minecraft:redstone", Map.of()));
     }
 }
