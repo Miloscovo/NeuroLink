@@ -132,4 +132,14 @@ class ConsciousnessStealthRulesTest {
             assertTrue(mix >= 0.0f && mix <= 1.0f, "mix out of range at " + t + ": " + mix);
         }
     }
+
+    @Test
+    void ownBodyHideDistanceRespectsThresholdAndNonFiniteValues() {
+        assertTrue(ConsciousnessStealthRules.shouldHideOwnBody(0.0));
+        assertTrue(ConsciousnessStealthRules.shouldHideOwnBody(0.80));
+        assertFalse(ConsciousnessStealthRules.shouldHideOwnBody(0.81));
+        assertFalse(ConsciousnessStealthRules.shouldHideOwnBody(4.0));
+        assertFalse(ConsciousnessStealthRules.shouldHideOwnBody(Double.NaN));
+        assertFalse(ConsciousnessStealthRules.shouldHideOwnBody(Double.POSITIVE_INFINITY));
+    }
 }

@@ -143,10 +143,9 @@ public final class StealthCockpitRenderer {
             );
             context.fill(px + 6, py + 1, px + panelW - 6, py + 2, ArDrawHelper.hudColor(ArDrawHelper.COLOR_CYAN));
 
-            // Row 1 Left: green status dot + "SANDBOX · Xs" + 10-segment time bar
-            ArDrawHelper.drawStatusDot(context, px + 11.0f, py + 7.5f, 1.8f, ArDrawHelper.COLOR_CYAN);
+            // Row 1 Left: "SANDBOX · Xs" + 10-segment time bar
             Text titleText = Text.translatable("hud.neurolink.stealth_title", remSec);
-            ArDrawHelper.drawScaledTextFitted(context, tr, titleText, px + 16, py + 5.0f, panelW / 2 - 22.0f, SCALE, ArDrawHelper.COLOR_TEXT_MAIN);
+            ArDrawHelper.drawScaledTextFitted(context, tr, titleText, px + 8, py + 5.0f, panelW / 2 - 14.0f, SCALE, ArDrawHelper.COLOR_TEXT_MAIN);
             ArDrawHelper.drawSegmentedBar(
                     context, px + 8, py + 14, panelW / 2 - 14, 3,
                     10, NeuralHudMath.computeActiveSegments(timeRatio, 10),

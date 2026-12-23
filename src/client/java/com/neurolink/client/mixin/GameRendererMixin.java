@@ -3,6 +3,7 @@ package com.neurolink.client.mixin;
 import com.neurolink.client.ClientProjectionState;
 import com.neurolink.client.ClientStealthState;
 import com.neurolink.client.render.MobFirstPersonHandRenderer;
+import com.neurolink.logic.ProjectionTransitionMath.TransitionKind;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.PostEffectProcessor;
 import net.minecraft.client.render.Camera;
@@ -58,7 +59,10 @@ public abstract class GameRendererMixin {
         if (!changingFov || this.renderingPanorama) {
             return;
         }
-        double offset = ClientProjectionState.getTransitionFovOffset()
+        double transitionFov = ClientProjectionState.getActiveTransitionKind() != TransitionKind.NONE
+                ? ClientProjectionState.getTransitionFovOffset()
+                : ClientStealthState.getEnterTransitionFovOffset();
+        double offset = transitionFov
                 + ClientStealthState.getPlaybackFovOffset()
                 + MobFirstPersonHandRenderer.getBowDrawFovOffset(this.client, tickDelta);
         if (Math.abs(offset) > 1.0E-4) {

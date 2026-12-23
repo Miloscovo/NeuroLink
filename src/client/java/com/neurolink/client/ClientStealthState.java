@@ -4,6 +4,8 @@ import com.neurolink.logic.ConsciousnessStealthRules;
 import com.neurolink.logic.ConsciousnessStealthRules.HazardMarker;
 import com.neurolink.logic.ConsciousnessStealthRules.PlaybackSample;
 import com.neurolink.logic.ConsciousnessStealthRules.TrailPoint;
+import com.neurolink.logic.ProjectionTransitionMath;
+import com.neurolink.logic.ProjectionTransitionMath.TransitionKind;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.Vec3d;
@@ -31,6 +33,7 @@ public final class ClientStealthState {
     private static int maxDurationTicks = 600;
     private static int remainingTicks = 0;
 
+    private static long enterTransitionStartMs = 0L;
     private static long playbackStartMs = 0L;
 
     private static final List<TrailPoint> TRAIL = new ArrayList<>();
@@ -56,6 +59,38 @@ public final class ClientStealthState {
 
     public static boolean isStealthingOrPlayingBack() {
         return stealthing || isPlayingBack();
+    }
+
+    public static boolean isEnterTransitionActive() {
+        if (!stealthing || enterTransitionStartMs <= 0L) {
+            return false;
+        }
+        long elapsed = System.currentTimeMillis() - enterTransitionStartMs;
+        if (elapsed >= TransitionKind.CONNECT.durationMs()) {
+            enterTransitionStartMs = 0L;
+            return false;
+        }
+        return true;
+    }
+
+    public static float getEnterTransitionProgress() {
+        if (!isEnterTransitionActive()) {
+            return 1.0f;
+        }
+        return ProjectionTransitionMath.computeProgress(
+                TransitionKind.CONNECT,
+                System.currentTimeMillis() - enterTransitionStartMs
+        );
+    }
+
+    public static double getEnterTransitionFovOffset() {
+        if (!isEnterTransitionActive()) {
+            return 0.0;
+        }
+        return ProjectionTransitionMath.computeFovOffsetDegrees(
+                TransitionKind.CONNECT,
+                getEnterTransitionProgress()
+        );
     }
 
     public static boolean isForcedBacklash() {
@@ -152,6 +187,7 @@ public final class ClientStealthState {
             maxDurationTicks = Math.max(1, nextMaxDurationTicks);
             forcedBacklash = false;
             playingBack = false;
+            enterTransitionStartMs = System.currentTimeMillis();
             playbackStartMs = 0L;
             remainingTicks = maxDurationTicks;
             stealthing = true;
@@ -170,6 +206,7 @@ public final class ClientStealthState {
             originPitch = pitch;
             forcedBacklash = nextForcedBacklash;
             stealthing = false;
+            enterTransitionStartMs = 0L;
             remainingTicks = 0;
             playingBack = true;
             playbackStartMs = System.currentTimeMillis();
@@ -265,6 +302,7 @@ public final class ClientStealthState {
         stealthing = false;
         playingBack = false;
         forcedBacklash = false;
+        enterTransitionStartMs = 0L;
         remainingTicks = 0;
         playbackStartMs = 0L;
         synchronized (TRAIL) {
@@ -278,6 +316,7 @@ public final class ClientStealthState {
         stealthing = false;
         playingBack = false;
         forcedBacklash = false;
+        enterTransitionStartMs = 0L;
         remainingTicks = 0;
         playbackStartMs = 0L;
         clearCachedData();

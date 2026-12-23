@@ -30,6 +30,9 @@ public final class ConsciousnessStealthRules {
     public static final double WARDEN_LETHAL_DISTANCE = 3.0;
     public static final double HAZARD_DEDUP_DIST_SQ = 4.0; // 2.0 blocks
 
+    public static final double SELF_BODY_HIDE_DIST = 0.9;
+    public static final double SELF_BODY_HIDE_DIST_SQ = SELF_BODY_HIDE_DIST * SELF_BODY_HIDE_DIST;
+
     public enum HazardKind {
         LAVA,
         FALL,
@@ -268,6 +271,10 @@ public final class ConsciousnessStealthRules {
      */
     public static float computeHologramColorMix(long timeMs) {
         return 0.5f + 0.5f * (float) Math.sin(timeMs * 0.0028);
+    }
+
+    public static boolean shouldHideOwnBody(double minDistSq) {
+        return Double.isFinite(minDistSq) && minDistSq < SELF_BODY_HIDE_DIST_SQ;
     }
 
     public static float lerpAngleDegrees(float start, float end, float t) {

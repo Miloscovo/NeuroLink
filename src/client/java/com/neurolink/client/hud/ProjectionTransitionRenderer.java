@@ -19,10 +19,22 @@ public final class ProjectionTransitionRenderer {
 
     public static void render(DrawContext context, int width, int height) {
         TransitionKind kind = ClientProjectionState.getActiveTransitionKind();
-        if (kind == TransitionKind.NONE || width <= 0 || height <= 0) {
+        if (kind == TransitionKind.NONE) {
             return;
         }
-        float progress = ClientProjectionState.getTransitionProgress();
+        render(context, width, height, kind, ClientProjectionState.getTransitionProgress());
+    }
+
+    public static void render(
+            DrawContext context,
+            int width,
+            int height,
+            TransitionKind kind,
+            float progress
+    ) {
+        if (kind == null || kind == TransitionKind.NONE || width <= 0 || height <= 0) {
+            return;
+        }
         float veilAlpha = ProjectionTransitionMath.computeRebootVeilAlpha(kind, progress);
         float openRatio = ProjectionTransitionMath.computeApertureOpenProgress(kind, progress);
         float pulseAlpha = ProjectionTransitionMath.computePulseOverlayAlpha(kind, progress);

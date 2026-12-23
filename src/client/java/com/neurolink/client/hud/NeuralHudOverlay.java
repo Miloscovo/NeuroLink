@@ -101,8 +101,12 @@ public final class NeuralHudOverlay {
                         ? ProjectionTransitionMath.computeConnectCockpitReveal(transitionProgress)
                         : NeuralHudMath.computeBootProgress(now - projectionBootStartMs, NeuralHudMath.BOOT_ANIMATION_DURATION_MS))
                 : 1.0f;
+        boolean stealthEnterTransition = stealthing && ClientStealthState.isEnterTransitionActive();
+        float stealthEnterProgress = stealthEnterTransition ? ClientStealthState.getEnterTransitionProgress() : 1.0f;
         float stealthBoot = stealthing
-                ? NeuralHudMath.computeBootProgress(now - stealthBootStartMs, NeuralHudMath.BOOT_ANIMATION_DURATION_MS)
+                ? (stealthEnterTransition
+                        ? ProjectionTransitionMath.computeConnectCockpitReveal(stealthEnterProgress)
+                        : NeuralHudMath.computeBootProgress(now - stealthBootStartMs, NeuralHudMath.BOOT_ANIMATION_DURATION_MS))
                 : 1.0f;
         float returnReveal = (!projecting && activeTransition.isDisconnect())
                 ? ProjectionTransitionMath.computeReturnTelemetryReveal(transitionProgress)
@@ -147,7 +151,7 @@ public final class NeuralHudOverlay {
                     context,
                     width,
                     height,
-                    projecting ? projBoot : returnReveal,
+                    projecting ? projBoot : (stealthing ? stealthBoot : returnReveal),
                     cornerScale,
                     primary,
                     core,
@@ -210,7 +214,9 @@ public final class NeuralHudOverlay {
         }
 
         if (activeTransition != TransitionKind.NONE) {
-            ProjectionTransitionRenderer.render(context, width, height);
+            ProjectionTransitionRenderer.render(context, width, height, activeTransition, transitionProgress);
+        } else if (stealthEnterTransition) {
+            ProjectionTransitionRenderer.render(context, width, height, TransitionKind.CONNECT, stealthEnterProgress);
         }
     }
 }
