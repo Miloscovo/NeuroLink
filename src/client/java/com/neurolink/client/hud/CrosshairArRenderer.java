@@ -5,6 +5,7 @@ import com.neurolink.client.ClientProjectileTrackingHandler;
 import com.neurolink.client.ClientProjectionState;
 import com.neurolink.client.ClientProjectionTargetHandler;
 import com.neurolink.client.ClientRemoteInteractHandler;
+import com.neurolink.client.ClientStealthState;
 import com.neurolink.client.ClientTelekinesisHandler;
 import com.neurolink.client.NeuroLinkClient;
 import com.neurolink.component.PlayerNeuralComponent;
@@ -48,7 +49,7 @@ import java.util.List;
  * - Lower-right mutually-exclusive action card (Telekinetic Pull > Telekinetic Retarget / Deploy > Remote Interact)
  */
 public final class CrosshairArRenderer {
-    private static final double VITAL_SCAN_RANGE = NeuralProjectionRules.LOCK_ON_RANGE;
+    private static final double VITAL_SCAN_RANGE = VitalScanMath.MAX_SCAN_RANGE;
     private static final float CARD_TEXT_SCALE = 0.78f;
     private static final int MAX_VITAL_CARD_WIDTH = 216;
     private static final float LEADER_ELBOW_DX = 25.0f;
@@ -63,6 +64,7 @@ public final class CrosshairArRenderer {
             float maxHp,
             int armor,
             boolean hijackable,
+            boolean stealthPrompt,
             @Nullable ScanPayload serverData
     ) {
     }
@@ -94,6 +96,7 @@ public final class CrosshairArRenderer {
     private static long damageFlashEndMs = 0L;
     private static float currentBracketSpread = 15.0f;
     private static int activeScannedEntityId = -1;
+    private static boolean autoLockedByStealth = false;
     private static @Nullable ScanPayload serverScanData = null;
     private static long lastScanRequestMs = 0L;
 
@@ -114,6 +117,7 @@ public final class CrosshairArRenderer {
         damageFlashEndMs = 0L;
         currentBracketSpread = 15.0f;
         activeScannedEntityId = -1;
+        autoLockedByStealth = false;
         serverScanData = null;
         lastScanRequestMs = 0L;
     }
@@ -131,6 +135,7 @@ public final class CrosshairArRenderer {
                     vitalSnapshot.maxHp(),
                     vitalSnapshot.armor(),
                     vitalSnapshot.hijackable(),
+                    vitalSnapshot.stealthPrompt(),
                     payload
             );
         }
@@ -144,7 +149,7 @@ public final class CrosshairArRenderer {
     }
 
     public static boolean canTriggerVitalScan(MinecraftClient client, ItemStack equipped) {
-        if (client == null || client.player == null || ClientProjectionState.isProjecting()) {
+        if (client == null || client.player == null || ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()) {
             return false;
         }
         if (equipped == null || equipped.isEmpty() || !(equipped.getItem() instanceof NeuralInterfaceItem)) {
@@ -157,12 +162,13 @@ public final class CrosshairArRenderer {
     }
 
     public static void triggerVitalScan(MinecraftClient client) {
-        if (client == null || client.player == null || ClientProjectionState.isProjecting()) {
+        if (client == null || client.player == null || ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()) {
             return;
         }
         LivingEntity target = ClientProjectionTargetHandler.scanLivingTarget(client, VITAL_SCAN_RANGE, 1.0f);
         if (target == null) {
             activeScannedEntityId = -1;
+            autoLockedByStealth = false;
             serverScanData = null;
             return;
         }
@@ -171,6 +177,7 @@ public final class CrosshairArRenderer {
             serverScanData = null;
         }
         activeScannedEntityId = targetId;
+        autoLockedByStealth = false;
         long now = System.currentTimeMillis();
         vitalSwitchPulseStartMs = now;
         sendVitalScanRequest(targetId, now);
@@ -209,20 +216,39 @@ public final class CrosshairArRenderer {
         float dtSec = dtMs / 1000.0f;
 
         boolean projecting = ClientProjectionState.isProjecting();
+        boolean stealthing = ClientStealthState.isStealthing();
+        if (!stealthing && autoLockedByStealth) {
+            activeScannedEntityId = -1;
+            autoLockedByStealth = false;
+            serverScanData = null;
+        }
         boolean hasPower = NeuralInterfaceItem.getEnergy(equipped) > 0;
         LivingEntity aimedVital = (!projecting && hasPower)
                 ? ClientProjectionTargetHandler.scanLivingTarget(client, VITAL_SCAN_RANGE, tickDelta)
                 : null;
+        if (stealthing && aimedVital != null) {
+            int aimedId = aimedVital.getId();
+            if (activeScannedEntityId != aimedId) {
+                activeScannedEntityId = aimedId;
+                autoLockedByStealth = true;
+                if (serverScanData != null && serverScanData.entityId() != aimedId) {
+                    serverScanData = null;
+                }
+                vitalSwitchPulseStartMs = now;
+                sendVitalScanRequest(aimedId, now);
+            }
+        }
         LivingEntity vitalTarget = (aimedVital != null && aimedVital.getId() == activeScannedEntityId)
                 ? aimedVital
                 : null;
         if (vitalTarget == null) {
             activeScannedEntityId = -1;
+            autoLockedByStealth = false;
         } else if (now - lastScanRequestMs >= VitalScanMath.CLIENT_REFRESH_INTERVAL_MS) {
             sendVitalScanRequest(vitalTarget.getId(), now);
         }
-        boolean targetHijackable = !projecting && vitalTarget != null && ClientProjectionTargetHandler.isTargetHijackable(client, vitalTarget);
-        updateVitalState(vitalTarget, targetHijackable, now, dtMs, dtSec);
+        boolean targetHijackable = !projecting && vitalTarget != null && ClientProjectionTargetHandler.isHighlightedTarget(vitalTarget);
+        updateVitalState(vitalTarget, targetHijackable, stealthing, now, dtMs, dtSec);
 
         boolean hasOperationChip = NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_WORK);
         boolean isSneaking = NeuroLinkClient.isSneakModifierPressed(client);
@@ -230,6 +256,7 @@ public final class CrosshairArRenderer {
         boolean hasAimedProjMob = ClientProjectionTargetHandler.getAimedControllableMob() != null;
         boolean showActionCards = NeuroLinkConfigManager.getActive().client().showCrosshairActionCards();
         boolean suppressActionCard = projecting
+                || stealthing
                 || !showActionCards
                 || com.neurolink.logic.NeuralActionPriority.shouldSuppressSecondaryActionCard(
                         isSneaking, hasOperationChip, hasTrackingSwitch, hasAimedProjMob
@@ -270,7 +297,7 @@ public final class CrosshairArRenderer {
         }
     }
 
-    private static void updateVitalState(LivingEntity vitalTarget, boolean hijackable, long now, float dtMs, float dtSec) {
+    private static void updateVitalState(LivingEntity vitalTarget, boolean hijackable, boolean stealthPrompt, long now, float dtMs, float dtSec) {
         if (vitalTarget != null) {
             float hp = vitalTarget.getHealth();
             float maxHp = Math.max(1.0f, vitalTarget.getMaxHealth());
@@ -309,6 +336,7 @@ public final class CrosshairArRenderer {
                     maxHp,
                     vitalTarget.getArmor(),
                     hijackable,
+                    stealthPrompt,
                     matchedServerData
             );
         }
@@ -598,10 +626,10 @@ public final class CrosshairArRenderer {
             appendEffectLines(data.effects(), lines);
         }
         if (target.hijackable()) {
-            lines.add(new CardLine(
-                    Text.translatable("hud.neurolink.vital_scan_hijackable", KeybindLabelFormatter.getSneakAbilityComboLabel()),
-                    ArDrawHelper.COLOR_AMETHYST_BRIGHT
-            ));
+            Text hijackLine = target.stealthPrompt()
+                    ? Text.translatable("hud.neurolink.vital_scan_hijackable_stealth", KeybindLabelFormatter.getUseKeyLabel())
+                    : Text.translatable("hud.neurolink.vital_scan_hijackable", KeybindLabelFormatter.getSneakAbilityComboLabel());
+            lines.add(new CardLine(hijackLine, ArDrawHelper.COLOR_AMETHYST_BRIGHT));
         }
         return lines;
     }

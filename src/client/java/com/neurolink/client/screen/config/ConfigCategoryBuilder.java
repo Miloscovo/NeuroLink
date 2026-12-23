@@ -184,9 +184,6 @@ public final class ConfigCategoryBuilder {
                 addTicksSecondsSlider(rows, "stealth_cooldown_ticks",
                         AbilitiesConfig.MIN_STEALTH_COOLDOWN_TICKS, AbilitiesConfig.MAX_STEALTH_COOLDOWN_TICKS, defA.stealthCooldownTicks(),
                         () -> draft.stealthCooldownTicks, v -> draft.stealthCooldownTicks = v, onStateChange);
-                addTicksSecondsSlider(rows, "stealth_echo_duration_ticks",
-                        AbilitiesConfig.MIN_STEALTH_ECHO_TICKS, AbilitiesConfig.MAX_STEALTH_ECHO_TICKS, defA.stealthEchoDurationTicks(),
-                        () -> draft.stealthEchoDurationTicks, v -> draft.stealthEchoDurationTicks = v, onStateChange);
             }
             case CLIENT -> {
                 addSection(rows, "client_hud");
@@ -353,7 +350,6 @@ public final class ConfigCategoryBuilder {
         public double stealthMaxRange;
         public int stealthMaxDurationTicks;
         public int stealthCooldownTicks;
-        public int stealthEchoDurationTicks;
 
         public boolean enableArHud;
         public double hudOpacity;
@@ -400,7 +396,6 @@ public final class ConfigCategoryBuilder {
             d.stealthMaxRange = gameplay.abilities().stealthMaxRange();
             d.stealthMaxDurationTicks = gameplay.abilities().stealthMaxDurationTicks();
             d.stealthCooldownTicks = gameplay.abilities().stealthCooldownTicks();
-            d.stealthEchoDurationTicks = gameplay.abilities().stealthEchoDurationTicks();
 
             d.enableArHud = clientCfg.enableArHud();
             d.hudOpacity = clientCfg.hudOpacity();
@@ -457,8 +452,7 @@ public final class ConfigCategoryBuilder {
                         || diff(projectileTrackingConeHalfAngle, other.projectileTrackingConeHalfAngle)
                         || diff(stealthMaxRange, other.stealthMaxRange)
                         || stealthMaxDurationTicks != other.stealthMaxDurationTicks
-                        || stealthCooldownTicks != other.stealthCooldownTicks
-                        || stealthEchoDurationTicks != other.stealthEchoDurationTicks;
+                        || stealthCooldownTicks != other.stealthCooldownTicks;
                 case CLIENT -> enableArHud != other.enableArHud
                         || diff(hudOpacity, other.hudOpacity)
                         || showCrosshairActionCards != other.showCrosshairActionCards
@@ -533,7 +527,6 @@ public final class ConfigCategoryBuilder {
             stealthMaxRange = other.stealthMaxRange;
             stealthMaxDurationTicks = other.stealthMaxDurationTicks;
             stealthCooldownTicks = other.stealthCooldownTicks;
-            stealthEchoDurationTicks = other.stealthEchoDurationTicks;
         }
 
         public ClientConfig toClientConfig() {
@@ -571,7 +564,7 @@ public final class ConfigCategoryBuilder {
                             telekineticWorkT1Range, telekineticWorkT2Range, telekineticWorkT3Range,
                             remoteInteractMaxRange, remoteInteractMaxBindings,
                             projectileTrackingMaxRange, projectileTrackingConeHalfAngle,
-                            stealthMaxRange, stealthMaxDurationTicks, stealthCooldownTicks, stealthEchoDurationTicks
+                            stealthMaxRange, stealthMaxDurationTicks, stealthCooldownTicks
                     ),
                     toClientConfig()
             );

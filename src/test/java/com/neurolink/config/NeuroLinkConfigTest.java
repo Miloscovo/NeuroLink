@@ -67,7 +67,6 @@ class NeuroLinkConfigTest {
         assertEquals(64.0, def.abilities().stealthMaxRange(), 1e-6);
         assertEquals(600, def.abilities().stealthMaxDurationTicks());
         assertEquals(200, def.abilities().stealthCooldownTicks());
-        assertEquals(300, def.abilities().stealthEchoDurationTicks());
 
         assertTrue(def.client().enableArHud());
         assertEquals(1.0, def.client().hudOpacity(), 1e-6);
@@ -98,7 +97,6 @@ class NeuroLinkConfigTest {
         assertEquals(64.0, parsed.config().abilities().stealthMaxRange(), 1e-6);
         assertEquals(600, parsed.config().abilities().stealthMaxDurationTicks());
         assertEquals(200, parsed.config().abilities().stealthCooldownTicks());
-        assertEquals(300, parsed.config().abilities().stealthEchoDurationTicks());
         assertEquals(NeuroLinkConfig.EnergyConfig.DEFAULT_CHARGER_FUELS, parsed.config().energy().chargerFuels());
         assertEquals(1000, parsed.config().interfaces().t1MaxEnergy());
         assertEquals(0.6, parsed.config().client().hudOpacity(), 1e-6);
@@ -132,8 +130,7 @@ class NeuroLinkConfigTest {
                     "projectileTrackingMaxRange": 100.0,
                     "stealthMaxRange": 999.0,
                     "stealthMaxDurationTicks": 10,
-                    "stealthCooldownTicks": 5000,
-                    "stealthEchoDurationTicks": 5
+                    "stealthCooldownTicks": 5000
                   },
                   "client": {
                     "enableArHud": "not_a_boolean",
@@ -168,7 +165,6 @@ class NeuroLinkConfigTest {
         assertEquals(NeuroLinkConfig.AbilitiesConfig.MAX_STEALTH_RANGE, cfg.abilities().stealthMaxRange(), 1e-6);
         assertEquals(NeuroLinkConfig.AbilitiesConfig.MIN_STEALTH_DURATION_TICKS, cfg.abilities().stealthMaxDurationTicks());
         assertEquals(NeuroLinkConfig.AbilitiesConfig.MAX_STEALTH_COOLDOWN_TICKS, cfg.abilities().stealthCooldownTicks());
-        assertEquals(NeuroLinkConfig.AbilitiesConfig.MIN_STEALTH_ECHO_TICKS, cfg.abilities().stealthEchoDurationTicks());
 
         assertTrue(cfg.client().enableArHud());
         assertEquals(NeuroLinkConfig.ClientConfig.MIN_OPACITY, cfg.client().hudOpacity(), 1e-6);
@@ -221,7 +217,7 @@ class NeuroLinkConfigTest {
                 new NeuroLinkConfig.InterfacesConfig(2000, 5000, 9000, 32, 64, 128, 4000, 3),
                 new NeuroLinkConfig.EnergyConfig(2.0, 15, 12, 30, 6, 10, 1.5, 40, 18, customFuels),
                 new NeuroLinkConfig.OverloadConfig(5.0, 2.5, 5.0, 20.0),
-                new NeuroLinkConfig.AbilitiesConfig(32.0, 20.0, 28.0, 36.0, 32.0, 10, 72.0, 60.0, 48.0, 300, 240, 400),
+                new NeuroLinkConfig.AbilitiesConfig(32.0, 20.0, 28.0, 36.0, 32.0, 10, 72.0, 60.0, 48.0, 300, 240),
                 new NeuroLinkConfig.ClientConfig(true, 1.0, true)
         );
         NeuroLinkConfig.ServerSyncSnapshot expectedSync = serverSource.toServerSyncSnapshot();
@@ -242,7 +238,6 @@ class NeuroLinkConfigTest {
             assertEquals(48.0, NeuroLinkConfigManager.getActive().abilities().stealthMaxRange(), 1e-6);
             assertEquals(300, NeuroLinkConfigManager.getActive().abilities().stealthMaxDurationTicks());
             assertEquals(240, NeuroLinkConfigManager.getActive().abilities().stealthCooldownTicks());
-            assertEquals(400, NeuroLinkConfigManager.getActive().abilities().stealthEchoDurationTicks());
             assertEquals(customFuels, NeuroLinkConfigManager.getActive().energy().chargerFuels());
             assertEquals(List.copyOf(customFuels.keySet()), List.copyOf(decoded.energy().chargerFuels().keySet()));
             // Client section must remain driven by local preferences while server sync is active

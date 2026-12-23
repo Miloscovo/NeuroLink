@@ -1,10 +1,16 @@
 package com.neurolink.client.mixin;
 
 import com.neurolink.client.ClientProjectionState;
+import com.neurolink.client.ClientProjectionTargetHandler;
 import com.neurolink.client.ClientStealthState;
+import com.neurolink.network.ModNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.GameOptions;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.network.PacketByteBuf;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -22,6 +28,9 @@ public abstract class MinecraftClientInputMixin {
     @Shadow
     @Final
     public GameOptions options;
+
+    @Shadow
+    private int itemUseCooldown;
 
     @Inject(method = "handleInputEvents", at = @At("HEAD"))
     private void neurolink$drainBodyHotkeys(CallbackInfo ci) {
@@ -48,7 +57,21 @@ public abstract class MinecraftClientInputMixin {
     }
 
     @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
-    private void neurolink$blockDirectItemUse(CallbackInfo ci) {
+    private void neurolink$handleOrBlockItemUse(CallbackInfo ci) {
+        if (ClientStealthState.isStealthing() && !ClientStealthState.isPlayingBack()) {
+            this.itemUseCooldown = 4;
+            MobEntity target = ClientProjectionTargetHandler.getAimedControllableMob();
+            if (target != null) {
+                while (this.options.useKey.wasPressed()) {
+                    // Consume buffered presses so a single click never fires twice.
+                }
+                PacketByteBuf buf = PacketByteBufs.create();
+                buf.writeInt(target.getId());
+                ClientPlayNetworking.send(ModNetworking.TOGGLE_PROJECTION_C2S, buf);
+            }
+            ci.cancel();
+            return;
+        }
         if (ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()) {
             ci.cancel();
         }

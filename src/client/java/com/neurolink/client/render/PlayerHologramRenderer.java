@@ -2,7 +2,6 @@ package com.neurolink.client.render;
 
 import com.neurolink.client.mixin.LivingEntityRendererInvoker;
 import com.neurolink.logic.ConsciousnessStealthRules;
-import com.neurolink.logic.ConsciousnessStealthRules.GhostSnapshot;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
@@ -85,66 +84,6 @@ public final class PlayerHologramRenderer {
         model.riding = prevRiding;
         model.child = prevChild;
         model.handSwingProgress = prevHandSwing;
-        matrices.pop();
-    }
-
-    public static void renderGhost(
-            AbstractClientPlayerEntity player,
-            PlayerEntityModel<AbstractClientPlayerEntity> model,
-            LivingEntityRendererInvoker invoker,
-            GhostSnapshot ghost,
-            float alpha,
-            float colorMix,
-            float tickDelta,
-            MatrixStack matrices,
-            VertexConsumerProvider consumers
-    ) {
-        if (player == null || model == null || invoker == null || ghost == null || consumers == null || alpha <= 0.01f) {
-            return;
-        }
-        float r = MathHelper.lerp(colorMix, 0.36f, 0.72f);
-        float g = MathHelper.lerp(colorMix, 0.91f, 0.52f);
-        float b = MathHelper.lerp(colorMix, 0.92f, 1.00f);
-
-        matrices.push();
-        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180.0f - ghost.bodyYaw()));
-        if (ghost.leaningPitch() > 0.0f) {
-            float tilt = MathHelper.lerp(ghost.leaningPitch(), 0.0f, -90.0f - ghost.pitch());
-            matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(tilt));
-            matrices.translate(0.0f, -1.0f, 0.3f);
-        }
-        matrices.scale(-1.0f, -1.0f, 1.0f);
-        invoker.neurolink$invokeScale(player, matrices, tickDelta);
-        matrices.translate(0.0f, -1.501f, 0.0f);
-        if (ghost.sneaking()) {
-            matrices.translate(0.0f, 0.125f, 0.0f);
-        }
-
-        boolean prevSneaking = model.sneaking;
-        float prevHandSwing = model.handSwingProgress;
-        boolean prevRiding = model.riding;
-        boolean prevChild = model.child;
-        float prevLeaning = model.leaningPitch;
-        model.child = false;
-        applyCleanPlayerPose(player, model, ghost.sneaking());
-        model.leaningPitch = ghost.leaningPitch();
-        float netHeadYaw = MathHelper.wrapDegrees(ghost.headYaw() - ghost.bodyYaw());
-        model.setAngles(player, ghost.limbPos(), ghost.limbSpeed(), 0.0f, netHeadYaw, ghost.pitch());
-
-        VertexConsumer holoConsumer = consumers.getBuffer(RenderLayer.getEntityTranslucentEmissive(player.getSkinTexture()));
-        model.render(
-                matrices,
-                holoConsumer,
-                LightmapTextureManager.MAX_LIGHT_COORDINATE,
-                OverlayTexture.DEFAULT_UV,
-                r, g, b, alpha
-        );
-
-        model.sneaking = prevSneaking;
-        model.riding = prevRiding;
-        model.child = prevChild;
-        model.handSwingProgress = prevHandSwing;
-        model.leaningPitch = prevLeaning;
         matrices.pop();
     }
 

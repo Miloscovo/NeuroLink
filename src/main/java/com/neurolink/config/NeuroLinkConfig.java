@@ -164,7 +164,6 @@ public record NeuroLinkConfig(
             buf.writeDouble(abilities.stealthMaxRange());
             buf.writeVarInt(abilities.stealthMaxDurationTicks());
             buf.writeVarInt(abilities.stealthCooldownTicks());
-            buf.writeVarInt(abilities.stealthEchoDurationTicks());
         }
 
         public static ServerSyncSnapshot readFromBuf(PacketByteBuf buf) {
@@ -222,7 +221,6 @@ public record NeuroLinkConfig(
                     buf.readDouble(),
                     buf.readDouble(),
                     buf.readDouble(),
-                    buf.readVarInt(),
                     buf.readVarInt(),
                     buf.readVarInt()
             );
@@ -547,8 +545,7 @@ public record NeuroLinkConfig(
             double projectileTrackingConeHalfAngle,
             double stealthMaxRange,
             int stealthMaxDurationTicks,
-            int stealthCooldownTicks,
-            int stealthEchoDurationTicks
+            int stealthCooldownTicks
     ) {
         public static final double MIN_RANGE = 4.0;
         public static final double MAX_RANGE = 64.0;
@@ -564,15 +561,13 @@ public record NeuroLinkConfig(
         public static final int MAX_STEALTH_DURATION_TICKS = 1_200;
         public static final int MIN_STEALTH_COOLDOWN_TICKS = 20;
         public static final int MAX_STEALTH_COOLDOWN_TICKS = 1_200;
-        public static final int MIN_STEALTH_ECHO_TICKS = 60;
-        public static final int MAX_STEALTH_ECHO_TICKS = 1_200;
 
         public static final AbilitiesConfig DEFAULTS = new AbilitiesConfig(
                 20.0,
                 16.0, 22.0, 28.0,
                 24.0, 6,
                 48.0, 45.0,
-                64.0, 600, 200, 300
+                64.0, 600, 200
         );
 
         public AbilitiesConfig(
@@ -596,8 +591,7 @@ public record NeuroLinkConfig(
                     projectileTrackingConeHalfAngle,
                     64.0,
                     600,
-                    200,
-                    300
+                    200
             );
         }
 
@@ -613,7 +607,6 @@ public record NeuroLinkConfig(
             stealthMaxRange = Bounds.clampDouble(stealthMaxRange, 64.0, MIN_STEALTH_RANGE, MAX_STEALTH_RANGE);
             stealthMaxDurationTicks = Bounds.clampInt(stealthMaxDurationTicks, MIN_STEALTH_DURATION_TICKS, MAX_STEALTH_DURATION_TICKS);
             stealthCooldownTicks = Bounds.clampInt(stealthCooldownTicks, MIN_STEALTH_COOLDOWN_TICKS, MAX_STEALTH_COOLDOWN_TICKS);
-            stealthEchoDurationTicks = Bounds.clampInt(stealthEchoDurationTicks, MIN_STEALTH_ECHO_TICKS, MAX_STEALTH_ECHO_TICKS);
         }
 
         public AbilitiesConfig sanitized() {
@@ -644,7 +637,6 @@ public record NeuroLinkConfig(
             obj.addProperty("stealthMaxRange", stealthMaxRange);
             obj.addProperty("stealthMaxDurationTicks", stealthMaxDurationTicks);
             obj.addProperty("stealthCooldownTicks", stealthCooldownTicks);
-            obj.addProperty("stealthEchoDurationTicks", stealthEchoDurationTicks);
             return obj;
         }
 
@@ -655,7 +647,7 @@ public record NeuroLinkConfig(
                     "telekineticWorkT1Range", "telekineticWorkT2Range", "telekineticWorkT3Range",
                     "remoteInteractMaxRange", "remoteInteractMaxBindings",
                     "projectileTrackingMaxRange", "projectileTrackingConeHalfAngle",
-                    "stealthMaxRange", "stealthMaxDurationTicks", "stealthCooldownTicks", "stealthEchoDurationTicks"
+                    "stealthMaxRange", "stealthMaxDurationTicks", "stealthCooldownTicks"
             ));
             return new AbilitiesConfig(
                     ctx.readDouble(obj, "abilities", "remotePullMaxRange", d.remotePullMaxRange, MIN_RANGE, MAX_RANGE),
@@ -668,8 +660,7 @@ public record NeuroLinkConfig(
                     ctx.readDouble(obj, "abilities", "projectileTrackingConeHalfAngle", d.projectileTrackingConeHalfAngle, MIN_CONE_ANGLE, MAX_CONE_ANGLE),
                     ctx.readDouble(obj, "abilities", "stealthMaxRange", d.stealthMaxRange, MIN_STEALTH_RANGE, MAX_STEALTH_RANGE),
                     ctx.readInt(obj, "abilities", "stealthMaxDurationTicks", d.stealthMaxDurationTicks, MIN_STEALTH_DURATION_TICKS, MAX_STEALTH_DURATION_TICKS),
-                    ctx.readInt(obj, "abilities", "stealthCooldownTicks", d.stealthCooldownTicks, MIN_STEALTH_COOLDOWN_TICKS, MAX_STEALTH_COOLDOWN_TICKS),
-                    ctx.readInt(obj, "abilities", "stealthEchoDurationTicks", d.stealthEchoDurationTicks, MIN_STEALTH_ECHO_TICKS, MAX_STEALTH_ECHO_TICKS)
+                    ctx.readInt(obj, "abilities", "stealthCooldownTicks", d.stealthCooldownTicks, MIN_STEALTH_COOLDOWN_TICKS, MAX_STEALTH_COOLDOWN_TICKS)
             );
         }
     }

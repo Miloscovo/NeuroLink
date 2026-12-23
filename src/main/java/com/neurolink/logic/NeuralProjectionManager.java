@@ -57,7 +57,7 @@ public final class NeuralProjectionManager {
     public static final int BACKLASH_COOLDOWN_TICKS = 300; // 15s
     public static final int OUT_OF_RANGE_MAX_TICKS = 60;   // 3s
 
-    private record BodyTicketRecord(RegistryKey<World> worldKey, ChunkPos chunkPos, Vec3d fallbackPos, float yaw) {
+    private record BodyTicketRecord(RegistryKey<World> worldKey, ChunkPos chunkPos, Vec3d fallbackPos, float yaw, boolean fromStealth) {
     }
 
     private record CachedProjectionTelemetry(
@@ -207,12 +207,21 @@ public final class NeuralProjectionManager {
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
         if (comp.isProjecting()) {
-            disconnectProjection(player, false);
             return;
         }
-        if (comp.isStealthing()) {
-            player.sendMessage(Text.translatable("message.neurolink.proj_blocked_stealthing"), true);
-            return;
+        boolean fromStealth = comp.isStealthing();
+        ConsciousnessStealthManager.HandoffBody stealthAnchor = null;
+        if (fromStealth) {
+            stealthAnchor = ConsciousnessStealthManager.peekSessionAnchor(player);
+            if (stealthAnchor == null || !player.getServerWorld().getRegistryKey().equals(stealthAnchor.worldKey())) {
+                player.sendMessage(Text.translatable("message.neurolink.proj_blocked_stealthing"), true);
+                return;
+            }
+            Entity existingBody = player.getServerWorld().getEntity(stealthAnchor.bodyUuid());
+            if (!(existingBody instanceof NeuralBodyEntity) || !existingBody.isAlive()) {
+                player.sendMessage(Text.translatable("message.neurolink.proj_blocked_stealthing"), true);
+                return;
+            }
         }
 
         if (comp.getProjectionCooldownTicks() > 0) {
@@ -275,8 +284,9 @@ public final class NeuralProjectionManager {
             }
         }
 
+        Vec3d anchorPos = fromStealth ? stealthAnchor.originPos() : player.getPos();
         double signalRatio = OverloadCalculator.computeDirectSignalRatio(
-                player.getPos().distanceTo(mob.getPos()),
+                anchorPos.distanceTo(mob.getPos()),
                 iface.getBaseRange()
         );
         if (signalRatio > OverloadCalculator.OVERLOAD_DISCONNECT_RATIO) {
@@ -284,24 +294,40 @@ public final class NeuralProjectionManager {
             return;
         }
 
-        // 0. Ensure any floating telekinetic tool is safely recalled before projecting
-        if (comp.hasActiveTool()) {
-            TelekineticOperationManager.recallTool(player, true, null);
+        Vec3d bodyPos;
+        float bodyYaw;
+        UUID bodyUuid;
+        if (fromStealth) {
+            ConsciousnessStealthManager.HandoffBody handoff = ConsciousnessStealthManager.consumeSessionForProjection(player);
+            if (handoff == null) {
+                player.sendMessage(Text.translatable("message.neurolink.proj_blocked_stealthing"), true);
+                return;
+            }
+            bodyPos = handoff.originPos();
+            bodyYaw = handoff.originYaw();
+            bodyUuid = handoff.bodyUuid();
+            ACTIVE_TICKETS.put(player.getUuid(), new BodyTicketRecord(handoff.worldKey(), handoff.chunkPos(), bodyPos, bodyYaw, true));
+        } else {
+            // 0. Ensure any floating telekinetic tool is safely recalled before projecting
+            if (comp.hasActiveTool()) {
+                TelekineticOperationManager.recallTool(player, true, null);
+            }
+
+            // 1. Spawn physical body proxy + register 1x1 entity-ticking chunk ticket
+            bodyPos = player.getPos();
+            bodyYaw = player.getYaw();
+            NeuralBodyEntity body = new NeuralBodyEntity(ModEntities.NEURAL_BODY, world);
+            body.refreshPositionAndAngles(bodyPos.x, bodyPos.y, bodyPos.z, bodyYaw, 32.0f);
+            body.setBodyYaw(bodyYaw);
+            body.setHeadYaw(bodyYaw);
+            body.copyPlayerAppearance(player);
+            world.spawnEntity(body);
+            bodyUuid = body.getUuid();
+
+            ChunkPos bodyChunk = new ChunkPos(BlockPos.ofFloored(bodyPos));
+            world.getChunkManager().addTicket(BODY_TICKET, bodyChunk, 2, bodyChunk);
+            ACTIVE_TICKETS.put(player.getUuid(), new BodyTicketRecord(world.getRegistryKey(), bodyChunk, bodyPos, bodyYaw, false));
         }
-
-        // 1. Spawn physical body proxy + register 1x1 entity-ticking chunk ticket
-        Vec3d bodyPos = player.getPos();
-        float bodyYaw = player.getYaw();
-        NeuralBodyEntity body = new NeuralBodyEntity(ModEntities.NEURAL_BODY, world);
-        body.refreshPositionAndAngles(bodyPos.x, bodyPos.y, bodyPos.z, bodyYaw, 32.0f);
-        body.setBodyYaw(bodyYaw);
-        body.setHeadYaw(bodyYaw);
-        body.copyPlayerAppearance(player);
-        world.spawnEntity(body);
-
-        ChunkPos bodyChunk = new ChunkPos(BlockPos.ofFloored(bodyPos));
-        world.getChunkManager().addTicket(BODY_TICKET, bodyChunk, 2, bodyChunk);
-        ACTIVE_TICKETS.put(player.getUuid(), new BodyTicketRecord(world.getRegistryKey(), bodyChunk, bodyPos, bodyYaw));
 
         // 2. Take over mob AI
         mobComp.beginControl(player.getUuid());
@@ -310,7 +336,7 @@ public final class NeuralProjectionManager {
         // 3. Configure player Soul-Companion state
         comp.setProjecting(true);
         comp.setPossessedEntityUuid(mob.getUuid());
-        comp.setBodyEntityUuid(body.getUuid());
+        comp.setBodyEntityUuid(bodyUuid);
         comp.setBodyFallbackLocation(world.getRegistryKey().getValue().toString(), bodyPos, bodyYaw);
         comp.setOutOfRangeTicks(0);
         comp.setCreeperChargeTicks(0);
@@ -512,6 +538,11 @@ public final class NeuralProjectionManager {
             player.teleport(returnWorld, returnPos.x, returnPos.y, returnPos.z, returnYaw, 0.0f);
         } else {
             player.refreshPositionAndAngles(returnPos.x, returnPos.y, returnPos.z, returnYaw, 0.0f);
+        }
+
+        if (ticket != null && ticket.fromStealth()) {
+            int baseStealthCooldown = NeuroLinkConfigManager.getActive().abilities().stealthCooldownTicks();
+            comp.setStealthCooldownTicks(isForced ? baseStealthCooldown * 2 : baseStealthCooldown);
         }
 
         if (isForced) {

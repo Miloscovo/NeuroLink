@@ -172,6 +172,7 @@ public final class ClientProjectionState {
 
         MinecraftClient client = MinecraftClient.getInstance();
         if (nextProjecting && !wasProjecting) {
+            ClientStealthState.cancelForProjectionHandoff();
             transitionKind = TransitionKind.CONNECT;
             transitionStartMs = System.currentTimeMillis();
             playClientTransitionSound(client, TransitionKind.CONNECT);

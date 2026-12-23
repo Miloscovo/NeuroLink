@@ -91,7 +91,9 @@ public final class ModNetworking {
             server.execute(() -> {
                 PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
                 if (comp.isProjecting()) {
-                    NeuralProjectionManager.disconnectProjection(player, false);
+                    if (targetEntityId < 0) {
+                        NeuralProjectionManager.disconnectProjection(player, false);
+                    }
                 } else {
                     NeuralProjectionManager.startRemoteProjection(player, targetEntityId);
                 }
@@ -284,7 +286,6 @@ public final class ModNetworking {
             float originPitch,
             boolean forcedBacklash,
             int maxDurationTicks,
-            int echoDurationTicks,
             double maxRange
     ) {
         if (player == null || originPos == null) {
@@ -299,7 +300,6 @@ public final class ModNetworking {
         buf.writeFloat(originPitch);
         buf.writeBoolean(forcedBacklash);
         buf.writeVarInt(Math.max(0, maxDurationTicks));
-        buf.writeVarInt(Math.max(0, echoDurationTicks));
         buf.writeDouble(maxRange);
         ServerPlayNetworking.send(player, STEALTH_STATE_S2C, buf);
     }

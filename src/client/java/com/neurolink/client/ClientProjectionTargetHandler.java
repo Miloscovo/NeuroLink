@@ -20,8 +20,8 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
 
 /**
- * Tracks the single unobstructed controllable mob under the player's crosshair within 24 blocks,
- * driving both local purple outline highlighting and remote [Shift+R] consciousness projection.
+ * Tracks the single unobstructed controllable mob under the player's crosshair within 4.5 blocks,
+ * driving local purple outline highlighting, [Shift+R] close-range projection, and stealth right-click takeover.
  */
 public final class ClientProjectionTargetHandler {
     private static MobEntity aimedControllableMob;
@@ -44,7 +44,7 @@ public final class ClientProjectionTargetHandler {
 
     public static void tick(MinecraftClient client) {
         if (client.player == null || client.world == null
-                || ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()) {
+                || ClientProjectionState.isProjecting() || ClientStealthState.isPlayingBack()) {
             aimedControllableMob = null;
             return;
         }
@@ -58,7 +58,7 @@ public final class ClientProjectionTargetHandler {
 
     public static boolean isTargetHijackable(MinecraftClient client, LivingEntity target) {
         if (client.player == null || ClientProjectionState.isProjecting()
-                || ClientStealthState.isStealthingOrPlayingBack() || !(target instanceof MobEntity mob)) {
+                || ClientStealthState.isPlayingBack() || !(target instanceof MobEntity mob)) {
             return false;
         }
         PlayerNeuralComponent playerComp = ModComponents.PLAYER_NEURAL.get(client.player);

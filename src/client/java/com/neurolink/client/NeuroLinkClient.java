@@ -115,7 +115,6 @@ public class NeuroLinkClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register(NeuralHudOverlay::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(TelekineticBlockHighlightRenderer::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(com.neurolink.client.render.ProjectileTrackingReticleRenderer::render);
-        WorldRenderEvents.LAST.register(com.neurolink.client.render.StealthEchoRenderer::render);
 
         openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.neurolink.open_gui",
@@ -403,10 +402,9 @@ public class NeuroLinkClient implements ClientModInitializer {
             float pitch = buf.readFloat();
             boolean forcedBacklash = buf.readBoolean();
             int maxDurationTicks = buf.readVarInt();
-            int echoDurationTicks = buf.readVarInt();
             double maxRange = buf.readDouble();
             client.execute(() -> ClientStealthState.onStealthStatePacket(
-                    stealthing, origin, yaw, pitch, forcedBacklash, maxDurationTicks, echoDurationTicks, maxRange
+                    stealthing, origin, yaw, pitch, forcedBacklash, maxDurationTicks, maxRange
             ));
         });
 

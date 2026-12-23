@@ -1,7 +1,6 @@
 package com.neurolink.client;
 
 import com.neurolink.logic.ConsciousnessStealthRules;
-import com.neurolink.logic.ConsciousnessStealthRules.GhostSnapshot;
 import com.neurolink.logic.ConsciousnessStealthRules.HazardMarker;
 import com.neurolink.logic.ConsciousnessStealthRules.PlaybackSample;
 import com.neurolink.logic.ConsciousnessStealthRules.TrailPoint;
@@ -17,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Holds client-side state for the Consciousness Stealth Chip:
- * active trail sampling, 450ms reverse camera playback, post-return AR echo trail/hazards,
+ * silent path sampling solely for the 450ms reverse camera playback,
  * and 7-second fading red memory outlines for spotted hostile mobs.
  */
 public final class ClientStealthState {
@@ -31,17 +30,11 @@ public final class ClientStealthState {
     private static double maxRange = 64.0;
     private static int maxDurationTicks = 600;
     private static int remainingTicks = 0;
-    private static long echoDurationMs = 15_000L;
 
     private static long playbackStartMs = 0L;
-    private static long echoStartMs = 0L;
 
     private static final List<TrailPoint> TRAIL = new ArrayList<>();
-    private static final List<GhostSnapshot> GHOSTS = new ArrayList<>();
     private static final Map<Integer, Long> SPOTTED_HOSTILE_EXPIRY_MS = new ConcurrentHashMap<>();
-    private static double lastGhostX = 0.0;
-    private static double lastGhostY = 0.0;
-    private static double lastGhostZ = 0.0;
 
     private ClientStealthState() {
     }
@@ -105,34 +98,6 @@ public final class ClientStealthState {
         return ConsciousnessStealthRules.samplePlayback(TRAIL, elapsed, ConsciousnessStealthRules.PLAYBACK_DURATION_MS);
     }
 
-    public static float getEchoAlpha() {
-        if (stealthing || isPlayingBack()) {
-            return 1.0f;
-        }
-        if (echoStartMs <= 0L || echoDurationMs <= 0L) {
-            return 0.0f;
-        }
-        long elapsed = System.currentTimeMillis() - echoStartMs;
-        long remaining = echoDurationMs - elapsed;
-        if (remaining <= 0L) {
-            clearEchoData();
-            return 0.0f;
-        }
-        return ConsciousnessStealthRules.computeEchoAlpha(remaining, echoDurationMs);
-    }
-
-    public static List<TrailPoint> getTrailSnapshot() {
-        synchronized (TRAIL) {
-            return TRAIL.isEmpty() ? List.of() : List.copyOf(TRAIL);
-        }
-    }
-
-    public static List<GhostSnapshot> getGhostsSnapshot() {
-        synchronized (GHOSTS) {
-            return GHOSTS.isEmpty() ? List.of() : List.copyOf(GHOSTS);
-        }
-    }
-
     public static boolean isSpottedHostileOutlined(Entity entity) {
         if (entity == null || SPOTTED_HOSTILE_EXPIRY_MS.isEmpty()) {
             return false;
@@ -176,31 +141,24 @@ public final class ClientStealthState {
             float pitch,
             boolean nextForcedBacklash,
             int nextMaxDurationTicks,
-            int nextEchoDurationTicks,
             double nextMaxRange
     ) {
-        MinecraftClient client = MinecraftClient.getInstance();
         if (nextStealthing) {
-            clearEchoData();
+            clearCachedData();
             originPos = origin;
             originYaw = yaw;
             originPitch = pitch;
             maxRange = Math.max(8.0, nextMaxRange);
             maxDurationTicks = Math.max(1, nextMaxDurationTicks);
-            remainingTicks = maxDurationTicks;
-            echoDurationMs = Math.max(1, nextEchoDurationTicks) * 50L;
             forcedBacklash = false;
             playingBack = false;
             playbackStartMs = 0L;
-            echoStartMs = 0L;
+            remainingTicks = maxDurationTicks;
             stealthing = true;
             synchronized (TRAIL) {
                 TRAIL.clear();
                 TRAIL.add(new TrailPoint(origin.x, origin.y, origin.z, yaw, pitch));
             }
-            lastGhostX = origin.x;
-            lastGhostY = origin.y;
-            lastGhostZ = origin.z;
             return;
         }
 
@@ -211,13 +169,13 @@ public final class ClientStealthState {
             originYaw = yaw;
             originPitch = pitch;
             forcedBacklash = nextForcedBacklash;
-            echoDurationMs = Math.max(1, nextEchoDurationTicks) * 50L;
             stealthing = false;
             remainingTicks = 0;
             playingBack = true;
             playbackStartMs = System.currentTimeMillis();
-            echoStartMs = playbackStartMs + ConsciousnessStealthRules.PLAYBACK_DURATION_MS;
-            long outlineExpiry = echoStartMs + ConsciousnessStealthRules.ENEMY_OUTLINE_DURATION_MS;
+            long outlineExpiry = playbackStartMs
+                    + ConsciousnessStealthRules.PLAYBACK_DURATION_MS
+                    + ConsciousnessStealthRules.ENEMY_OUTLINE_DURATION_MS;
             SPOTTED_HOSTILE_EXPIRY_MS.replaceAll((id, old) -> outlineExpiry);
         } else {
             reset();
@@ -248,35 +206,10 @@ public final class ClientStealthState {
                         client.player.getYaw(),
                         client.player.getPitch()
                 );
-                boolean teleportSpike = false;
                 synchronized (TRAIL) {
                     TrailPoint last = TRAIL.isEmpty() ? null : TRAIL.get(TRAIL.size() - 1);
-                    if (ConsciousnessStealthRules.isTeleportJump(last, pt)) {
-                        teleportSpike = true;
-                    } else {
+                    if (!ConsciousnessStealthRules.isTeleportJump(last, pt)) {
                         ConsciousnessStealthRules.recordPoint(TRAIL, pt, ConsciousnessStealthRules.MAX_TRAIL_POINTS);
-                    }
-                }
-                if (!teleportSpike) {
-                    GhostSnapshot candidate = new GhostSnapshot(
-                            client.player.getX(),
-                            client.player.getY(),
-                            client.player.getZ(),
-                            client.player.bodyYaw,
-                            client.player.headYaw,
-                            client.player.getPitch(),
-                            client.player.isInSneakingPose(),
-                            client.player.limbAnimator.getPos(),
-                            Math.min(1.0f, client.player.limbAnimator.getSpeed()),
-                            client.player.getLeaningPitch(1.0f)
-                    );
-                    if (ConsciousnessStealthRules.shouldRecordGhost(lastGhostX, lastGhostY, lastGhostZ, candidate)) {
-                        lastGhostX = candidate.x();
-                        lastGhostY = candidate.y();
-                        lastGhostZ = candidate.z();
-                        synchronized (GHOSTS) {
-                            ConsciousnessStealthRules.appendGhostSnapshot(GHOSTS, candidate);
-                        }
                     }
                 }
             }
@@ -291,9 +224,6 @@ public final class ClientStealthState {
         }
 
         long now = System.currentTimeMillis();
-        if (echoStartMs > 0L && now - echoStartMs >= echoDurationMs) {
-            clearEchoData();
-        }
         if (!SPOTTED_HOSTILE_EXPIRY_MS.isEmpty()) {
             Iterator<Map.Entry<Integer, Long>> it = SPOTTED_HOSTILE_EXPIRY_MS.entrySet().iterator();
             while (it.hasNext()) {
@@ -306,6 +236,9 @@ public final class ClientStealthState {
 
     private static void finishPlayback() {
         playingBack = false;
+        synchronized (TRAIL) {
+            TRAIL.clear();
+        }
         MinecraftClient client = MinecraftClient.getInstance();
         if (client != null && client.player != null) {
             client.player.setYaw(originYaw);
@@ -317,15 +250,28 @@ public final class ClientStealthState {
         }
     }
 
-    private static void clearEchoData() {
+    private static void clearCachedData() {
         synchronized (TRAIL) {
             TRAIL.clear();
         }
-        synchronized (GHOSTS) {
-            GHOSTS.clear();
-        }
         SPOTTED_HOSTILE_EXPIRY_MS.clear();
-        echoStartMs = 0L;
+    }
+
+    /**
+     * Ends client-side stealth silently when transitioning directly into consciousness projection
+     * without triggering the 450ms reverse playback camera; existing enemy outlines fade normally.
+     */
+    public static void cancelForProjectionHandoff() {
+        stealthing = false;
+        playingBack = false;
+        forcedBacklash = false;
+        remainingTicks = 0;
+        playbackStartMs = 0L;
+        synchronized (TRAIL) {
+            TRAIL.clear();
+        }
+        long expiry = System.currentTimeMillis() + ConsciousnessStealthRules.ENEMY_OUTLINE_DURATION_MS;
+        SPOTTED_HOSTILE_EXPIRY_MS.replaceAll((id, old) -> expiry);
     }
 
     public static void reset() {
@@ -334,6 +280,6 @@ public final class ClientStealthState {
         forcedBacklash = false;
         remainingTicks = 0;
         playbackStartMs = 0L;
-        clearEchoData();
+        clearCachedData();
     }
 }

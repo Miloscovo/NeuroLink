@@ -4,8 +4,8 @@ import java.util.List;
 
 /**
  * Pure simulation rules for the Consciousness Stealth Chip:
- * trail sampling & compaction, 450ms reverse playback interpolation,
- * tiered virtual danger evaluation, overload progression, and echo opacity fade.
+ * silent path sampling & compaction for 450ms reverse camera playback,
+ * virtual danger evaluation, overload progression, and hostile outline fade.
  */
 public final class ConsciousnessStealthRules {
     public static final long PLAYBACK_DURATION_MS = 450L;
@@ -14,10 +14,6 @@ public final class ConsciousnessStealthRules {
     public static final double MIN_SAMPLE_DIST_SQ = 0.04; // 0.2 blocks
     public static final float MIN_SAMPLE_ANGLE_DELTA = 3.0f;
     public static final double MAX_STEP_TELEPORT_DIST_SQ = 64.0; // > 8 blocks in one tick = server teleport
-
-    public static final double GHOST_SPACING_BLOCKS = 2.5;
-    public static final double GHOST_SPACING_DIST_SQ = GHOST_SPACING_BLOCKS * GHOST_SPACING_BLOCKS;
-    public static final int MAX_GHOST_SNAPSHOTS = 14;
 
     public static final double FATAL_FALL_BLOCKS = 12.0;
     public static final double VOID_MARGIN_BELOW_BOTTOM = 2.0;
@@ -43,34 +39,6 @@ public final class ConsciousnessStealthRules {
     }
 
     public record TrailPoint(double x, double y, double z, float yaw, float pitch) {
-    }
-
-    public record Point3D(double x, double y, double z) {
-    }
-
-    public record GhostSnapshot(
-            double x,
-            double y,
-            double z,
-            float bodyYaw,
-            float headYaw,
-            float pitch,
-            boolean sneaking,
-            float limbPos,
-            float limbSpeed,
-            float leaningPitch
-    ) {
-        public GhostSnapshot(
-                double x,
-                double y,
-                double z,
-                float bodyYaw,
-                float headYaw,
-                float pitch,
-                boolean sneaking
-        ) {
-            this(x, y, z, bodyYaw, headYaw, pitch, sneaking, 0.0f, 0.0f, 0.0f);
-        }
     }
 
     public record HazardMarker(double x, double y, double z, HazardKind kind) {
@@ -132,61 +100,9 @@ public final class ConsciousnessStealthRules {
         }
         trail.add(candidate);
         while (trail.size() > maxPoints && trail.size() > 2) {
-            // Preserve index 0 (origin) and the latest frame; drop oldest even-index interior frame for even spacing
             trail.remove(1);
         }
         return true;
-    }
-
-    /**
-     * Records a standing hologram ghost snapshot when moved at least {@link #GHOST_SPACING_BLOCKS}
-     * from {@code anchorPos} (last ghost or origin), capping the list at {@code maxGhosts}.
-     */
-    public static boolean shouldRecordGhost(
-            double anchorX,
-            double anchorY,
-            double anchorZ,
-            GhostSnapshot candidate
-    ) {
-        if (candidate == null) {
-            return false;
-        }
-        double dx = candidate.x() - anchorX;
-        double dy = candidate.y() - anchorY;
-        double dz = candidate.z() - anchorZ;
-        return dx * dx + dy * dy + dz * dz >= GHOST_SPACING_DIST_SQ;
-    }
-
-    public static void appendGhostSnapshot(List<GhostSnapshot> ghosts, GhostSnapshot candidate) {
-        if (ghosts == null || candidate == null) {
-            return;
-        }
-        ghosts.add(candidate);
-    }
-
-    public static void appendGhostSnapshot(List<GhostSnapshot> ghosts, GhostSnapshot candidate, int maxGhosts) {
-        if (ghosts == null || candidate == null) {
-            return;
-        }
-        ghosts.add(candidate);
-        if (maxGhosts > 0) {
-            while (ghosts.size() > maxGhosts) {
-                ghosts.remove(0);
-            }
-        }
-    }
-
-    /**
-     * Ramps ghost afterimage opacity brighter from origin (0.20) toward the final scout point (0.44),
-     * scaled by the overall post-stealth {@code echoAlpha}.
-     */
-    public static float computeGhostAlpha(int index, int count, float echoAlpha) {
-        if (count <= 0 || echoAlpha <= 0.0f) {
-            return 0.0f;
-        }
-        float ratio = count == 1 ? 1.0f : clamp01((float) index / (float) (count - 1));
-        float base = 0.20f + 0.24f * ratio;
-        return clamp01(base * echoAlpha);
     }
 
     public static boolean shouldAddHazardMarker(List<HazardMarker> existing, HazardMarker candidate) {
@@ -227,7 +143,6 @@ public final class ConsciousnessStealthRules {
             return new PlaybackSample(end.x(), end.y(), end.z(), end.yaw(), end.pitch(), 0.0f);
         }
 
-        // Reverse eased-out slightly feels snappy on exit yet lands gently on the body
         float eased = easeInOutCubic(rawProgress);
         float maxIndex = trail.size() - 1;
         float pos = maxIndex * (1.0f - eased);
@@ -324,24 +239,6 @@ public final class ConsciousnessStealthRules {
         return distance / safeRange;
     }
 
-    /**
-     * Holds full visibility for the first 60% of the echo lifetime, then fades smoothly to 0.
-     */
-    public static float computeEchoAlpha(long remainingMs, long totalDurationMs) {
-        if (remainingMs <= 0L || totalDurationMs <= 0L) {
-            return 0.0f;
-        }
-        if (remainingMs >= totalDurationMs) {
-            return 1.0f;
-        }
-        float lifeRatio = clamp01((float) remainingMs / (float) totalDurationMs);
-        if (lifeRatio >= 0.4f) {
-            return 1.0f;
-        }
-        float fade = lifeRatio / 0.4f;
-        return fade * fade;
-    }
-
     public static float computeOutlineFade(long remainingMs, long totalDurationMs) {
         if (remainingMs <= 0L || totalDurationMs <= 0L) {
             return 0.0f;
@@ -355,170 +252,6 @@ public final class ConsciousnessStealthRules {
     public static float computePlaybackFovOffset(float progress) {
         float t = clamp01(progress);
         return -14.0f * (float) Math.sin(t * Math.PI);
-    }
-
-    /**
-     * Produces a light Catmull-Rom smoothed 3D polyline preserving exact origin and end points.
-     */
-    public static List<Point3D> smoothTrailPoints(List<TrailPoint> raw, double yOffset, int subdivisions) {
-        if (raw == null || raw.isEmpty()) {
-            return List.of();
-        }
-        int n = raw.size();
-        if (n == 1) {
-            TrailPoint p = raw.get(0);
-            return List.of(new Point3D(p.x(), p.y() + yOffset, p.z()));
-        }
-        if (n == 2 || subdivisions <= 1) {
-            java.util.ArrayList<Point3D> direct = new java.util.ArrayList<>(n);
-            for (TrailPoint p : raw) {
-                direct.add(new Point3D(p.x(), p.y() + yOffset, p.z()));
-            }
-            return direct;
-        }
-        int steps = Math.min(6, Math.max(2, subdivisions));
-        java.util.ArrayList<Point3D> out = new java.util.ArrayList<>((n - 1) * steps + 1);
-        for (int i = 0; i < n - 1; i++) {
-            TrailPoint p0 = raw.get(Math.max(0, i - 1));
-            TrailPoint p1 = raw.get(i);
-            TrailPoint p2 = raw.get(i + 1);
-            TrailPoint p3 = raw.get(Math.min(n - 1, i + 2));
-
-            for (int s = 0; s < steps; s++) {
-                double t = (double) s / (double) steps;
-                Point3D sample = catmullRom(p0, p1, p2, p3, t, yOffset);
-                if (out.isEmpty() || distSq(out.get(out.size() - 1), sample) >= 1.0E-6) {
-                    out.add(sample);
-                }
-            }
-        }
-        TrailPoint last = raw.get(n - 1);
-        Point3D endPt = new Point3D(last.x(), last.y() + yOffset, last.z());
-        if (out.isEmpty() || distSq(out.get(out.size() - 1), endPt) >= 1.0E-8) {
-            out.add(endPt);
-        } else {
-            out.set(out.size() - 1, endPt);
-        }
-        return out;
-    }
-
-    /**
-     * Computes a camera-facing mitered ribbon half-width side vector at vertex {@code curr},
-     * clamping miter elongation to {@code <= 2.2 * halfWidth} so sharp hairpins never spike.
-     */
-    public static Point3D computeMiterSideVector(
-            Point3D prev,
-            Point3D curr,
-            Point3D next,
-            double camX,
-            double camY,
-            double camZ,
-            double halfWidth
-    ) {
-        if (curr == null || !Double.isFinite(halfWidth) || halfWidth <= 0.0) {
-            return new Point3D(0.0, 0.0, 0.0);
-        }
-        Point3D tIn = prev != null ? normalizeOrZero(curr.x() - prev.x(), curr.y() - prev.y(), curr.z() - prev.z()) : null;
-        Point3D tOut = next != null ? normalizeOrZero(next.x() - curr.x(), next.y() - curr.y(), next.z() - curr.z()) : null;
-        if (tIn != null && lengthSq(tIn) < 1.0E-10) {
-            tIn = null;
-        }
-        if (tOut != null && lengthSq(tOut) < 1.0E-10) {
-            tOut = null;
-        }
-        Point3D primary = tIn != null ? tIn : tOut;
-        if (primary == null) {
-            return new Point3D(halfWidth, 0.0, 0.0);
-        }
-
-        double vx = camX - curr.x();
-        double vy = camY - curr.y();
-        double vz = camZ - curr.z();
-        Point3D toCam = normalizeOrZero(vx, vy, vz);
-        if (lengthSq(toCam) < 1.0E-10) {
-            toCam = new Point3D(0.0, 1.0, 0.0);
-        }
-
-        Point3D sideIn = normalizeOrZero(cross(primary, toCam));
-        if (lengthSq(sideIn) < 1.0E-10) {
-            sideIn = normalizeOrZero(cross(primary, new Point3D(0.0, 1.0, 0.0)));
-        }
-        if (lengthSq(sideIn) < 1.0E-10) {
-            return new Point3D(halfWidth, 0.0, 0.0);
-        }
-
-        if (tIn == null || tOut == null) {
-            return scale(sideIn, halfWidth);
-        }
-        Point3D avgDir = normalizeOrZero(tIn.x() + tOut.x(), tIn.y() + tOut.y(), tIn.z() + tOut.z());
-        if (lengthSq(avgDir) < 1.0E-10) {
-            return scale(sideIn, halfWidth);
-        }
-        Point3D miterDir = normalizeOrZero(cross(avgDir, toCam));
-        if (lengthSq(miterDir) < 1.0E-10) {
-            return scale(sideIn, halfWidth);
-        }
-        double denom = Math.abs(dot(sideIn, miterDir));
-        double miterScale = 1.0 / Math.max(0.4545, denom); // <= 2.2x halfWidth clamp
-        return scale(miterDir, halfWidth * Math.min(2.2, miterScale));
-    }
-
-    private static Point3D catmullRom(TrailPoint p0, TrailPoint p1, TrailPoint p2, TrailPoint p3, double t, double yOffset) {
-        double t2 = t * t;
-        double t3 = t2 * t;
-        double x = 0.5 * ((2.0 * p1.x())
-                + (-p0.x() + p2.x()) * t
-                + (2.0 * p0.x() - 5.0 * p1.x() + 4.0 * p2.x() - p3.x()) * t2
-                + (-p0.x() + 3.0 * p1.x() - 3.0 * p2.x() + p3.x()) * t3);
-        double y = 0.5 * ((2.0 * p1.y())
-                + (-p0.y() + p2.y()) * t
-                + (2.0 * p0.y() - 5.0 * p1.y() + 4.0 * p2.y() - p3.y()) * t2
-                + (-p0.y() + 3.0 * p1.y() - 3.0 * p2.y() + p3.y()) * t3) + yOffset;
-        double z = 0.5 * ((2.0 * p1.z())
-                + (-p0.z() + p2.z()) * t
-                + (2.0 * p0.z() - 5.0 * p1.z() + 4.0 * p2.z() - p3.z()) * t2
-                + (-p0.z() + 3.0 * p1.z() - 3.0 * p2.z() + p3.z()) * t3);
-        return new Point3D(x, y, z);
-    }
-
-    private static Point3D cross(Point3D a, Point3D b) {
-        return new Point3D(
-                a.y() * b.z() - a.z() * b.y(),
-                a.z() * b.x() - a.x() * b.z(),
-                a.x() * b.y() - a.y() * b.x()
-        );
-    }
-
-    private static double dot(Point3D a, Point3D b) {
-        return a.x() * b.x() + a.y() * b.y() + a.z() * b.z();
-    }
-
-    private static double lengthSq(Point3D v) {
-        return v.x() * v.x() + v.y() * v.y() + v.z() * v.z();
-    }
-
-    private static double distSq(Point3D a, Point3D b) {
-        double dx = a.x() - b.x();
-        double dy = a.y() - b.y();
-        double dz = a.z() - b.z();
-        return dx * dx + dy * dy + dz * dz;
-    }
-
-    private static Point3D scale(Point3D v, double s) {
-        return new Point3D(v.x() * s, v.y() * s, v.z() * s);
-    }
-
-    private static Point3D normalizeOrZero(Point3D v) {
-        return normalizeOrZero(v.x(), v.y(), v.z());
-    }
-
-    private static Point3D normalizeOrZero(double x, double y, double z) {
-        double lenSq = x * x + y * y + z * z;
-        if (!Double.isFinite(lenSq) || lenSq < 1.0E-12) {
-            return new Point3D(0.0, 0.0, 0.0);
-        }
-        double inv = 1.0 / Math.sqrt(lenSq);
-        return new Point3D(x * inv, y * inv, z * inv);
     }
 
     /**

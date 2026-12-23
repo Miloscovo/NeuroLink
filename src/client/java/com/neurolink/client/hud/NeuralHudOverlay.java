@@ -199,8 +199,8 @@ public final class NeuralHudOverlay {
             );
         }
 
-        if (enableArHud && isEquipped && !stealthing && !stealthPlayback) {
-            if (!projecting) {
+        if (enableArHud && isEquipped && !stealthPlayback) {
+            if (!projecting && !stealthing) {
                 ProjectileTrackingHudRenderer.render(context, client, tr, width, height);
                 DangerWarningHudRenderer.render(context, client, tr, equipped, width, height);
             } else {

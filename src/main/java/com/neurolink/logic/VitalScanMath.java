@@ -10,7 +10,7 @@ import java.util.Locale;
  * enriched NeuroLink Vital Scan telemetry system.
  */
 public final class VitalScanMath {
-    public static final double MAX_SCAN_RANGE = NeuralProjectionRules.LOCK_ON_RANGE;
+    public static final double MAX_SCAN_RANGE = 24.0;
     public static final double SERVER_RANGE_TOLERANCE = MAX_SCAN_RANGE + 2.5;
     public static final long CLIENT_REFRESH_INTERVAL_MS = 500L;
     public static final int MAX_TRANSMITTED_EFFECTS = 16;

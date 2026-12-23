@@ -11,7 +11,7 @@ import java.util.UUID;
  * Shared client/server targeting rules for direct remote consciousness projection.
  */
 public final class NeuralProjectionRules {
-    public static final double LOCK_ON_RANGE = 24.0;
+    public static final double LOCK_ON_RANGE = 4.5;
     public static final double SERVER_RANGE_TOLERANCE = 2.5;
     public static final int HIJACK_OUTLINE_COLOR = 0xC594F5;
 

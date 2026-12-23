@@ -95,7 +95,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class NeuralProjectionRulesTest {
     @Test
     void constantsMatchUnified24BlockScanAndAmethystOutline() {
-        assertEquals(24.0, NeuralProjectionRules.LOCK_ON_RANGE, 1e-6);
+        assertEquals(4.5, NeuralProjectionRules.LOCK_ON_RANGE, 1e-6);
         assertEquals(0xC594F5, NeuralProjectionRules.HIJACK_OUTLINE_COLOR);
     }
 
