@@ -139,6 +139,8 @@ public record NeuroLinkConfig(
             buf.writeVarInt(energy.telekineticHoverCost());
             buf.writeVarInt(energy.telekineticActionCost());
             buf.writeDouble(energy.projectionEnergyMultiplier());
+            buf.writeVarInt(energy.stealthStartCost());
+            buf.writeVarInt(energy.stealthCostPerSecond());
             Map<String, Integer> fuels = energy.chargerFuels();
             buf.writeVarInt(fuels.size());
             for (Map.Entry<String, Integer> entry : fuels.entrySet()) {
@@ -159,6 +161,10 @@ public record NeuroLinkConfig(
             buf.writeVarInt(abilities.remoteInteractMaxBindings());
             buf.writeDouble(abilities.projectileTrackingMaxRange());
             buf.writeDouble(abilities.projectileTrackingConeHalfAngle());
+            buf.writeDouble(abilities.stealthMaxRange());
+            buf.writeVarInt(abilities.stealthMaxDurationTicks());
+            buf.writeVarInt(abilities.stealthCooldownTicks());
+            buf.writeVarInt(abilities.stealthEchoDurationTicks());
         }
 
         public static ServerSyncSnapshot readFromBuf(PacketByteBuf buf) {
@@ -179,6 +185,8 @@ public record NeuroLinkConfig(
             int telekineticHoverCost = buf.readVarInt();
             int telekineticActionCost = buf.readVarInt();
             double projectionEnergyMultiplier = buf.readDouble();
+            int stealthStartCost = buf.readVarInt();
+            int stealthCostPerSecond = buf.readVarInt();
             int fuelCount = Math.max(0, buf.readVarInt());
             Map<String, Integer> chargerFuels = new LinkedHashMap<>();
             for (int i = 0; i < fuelCount; i++) {
@@ -194,6 +202,8 @@ public record NeuroLinkConfig(
                     telekineticHoverCost,
                     telekineticActionCost,
                     projectionEnergyMultiplier,
+                    stealthStartCost,
+                    stealthCostPerSecond,
                     chargerFuels
             );
             OverloadConfig overloadCfg = new OverloadConfig(
@@ -210,7 +220,11 @@ public record NeuroLinkConfig(
                     buf.readDouble(),
                     buf.readVarInt(),
                     buf.readDouble(),
-                    buf.readDouble()
+                    buf.readDouble(),
+                    buf.readDouble(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt()
             );
             return new ServerSyncSnapshot(ifaces, energyCfg, overloadCfg, abilitiesCfg);
         }
@@ -240,14 +254,14 @@ public record NeuroLinkConfig(
         );
 
         public InterfacesConfig {
-            t1MaxEnergy = clampInt(t1MaxEnergy, MIN_ENERGY, MAX_ENERGY);
-            t2MaxEnergy = clampInt(t2MaxEnergy, MIN_ENERGY, MAX_ENERGY);
-            t3MaxEnergy = clampInt(t3MaxEnergy, MIN_ENERGY, MAX_ENERGY);
-            t1SignalRadius = clampInt(t1SignalRadius, MIN_RADIUS, MAX_RADIUS);
-            t2SignalRadius = clampInt(t2SignalRadius, MIN_RADIUS, MAX_RADIUS);
-            t3SignalRadius = clampInt(t3SignalRadius, MIN_RADIUS, MAX_RADIUS);
-            chargerMaxBuffer = clampInt(chargerMaxBuffer, MIN_ENERGY, MAX_ENERGY);
-            chargerRatePerTick = clampInt(chargerRatePerTick, MIN_CHARGER_RATE, MAX_CHARGER_RATE);
+            t1MaxEnergy = Bounds.clampInt(t1MaxEnergy, MIN_ENERGY, MAX_ENERGY);
+            t2MaxEnergy = Bounds.clampInt(t2MaxEnergy, MIN_ENERGY, MAX_ENERGY);
+            t3MaxEnergy = Bounds.clampInt(t3MaxEnergy, MIN_ENERGY, MAX_ENERGY);
+            t1SignalRadius = Bounds.clampInt(t1SignalRadius, MIN_RADIUS, MAX_RADIUS);
+            t2SignalRadius = Bounds.clampInt(t2SignalRadius, MIN_RADIUS, MAX_RADIUS);
+            t3SignalRadius = Bounds.clampInt(t3SignalRadius, MIN_RADIUS, MAX_RADIUS);
+            chargerMaxBuffer = Bounds.clampInt(chargerMaxBuffer, MIN_ENERGY, MAX_ENERGY);
+            chargerRatePerTick = Bounds.clampInt(chargerRatePerTick, MIN_CHARGER_RATE, MAX_CHARGER_RATE);
         }
 
         public InterfacesConfig sanitized() {
@@ -309,19 +323,25 @@ public record NeuroLinkConfig(
             int telekineticHoverCost,
             int telekineticActionCost,
             double projectionEnergyMultiplier,
+            int stealthStartCost,
+            int stealthCostPerSecond,
             Map<String, Integer> chargerFuels
     ) {
         public static final double MIN_MULTIPLIER = 0.0;
         public static final double MAX_MULTIPLIER = 10.0;
         public static final int MIN_COST = 0;
         public static final int MAX_COST = 1_000;
+        public static final int MIN_STEALTH_START_COST = 0;
+        public static final int MAX_STEALTH_START_COST = 500;
+        public static final int MIN_STEALTH_PER_SEC_COST = 0;
+        public static final int MAX_STEALTH_PER_SEC_COST = 200;
         public static final int MIN_FUEL_VALUE = 1;
         public static final int MAX_FUEL_VALUE = 100_000;
         private static final Pattern FUEL_ID_PATTERN = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
 
         public static final Map<String, Integer> DEFAULT_CHARGER_FUELS = buildDefaultChargerFuels();
         public static final EnergyConfig DEFAULTS = new EnergyConfig(
-                1.0, 10, 10, 20, 4, 8, 1.0, DEFAULT_CHARGER_FUELS
+                1.0, 10, 10, 20, 4, 8, 1.0, 25, 12, DEFAULT_CHARGER_FUELS
         );
 
         public EnergyConfig(
@@ -341,18 +361,46 @@ public record NeuroLinkConfig(
                     telekineticHoverCost,
                     telekineticActionCost,
                     projectionEnergyMultiplier,
+                    25,
+                    12,
                     DEFAULT_CHARGER_FUELS
             );
         }
 
+        public EnergyConfig(
+                double energyCostMultiplier,
+                int remotePullCost,
+                int remoteInteractCost,
+                int projectileTrackingCost,
+                int telekineticHoverCost,
+                int telekineticActionCost,
+                double projectionEnergyMultiplier,
+                Map<String, Integer> chargerFuels
+        ) {
+            this(
+                    energyCostMultiplier,
+                    remotePullCost,
+                    remoteInteractCost,
+                    projectileTrackingCost,
+                    telekineticHoverCost,
+                    telekineticActionCost,
+                    projectionEnergyMultiplier,
+                    25,
+                    12,
+                    chargerFuels
+            );
+        }
+
         public EnergyConfig {
-            energyCostMultiplier = clampDouble(energyCostMultiplier, 1.0, MIN_MULTIPLIER, MAX_MULTIPLIER);
-            remotePullCost = clampInt(remotePullCost, MIN_COST, MAX_COST);
-            remoteInteractCost = clampInt(remoteInteractCost, MIN_COST, MAX_COST);
-            projectileTrackingCost = clampInt(projectileTrackingCost, MIN_COST, MAX_COST);
-            telekineticHoverCost = clampInt(telekineticHoverCost, MIN_COST, MAX_COST);
-            telekineticActionCost = clampInt(telekineticActionCost, MIN_COST, MAX_COST);
-            projectionEnergyMultiplier = clampDouble(projectionEnergyMultiplier, 1.0, MIN_MULTIPLIER, MAX_MULTIPLIER);
+            energyCostMultiplier = Bounds.clampDouble(energyCostMultiplier, 1.0, MIN_MULTIPLIER, MAX_MULTIPLIER);
+            remotePullCost = Bounds.clampInt(remotePullCost, MIN_COST, MAX_COST);
+            remoteInteractCost = Bounds.clampInt(remoteInteractCost, MIN_COST, MAX_COST);
+            projectileTrackingCost = Bounds.clampInt(projectileTrackingCost, MIN_COST, MAX_COST);
+            telekineticHoverCost = Bounds.clampInt(telekineticHoverCost, MIN_COST, MAX_COST);
+            telekineticActionCost = Bounds.clampInt(telekineticActionCost, MIN_COST, MAX_COST);
+            projectionEnergyMultiplier = Bounds.clampDouble(projectionEnergyMultiplier, 1.0, MIN_MULTIPLIER, MAX_MULTIPLIER);
+            stealthStartCost = Bounds.clampInt(stealthStartCost, MIN_STEALTH_START_COST, MAX_STEALTH_START_COST);
+            stealthCostPerSecond = Bounds.clampInt(stealthCostPerSecond, MIN_STEALTH_PER_SEC_COST, MAX_STEALTH_PER_SEC_COST);
             chargerFuels = sanitizeFuelMap(chargerFuels);
         }
 
@@ -373,7 +421,7 @@ public record NeuroLinkConfig(
                 String key = entry.getKey();
                 Integer val = entry.getValue();
                 if (isValidFuelItemId(key) && val != null) {
-                    cleaned.put(key, clampInt(val, MIN_FUEL_VALUE, MAX_FUEL_VALUE));
+                    cleaned.put(key, Bounds.clampInt(val, MIN_FUEL_VALUE, MAX_FUEL_VALUE));
                 }
             }
             return Collections.unmodifiableMap(cleaned);
@@ -396,6 +444,8 @@ public record NeuroLinkConfig(
             obj.addProperty("telekineticHoverCost", telekineticHoverCost);
             obj.addProperty("telekineticActionCost", telekineticActionCost);
             obj.addProperty("projectionEnergyMultiplier", projectionEnergyMultiplier);
+            obj.addProperty("stealthStartCost", stealthStartCost);
+            obj.addProperty("stealthCostPerSecond", stealthCostPerSecond);
             JsonObject fuelsObj = new JsonObject();
             for (Map.Entry<String, Integer> entry : chargerFuels.entrySet()) {
                 fuelsObj.addProperty(entry.getKey(), entry.getValue());
@@ -409,7 +459,7 @@ public record NeuroLinkConfig(
             ctx.checkUnexpectedKeys(obj, "energy", List.of(
                     "energyCostMultiplier", "remotePullCost", "remoteInteractCost",
                     "projectileTrackingCost", "telekineticHoverCost", "telekineticActionCost",
-                    "projectionEnergyMultiplier", "chargerFuels"
+                    "projectionEnergyMultiplier", "stealthStartCost", "stealthCostPerSecond", "chargerFuels"
             ));
             return new EnergyConfig(
                     ctx.readDouble(obj, "energy", "energyCostMultiplier", d.energyCostMultiplier, MIN_MULTIPLIER, MAX_MULTIPLIER),
@@ -419,6 +469,8 @@ public record NeuroLinkConfig(
                     ctx.readInt(obj, "energy", "telekineticHoverCost", d.telekineticHoverCost, MIN_COST, MAX_COST),
                     ctx.readInt(obj, "energy", "telekineticActionCost", d.telekineticActionCost, MIN_COST, MAX_COST),
                     ctx.readDouble(obj, "energy", "projectionEnergyMultiplier", d.projectionEnergyMultiplier, MIN_MULTIPLIER, MAX_MULTIPLIER),
+                    ctx.readInt(obj, "energy", "stealthStartCost", d.stealthStartCost, MIN_STEALTH_START_COST, MAX_STEALTH_START_COST),
+                    ctx.readInt(obj, "energy", "stealthCostPerSecond", d.stealthCostPerSecond, MIN_STEALTH_PER_SEC_COST, MAX_STEALTH_PER_SEC_COST),
                     ctx.readFuelMap(obj, "energy", "chargerFuels", d.chargerFuels, MIN_FUEL_VALUE, MAX_FUEL_VALUE)
             );
         }
@@ -442,10 +494,10 @@ public record NeuroLinkConfig(
         public static final OverloadConfig DEFAULTS = new OverloadConfig(3.0, 4.0, 3.0, 15.0);
 
         public OverloadConfig {
-            naturalDecayPerSecond = clampDouble(naturalDecayPerSecond, 3.0, MIN_DECAY, MAX_DECAY);
-            damageOverloadMultiplier = clampDouble(damageOverloadMultiplier, 4.0, MIN_DAMAGE_MULT, MAX_DAMAGE_MULT);
-            outOfRangeDisconnectSeconds = clampDouble(outOfRangeDisconnectSeconds, 3.0, MIN_OOR_SECONDS, MAX_OOR_SECONDS);
-            backlashCooldownSeconds = clampDouble(backlashCooldownSeconds, 15.0, MIN_COOLDOWN_SECONDS, MAX_COOLDOWN_SECONDS);
+            naturalDecayPerSecond = Bounds.clampDouble(naturalDecayPerSecond, 3.0, MIN_DECAY, MAX_DECAY);
+            damageOverloadMultiplier = Bounds.clampDouble(damageOverloadMultiplier, 4.0, MIN_DAMAGE_MULT, MAX_DAMAGE_MULT);
+            outOfRangeDisconnectSeconds = Bounds.clampDouble(outOfRangeDisconnectSeconds, 3.0, MIN_OOR_SECONDS, MAX_OOR_SECONDS);
+            backlashCooldownSeconds = Bounds.clampDouble(backlashCooldownSeconds, 15.0, MIN_COOLDOWN_SECONDS, MAX_COOLDOWN_SECONDS);
         }
 
         public OverloadConfig sanitized() {
@@ -492,7 +544,11 @@ public record NeuroLinkConfig(
             double remoteInteractMaxRange,
             int remoteInteractMaxBindings,
             double projectileTrackingMaxRange,
-            double projectileTrackingConeHalfAngle
+            double projectileTrackingConeHalfAngle,
+            double stealthMaxRange,
+            int stealthMaxDurationTicks,
+            int stealthCooldownTicks,
+            int stealthEchoDurationTicks
     ) {
         public static final double MIN_RANGE = 4.0;
         public static final double MAX_RANGE = 64.0;
@@ -502,23 +558,62 @@ public record NeuroLinkConfig(
         public static final int MAX_BINDINGS = 12;
         public static final double MIN_CONE_ANGLE = 5.0;
         public static final double MAX_CONE_ANGLE = 90.0;
+        public static final double MIN_STEALTH_RANGE = 8.0;
+        public static final double MAX_STEALTH_RANGE = 512.0;
+        public static final int MIN_STEALTH_DURATION_TICKS = 40;
+        public static final int MAX_STEALTH_DURATION_TICKS = 1_200;
+        public static final int MIN_STEALTH_COOLDOWN_TICKS = 20;
+        public static final int MAX_STEALTH_COOLDOWN_TICKS = 1_200;
+        public static final int MIN_STEALTH_ECHO_TICKS = 60;
+        public static final int MAX_STEALTH_ECHO_TICKS = 1_200;
 
         public static final AbilitiesConfig DEFAULTS = new AbilitiesConfig(
                 20.0,
                 16.0, 22.0, 28.0,
                 24.0, 6,
-                48.0, 45.0
+                48.0, 45.0,
+                64.0, 600, 200, 300
         );
 
+        public AbilitiesConfig(
+                double remotePullMaxRange,
+                double telekineticWorkT1Range,
+                double telekineticWorkT2Range,
+                double telekineticWorkT3Range,
+                double remoteInteractMaxRange,
+                int remoteInteractMaxBindings,
+                double projectileTrackingMaxRange,
+                double projectileTrackingConeHalfAngle
+        ) {
+            this(
+                    remotePullMaxRange,
+                    telekineticWorkT1Range,
+                    telekineticWorkT2Range,
+                    telekineticWorkT3Range,
+                    remoteInteractMaxRange,
+                    remoteInteractMaxBindings,
+                    projectileTrackingMaxRange,
+                    projectileTrackingConeHalfAngle,
+                    64.0,
+                    600,
+                    200,
+                    300
+            );
+        }
+
         public AbilitiesConfig {
-            remotePullMaxRange = clampDouble(remotePullMaxRange, 20.0, MIN_RANGE, MAX_RANGE);
-            telekineticWorkT1Range = clampDouble(telekineticWorkT1Range, 16.0, MIN_RANGE, MAX_RANGE);
-            telekineticWorkT2Range = clampDouble(telekineticWorkT2Range, 22.0, MIN_RANGE, MAX_RANGE);
-            telekineticWorkT3Range = clampDouble(telekineticWorkT3Range, 28.0, MIN_RANGE, MAX_RANGE);
-            remoteInteractMaxRange = clampDouble(remoteInteractMaxRange, 24.0, MIN_RANGE, MAX_RANGE);
-            remoteInteractMaxBindings = clampInt(remoteInteractMaxBindings, MIN_BINDINGS, MAX_BINDINGS);
-            projectileTrackingMaxRange = clampDouble(projectileTrackingMaxRange, 48.0, MIN_TRACK_RANGE, MAX_TRACK_RANGE);
-            projectileTrackingConeHalfAngle = clampDouble(projectileTrackingConeHalfAngle, 45.0, MIN_CONE_ANGLE, MAX_CONE_ANGLE);
+            remotePullMaxRange = Bounds.clampDouble(remotePullMaxRange, 20.0, MIN_RANGE, MAX_RANGE);
+            telekineticWorkT1Range = Bounds.clampDouble(telekineticWorkT1Range, 16.0, MIN_RANGE, MAX_RANGE);
+            telekineticWorkT2Range = Bounds.clampDouble(telekineticWorkT2Range, 22.0, MIN_RANGE, MAX_RANGE);
+            telekineticWorkT3Range = Bounds.clampDouble(telekineticWorkT3Range, 28.0, MIN_RANGE, MAX_RANGE);
+            remoteInteractMaxRange = Bounds.clampDouble(remoteInteractMaxRange, 24.0, MIN_RANGE, MAX_RANGE);
+            remoteInteractMaxBindings = Bounds.clampInt(remoteInteractMaxBindings, MIN_BINDINGS, MAX_BINDINGS);
+            projectileTrackingMaxRange = Bounds.clampDouble(projectileTrackingMaxRange, 48.0, MIN_TRACK_RANGE, MAX_TRACK_RANGE);
+            projectileTrackingConeHalfAngle = Bounds.clampDouble(projectileTrackingConeHalfAngle, 45.0, MIN_CONE_ANGLE, MAX_CONE_ANGLE);
+            stealthMaxRange = Bounds.clampDouble(stealthMaxRange, 64.0, MIN_STEALTH_RANGE, MAX_STEALTH_RANGE);
+            stealthMaxDurationTicks = Bounds.clampInt(stealthMaxDurationTicks, MIN_STEALTH_DURATION_TICKS, MAX_STEALTH_DURATION_TICKS);
+            stealthCooldownTicks = Bounds.clampInt(stealthCooldownTicks, MIN_STEALTH_COOLDOWN_TICKS, MAX_STEALTH_COOLDOWN_TICKS);
+            stealthEchoDurationTicks = Bounds.clampInt(stealthEchoDurationTicks, MIN_STEALTH_ECHO_TICKS, MAX_STEALTH_ECHO_TICKS);
         }
 
         public AbilitiesConfig sanitized() {
@@ -546,6 +641,10 @@ public record NeuroLinkConfig(
             obj.addProperty("remoteInteractMaxBindings", remoteInteractMaxBindings);
             obj.addProperty("projectileTrackingMaxRange", projectileTrackingMaxRange);
             obj.addProperty("projectileTrackingConeHalfAngle", projectileTrackingConeHalfAngle);
+            obj.addProperty("stealthMaxRange", stealthMaxRange);
+            obj.addProperty("stealthMaxDurationTicks", stealthMaxDurationTicks);
+            obj.addProperty("stealthCooldownTicks", stealthCooldownTicks);
+            obj.addProperty("stealthEchoDurationTicks", stealthEchoDurationTicks);
             return obj;
         }
 
@@ -555,7 +654,8 @@ public record NeuroLinkConfig(
                     "remotePullMaxRange",
                     "telekineticWorkT1Range", "telekineticWorkT2Range", "telekineticWorkT3Range",
                     "remoteInteractMaxRange", "remoteInteractMaxBindings",
-                    "projectileTrackingMaxRange", "projectileTrackingConeHalfAngle"
+                    "projectileTrackingMaxRange", "projectileTrackingConeHalfAngle",
+                    "stealthMaxRange", "stealthMaxDurationTicks", "stealthCooldownTicks", "stealthEchoDurationTicks"
             ));
             return new AbilitiesConfig(
                     ctx.readDouble(obj, "abilities", "remotePullMaxRange", d.remotePullMaxRange, MIN_RANGE, MAX_RANGE),
@@ -565,7 +665,11 @@ public record NeuroLinkConfig(
                     ctx.readDouble(obj, "abilities", "remoteInteractMaxRange", d.remoteInteractMaxRange, MIN_RANGE, MAX_RANGE),
                     ctx.readInt(obj, "abilities", "remoteInteractMaxBindings", d.remoteInteractMaxBindings, MIN_BINDINGS, MAX_BINDINGS),
                     ctx.readDouble(obj, "abilities", "projectileTrackingMaxRange", d.projectileTrackingMaxRange, MIN_TRACK_RANGE, MAX_TRACK_RANGE),
-                    ctx.readDouble(obj, "abilities", "projectileTrackingConeHalfAngle", d.projectileTrackingConeHalfAngle, MIN_CONE_ANGLE, MAX_CONE_ANGLE)
+                    ctx.readDouble(obj, "abilities", "projectileTrackingConeHalfAngle", d.projectileTrackingConeHalfAngle, MIN_CONE_ANGLE, MAX_CONE_ANGLE),
+                    ctx.readDouble(obj, "abilities", "stealthMaxRange", d.stealthMaxRange, MIN_STEALTH_RANGE, MAX_STEALTH_RANGE),
+                    ctx.readInt(obj, "abilities", "stealthMaxDurationTicks", d.stealthMaxDurationTicks, MIN_STEALTH_DURATION_TICKS, MAX_STEALTH_DURATION_TICKS),
+                    ctx.readInt(obj, "abilities", "stealthCooldownTicks", d.stealthCooldownTicks, MIN_STEALTH_COOLDOWN_TICKS, MAX_STEALTH_COOLDOWN_TICKS),
+                    ctx.readInt(obj, "abilities", "stealthEchoDurationTicks", d.stealthEchoDurationTicks, MIN_STEALTH_ECHO_TICKS, MAX_STEALTH_ECHO_TICKS)
             );
         }
     }
@@ -596,9 +700,9 @@ public record NeuroLinkConfig(
         }
 
         public ClientConfig {
-            hudOpacity = clampDouble(hudOpacity, 1.0, MIN_OPACITY, MAX_OPACITY);
-            inventoryTerminalTabOffsetX = clampInt(inventoryTerminalTabOffsetX, MIN_TAB_OFFSET_X, MAX_TAB_OFFSET_X);
-            inventoryTerminalTabOffsetY = clampInt(inventoryTerminalTabOffsetY, MIN_TAB_OFFSET_Y, MAX_TAB_OFFSET_Y);
+            hudOpacity = Bounds.clampDouble(hudOpacity, 1.0, MIN_OPACITY, MAX_OPACITY);
+            inventoryTerminalTabOffsetX = Bounds.clampInt(inventoryTerminalTabOffsetX, MIN_TAB_OFFSET_X, MAX_TAB_OFFSET_X);
+            inventoryTerminalTabOffsetY = Bounds.clampInt(inventoryTerminalTabOffsetY, MIN_TAB_OFFSET_Y, MAX_TAB_OFFSET_Y);
         }
 
         public ClientConfig sanitized() {
@@ -637,15 +741,20 @@ public record NeuroLinkConfig(
         }
     }
 
-    private static int clampInt(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
-    }
-
-    private static double clampDouble(double value, double fallback, double min, double max) {
-        if (!Double.isFinite(value)) {
-            return fallback;
+    private static final class Bounds {
+        private Bounds() {
         }
-        return Math.max(min, Math.min(max, value));
+
+        static int clampInt(int value, int min, int max) {
+            return Math.max(min, Math.min(max, value));
+        }
+
+        static double clampDouble(double value, double fallback, double min, double max) {
+            if (!Double.isFinite(value)) {
+                return fallback;
+            }
+            return Math.max(min, Math.min(max, value));
+        }
     }
 
     private static final class ValidationContext {

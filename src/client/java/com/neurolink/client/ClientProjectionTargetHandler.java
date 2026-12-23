@@ -43,7 +43,8 @@ public final class ClientProjectionTargetHandler {
     }
 
     public static void tick(MinecraftClient client) {
-        if (client.player == null || client.world == null || ClientProjectionState.isProjecting()) {
+        if (client.player == null || client.world == null
+                || ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()) {
             aimedControllableMob = null;
             return;
         }
@@ -56,7 +57,8 @@ public final class ClientProjectionTargetHandler {
     }
 
     public static boolean isTargetHijackable(MinecraftClient client, LivingEntity target) {
-        if (client.player == null || ClientProjectionState.isProjecting() || !(target instanceof MobEntity mob)) {
+        if (client.player == null || ClientProjectionState.isProjecting()
+                || ClientStealthState.isStealthingOrPlayingBack() || !(target instanceof MobEntity mob)) {
             return false;
         }
         PlayerNeuralComponent playerComp = ModComponents.PLAYER_NEURAL.get(client.player);

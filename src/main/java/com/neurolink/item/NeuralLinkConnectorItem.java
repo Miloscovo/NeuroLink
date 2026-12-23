@@ -45,7 +45,7 @@ public class NeuralLinkConnectorItem extends Item {
             BlockState state = world.getBlockState(pos);
             RemoteInteractRules.ConnectorAction action = RemoteInteractRules.evaluateConnectorUse(
                     player.isSneaking(),
-                    comp.isProjecting(),
+                    comp.isConsciousnessDetached(),
                     player.isSpectator(),
                     NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_INTERACT),
                     RemoteInteractRules.isBindableGuiBlock(world, pos, state)

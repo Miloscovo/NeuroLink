@@ -32,6 +32,10 @@ public abstract class ServerPlayNetworkHandlerMixin {
         return player != null && ModComponents.PLAYER_NEURAL.get(player).isProjecting();
     }
 
+    private boolean neurolink$isDetached() {
+        return player != null && ModComponents.PLAYER_NEURAL.get(player).isConsciousnessDetached();
+    }
+
     @Inject(method = "tick", at = @At("HEAD"))
     private void neurolink$resetFloatingTicks(CallbackInfo ci) {
         if (neurolink$isProjecting()) {
@@ -42,6 +46,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Inject(method = "onPlayerMove", at = @At("HEAD"), cancellable = true)
     private void neurolink$ignoreCompanionMovePackets(PlayerMoveC2SPacket packet, CallbackInfo ci) {
+        // Never intercept onPlayerMove while stealthing so normal walking/jumping physics stay intact.
         if (neurolink$isProjecting()) {
             this.floating = false;
             this.floatingTicks = 0;
@@ -52,42 +57,42 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Inject(method = "onPlayerAction", at = @At("HEAD"), cancellable = true)
     private void neurolink$blockPlayerAction(PlayerActionC2SPacket packet, CallbackInfo ci) {
-        if (neurolink$isProjecting()) {
+        if (neurolink$isDetached()) {
             ci.cancel();
         }
     }
 
     @Inject(method = "onUpdateSelectedSlot", at = @At("HEAD"), cancellable = true)
     private void neurolink$blockHotbarSwitch(UpdateSelectedSlotC2SPacket packet, CallbackInfo ci) {
-        if (neurolink$isProjecting()) {
+        if (neurolink$isDetached()) {
             ci.cancel();
         }
     }
 
     @Inject(method = "onPlayerInteractBlock", at = @At("HEAD"), cancellable = true)
     private void neurolink$blockBlockInteract(PlayerInteractBlockC2SPacket packet, CallbackInfo ci) {
-        if (neurolink$isProjecting()) {
+        if (neurolink$isDetached()) {
             ci.cancel();
         }
     }
 
     @Inject(method = "onPlayerInteractItem", at = @At("HEAD"), cancellable = true)
     private void neurolink$blockItemInteract(PlayerInteractItemC2SPacket packet, CallbackInfo ci) {
-        if (neurolink$isProjecting()) {
+        if (neurolink$isDetached()) {
             ci.cancel();
         }
     }
 
     @Inject(method = "onPlayerInteractEntity", at = @At("HEAD"), cancellable = true)
     private void neurolink$blockEntityInteract(PlayerInteractEntityC2SPacket packet, CallbackInfo ci) {
-        if (neurolink$isProjecting()) {
+        if (neurolink$isDetached()) {
             ci.cancel();
         }
     }
 
     @Inject(method = "onClickSlot", at = @At("HEAD"), cancellable = true)
     private void neurolink$restrictInventoryClicks(ClickSlotC2SPacket packet, CallbackInfo ci) {
-        if (neurolink$isProjecting()) {
+        if (neurolink$isDetached()) {
             ci.cancel();
         }
     }

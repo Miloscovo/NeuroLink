@@ -87,7 +87,7 @@ public final class TelekinesisPullManager {
         }
 
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting()) {
+        if (comp.isConsciousnessDetached()) {
             return;
         }
 
@@ -173,7 +173,7 @@ public final class TelekinesisPullManager {
                     || owner.isDisconnected()
                     || !owner.isAlive()
                     || owner.getServerWorld() != world
-                    || ModComponents.PLAYER_NEURAL.get(owner).isProjecting()) {
+                    || ModComponents.PLAYER_NEURAL.get(owner).isConsciousnessDetached()) {
                 releaseItem(item, true);
                 ACTIVE_PULLS.remove(task.itemUuid);
                 continue;

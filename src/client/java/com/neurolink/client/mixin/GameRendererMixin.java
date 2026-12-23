@@ -1,6 +1,7 @@
 package com.neurolink.client.mixin;
 
 import com.neurolink.client.ClientProjectionState;
+import com.neurolink.client.ClientStealthState;
 import com.neurolink.client.render.MobFirstPersonHandRenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.PostEffectProcessor;
@@ -58,6 +59,7 @@ public abstract class GameRendererMixin {
             return;
         }
         double offset = ClientProjectionState.getTransitionFovOffset()
+                + ClientStealthState.getPlaybackFovOffset()
                 + MobFirstPersonHandRenderer.getBowDrawFovOffset(this.client, tickDelta);
         if (Math.abs(offset) > 1.0E-4) {
             double adjusted = Math.max(30.0, Math.min(150.0, cir.getReturnValue() + offset));

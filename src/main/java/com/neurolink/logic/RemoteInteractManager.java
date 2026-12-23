@@ -100,7 +100,7 @@ public final class RemoteInteractManager {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting() || player.isSpectator()) {
+        if (comp.isConsciousnessDetached() || player.isSpectator()) {
             return;
         }
         ItemStack equipped = comp.getEquippedInterface();
@@ -141,7 +141,7 @@ public final class RemoteInteractManager {
 
         RemoteInteractRules.ConnectorAction action = RemoteInteractRules.evaluateConnectorUse(
                 player.isSneaking(),
-                comp.isProjecting(),
+                comp.isConsciousnessDetached(),
                 player.isSpectator(),
                 NeuralInterfaceItem.hasChip(equipped, NeuralChipType.REMOTE_INTERACT),
                 RemoteInteractRules.isBindableGuiBlock(world, pos, state)
@@ -329,7 +329,7 @@ public final class RemoteInteractManager {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting() || player.isSpectator()) {
+        if (comp.isConsciousnessDetached() || player.isSpectator()) {
             return;
         }
         ItemStack equipped = comp.getEquippedInterface();
@@ -449,7 +449,7 @@ public final class RemoteInteractManager {
             return false;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(serverPlayer);
-        if (comp.isProjecting()) {
+        if (comp.isConsciousnessDetached()) {
             return false;
         }
         ItemStack equipped = comp.getEquippedInterface();
@@ -572,7 +572,7 @@ public final class RemoteInteractManager {
             return false;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting()) {
+        if (comp.isConsciousnessDetached()) {
             return false;
         }
         ItemStack equipped = comp.getEquippedInterface();

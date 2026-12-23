@@ -214,5 +214,32 @@
         "type": "event"
       }
     ]
+  },
+  "stealth.start": {
+    "subtitle": "subtitles.neurolink.stealth.start",
+    "sounds": [
+      {
+        "name": "minecraft:block.beacon.activate",
+        "type": "event"
+      }
+    ]
+  },
+  "stealth.playback": {
+    "subtitle": "subtitles.neurolink.stealth.playback",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_block.resonate",
+        "type": "event"
+      }
+    ]
+  },
+  "stealth.backlash": {
+    "subtitle": "subtitles.neurolink.stealth.backlash",
+    "sounds": [
+      {
+        "name": "minecraft:block.sculk_shrieker.shriek",
+        "type": "event"
+      }
+    ]
   }
 }

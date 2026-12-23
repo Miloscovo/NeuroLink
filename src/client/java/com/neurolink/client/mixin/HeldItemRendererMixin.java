@@ -1,7 +1,9 @@
 package com.neurolink.client.mixin;
 
 import com.neurolink.client.ClientProjectionState;
+import com.neurolink.client.ClientStealthState;
 import com.neurolink.client.render.MobFirstPersonHandRenderer;
+import com.neurolink.client.render.PlayerHologramRenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.render.VertexConsumerProvider;
@@ -38,6 +40,21 @@ public abstract class HeldItemRendererMixin {
             int light,
             CallbackInfo ci
     ) {
+        if (ClientStealthState.isStealthing()) {
+            PlayerHologramRenderer.renderFirstPersonArm(this.client, player, tickDelta, matrices, vertexConsumers);
+            if (vertexConsumers != null) {
+                vertexConsumers.draw();
+            }
+            ci.cancel();
+            return;
+        }
+        if (ClientStealthState.isPlayingBack()) {
+            if (vertexConsumers != null) {
+                vertexConsumers.draw();
+            }
+            ci.cancel();
+            return;
+        }
         if (!ClientProjectionState.isProjecting()) {
             return;
         }

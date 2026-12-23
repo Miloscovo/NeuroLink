@@ -30,6 +30,10 @@ public final class KeybindLabelFormatter {
         String useKey();
 
         String attackOrUseKey();
+
+        default String consciousnessStealthKey() {
+            return "X";
+        }
     }
 
     private static final KeyLabelProvider DEFAULT_PROVIDER = new KeyLabelProvider() {
@@ -99,6 +103,10 @@ public final class KeybindLabelFormatter {
 
     public static String getAttackOrUseKeyLabel() {
         return activeProvider.attackOrUseKey();
+    }
+
+    public static String getConsciousnessStealthKeyLabel() {
+        return activeProvider.consciousnessStealthKey();
     }
 
     public static String getSneakAbilityComboLabel() {

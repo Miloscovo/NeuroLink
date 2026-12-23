@@ -26,7 +26,7 @@ class ModSoundsJsonTest {
     @Test
     void modSoundsMatchSoundsJsonAndBilingualSubtitles() throws Exception {
         List<String> registeredPaths = ModSounds.ALL_SOUND_PATHS;
-        assertEquals(24, registeredPaths.size());
+        assertEquals(27, registeredPaths.size());
         Set<String> registeredSet = new LinkedHashSet<>(registeredPaths);
         assertEquals(registeredPaths.size(), registeredSet.size(), "Duplicate entries in ModSounds.ALL_SOUND_PATHS");
 

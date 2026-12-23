@@ -52,6 +52,7 @@ public class NeuroLinkClient implements ClientModInitializer {
     private static KeyBinding openGuiKey;
     private static KeyBinding activeAbilityKey;
     private static KeyBinding openRemoteTerminalKey;
+    private static KeyBinding consciousnessStealthKey;
     private static boolean openConfigScreenNextTick = false;
 
     public static KeyBinding getOpenGuiKey() {
@@ -64,6 +65,10 @@ public class NeuroLinkClient implements ClientModInitializer {
 
     public static KeyBinding getOpenRemoteTerminalKey() {
         return openRemoteTerminalKey;
+    }
+
+    public static KeyBinding getConsciousnessStealthKey() {
+        return consciousnessStealthKey;
     }
 
     public static String getKeyLabel(KeyBinding key, String fallback) {
@@ -110,6 +115,7 @@ public class NeuroLinkClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register(NeuralHudOverlay::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(TelekineticBlockHighlightRenderer::render);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(com.neurolink.client.render.ProjectileTrackingReticleRenderer::render);
+        WorldRenderEvents.LAST.register(com.neurolink.client.render.StealthEchoRenderer::render);
 
         openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.neurolink.open_gui",
@@ -127,6 +133,12 @@ public class NeuroLinkClient implements ClientModInitializer {
                 "key.neurolink.open_remote_terminal",
                 InputUtil.Type.KEYSYM,
                 InputUtil.UNKNOWN_KEY.getCode(),
+                "key.categories.neurolink"
+        ));
+        consciousnessStealthKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.neurolink.consciousness_stealth",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_X,
                 "key.categories.neurolink"
         ));
         KeybindLabelFormatter.setClientProvider(new KeybindLabelFormatter.KeyLabelProvider() {
@@ -183,6 +195,11 @@ public class NeuroLinkClient implements ClientModInitializer {
                         shorts
                 );
             }
+
+            @Override
+            public String consciousnessStealthKey() {
+                return formatKeyBinding(consciousnessStealthKey, "X", getLocalizedShortStrings());
+            }
         });
         TelekineticToolEntity.setClientTrailColorResolver(ClientOperationHandler::getToolOutlineColor);
 
@@ -192,6 +209,7 @@ public class NeuroLinkClient implements ClientModInitializer {
             NeuroLinkConfigManager.clearServerSync();
             ProjectionMobRegistry.clearDatapackProfiles();
             ClientProjectionState.reset();
+            ClientStealthState.reset();
             ClientProjectionTargetHandler.reset();
             ClientProjectileTrackingHandler.reset();
             ClientTelekinesisHandler.reset();
@@ -214,8 +232,14 @@ public class NeuroLinkClient implements ClientModInitializer {
             ClientTelekinesisHandler.tick(client);
             ClientRemoteInteractHandler.tick(client);
             ClientOperationHandler.tick(client);
+            ClientStealthState.tick(client);
+            while (consciousnessStealthKey.wasPressed()) {
+                if (!ClientProjectionState.isProjecting() && !ClientStealthState.isPlayingBack() && !client.player.isSpectator()) {
+                    ClientPlayNetworking.send(ModNetworking.TOGGLE_STEALTH_C2S, PacketByteBufs.empty());
+                }
+            }
             while (openGuiKey.wasPressed()) {
-                if (!ClientProjectionState.isProjecting() && !client.player.isSpectator()) {
+                if (!ClientProjectionState.isProjecting() && !ClientStealthState.isStealthingOrPlayingBack() && !client.player.isSpectator()) {
                     ClientPlayNetworking.send(ModNetworking.OPEN_GUI_C2S, PacketByteBufs.empty());
                 }
             }
@@ -224,7 +248,8 @@ public class NeuroLinkClient implements ClientModInitializer {
                     client.setScreen(null);
                     continue;
                 }
-                if (ClientProjectionState.isProjecting() || client.player.isSpectator() || !client.player.isAlive()) {
+                if (ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()
+                        || client.player.isSpectator() || !client.player.isAlive()) {
                     continue;
                 }
                 if (ClientInventoryRemoteTerminal.isTerminalAvailable()) {
@@ -234,6 +259,9 @@ public class NeuroLinkClient implements ClientModInitializer {
                 }
             }
             while (activeAbilityKey.wasPressed()) {
+                if (ClientStealthState.isStealthingOrPlayingBack()) {
+                    continue;
+                }
                 if (ClientProjectionState.isProjecting()) {
                     PacketByteBuf buf = PacketByteBufs.create();
                     buf.writeInt(-1);
@@ -366,6 +394,30 @@ public class NeuroLinkClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ModNetworking.VITAL_SCAN_S2C, (client, handler, buf, responseSender) -> {
             var payload = ModNetworking.readVitalScanPayload(buf);
             client.execute(() -> CrosshairArRenderer.onVitalScanResult(payload));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.STEALTH_STATE_S2C, (client, handler, buf, responseSender) -> {
+            boolean stealthing = buf.readBoolean();
+            Vec3d origin = new Vec3d(buf.readDouble(), buf.readDouble(), buf.readDouble());
+            float yaw = buf.readFloat();
+            float pitch = buf.readFloat();
+            boolean forcedBacklash = buf.readBoolean();
+            int maxDurationTicks = buf.readVarInt();
+            int echoDurationTicks = buf.readVarInt();
+            double maxRange = buf.readDouble();
+            client.execute(() -> ClientStealthState.onStealthStatePacket(
+                    stealthing, origin, yaw, pitch, forcedBacklash, maxDurationTicks, echoDurationTicks, maxRange
+            ));
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(ModNetworking.STEALTH_HAZARD_S2C, (client, handler, buf, responseSender) -> {
+            var hazards = ModNetworking.readStealthHazards(buf);
+            int mobCount = Math.max(0, Math.min(buf.readVarInt(), 48));
+            java.util.List<Integer> mobIds = new java.util.ArrayList<>(mobCount);
+            for (int i = 0; i < mobCount; i++) {
+                mobIds.add(buf.readVarInt());
+            }
+            client.execute(() -> ClientStealthState.onHazardPacket(hazards, mobIds));
         });
     }
 }

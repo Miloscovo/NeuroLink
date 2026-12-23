@@ -1,6 +1,7 @@
 package com.neurolink.client.screen;
 
 import com.neurolink.client.ClientProjectionState;
+import com.neurolink.client.ClientStealthState;
 import com.neurolink.component.ModComponents;
 import com.neurolink.config.NeuroLinkConfig;
 import com.neurolink.config.NeuroLinkConfigManager;
@@ -82,7 +83,7 @@ public final class ClientInventoryRemoteTerminal {
         if (client.player == null || !client.player.isAlive() || client.player.isSpectator()) {
             return false;
         }
-        if (ClientProjectionState.isProjecting()) {
+        if (ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()) {
             return false;
         }
         ItemStack equipped = ModComponents.PLAYER_NEURAL.get(client.player).getEquippedInterface();

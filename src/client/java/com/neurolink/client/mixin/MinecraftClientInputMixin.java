@@ -1,6 +1,7 @@
 package com.neurolink.client.mixin;
 
 import com.neurolink.client.ClientProjectionState;
+import com.neurolink.client.ClientStealthState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.GameOptions;
 import net.minecraft.client.option.KeyBinding;
@@ -14,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Isolates client hotkeys (inventory E, drop Q, swap offhand, hotbar 1-9) during projection
- * and redirects left/right mouse clicks to mob abilities.
+ * or consciousness stealth, and redirects left/right mouse clicks to mob abilities while projecting.
  */
 @Mixin(MinecraftClient.class)
 public abstract class MinecraftClientInputMixin {
@@ -24,7 +25,7 @@ public abstract class MinecraftClientInputMixin {
 
     @Inject(method = "handleInputEvents", at = @At("HEAD"))
     private void neurolink$drainBodyHotkeys(CallbackInfo ci) {
-        if (!ClientProjectionState.isProjecting()) {
+        if (!ClientProjectionState.isProjecting() && !ClientStealthState.isStealthingOrPlayingBack()) {
             return;
         }
         drainKey(options.inventoryKey);
@@ -41,12 +42,14 @@ public abstract class MinecraftClientInputMixin {
         if (ClientProjectionState.isProjecting()) {
             ClientProjectionState.triggerAttackClick();
             cir.setReturnValue(false);
+        } else if (ClientStealthState.isStealthingOrPlayingBack()) {
+            cir.setReturnValue(false);
         }
     }
 
     @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
     private void neurolink$blockDirectItemUse(CallbackInfo ci) {
-        if (ClientProjectionState.isProjecting()) {
+        if (ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()) {
             ci.cancel();
         }
     }

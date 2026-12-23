@@ -3,6 +3,7 @@
   "package": "com.neurolink.client.mixin",
   "compatibilityLevel": "JAVA_17",
   "client": [
+    "CameraMixin",
     "ClientEntityLookMixin",
     "ClientLivingEntityLookMixin",
     "ClientPlayerInputMixin",
@@ -13,6 +14,7 @@
     "InGameOverlayRendererMixin",
     "InventoryScreenMixin",
     "LightmapTextureManagerMixin",
+    "LivingEntityRendererInvoker",
     "MinecraftClientInputMixin",
     "MinecraftClientOutlineMixin",
     "PlayerEntityRendererMixin",

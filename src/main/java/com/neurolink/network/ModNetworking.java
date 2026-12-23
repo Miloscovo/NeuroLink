@@ -4,6 +4,9 @@ import com.neurolink.NeuroLinkMod;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.config.NeuroLinkConfig;
+import com.neurolink.logic.ConsciousnessStealthManager;
+import com.neurolink.logic.ConsciousnessStealthRules.HazardKind;
+import com.neurolink.logic.ConsciousnessStealthRules.HazardMarker;
 import com.neurolink.logic.DatapackProjectionProfile;
 import com.neurolink.logic.DatapackProjectionProfile.CustomProfileEntry;
 import com.neurolink.logic.MobControlExecutor;
@@ -50,6 +53,7 @@ public final class ModNetworking {
     public static final Identifier SET_TRACKING_TARGET_C2S = new Identifier(NeuroLinkMod.MOD_ID, "set_tracking_target");
     public static final Identifier CONTROL_INPUT_C2S = new Identifier(NeuroLinkMod.MOD_ID, "control_input");
     public static final Identifier VITAL_SCAN_C2S = new Identifier(NeuroLinkMod.MOD_ID, "vital_scan");
+    public static final Identifier TOGGLE_STEALTH_C2S = new Identifier(NeuroLinkMod.MOD_ID, "toggle_stealth");
 
     public static final Identifier PROJECTION_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_state");
     public static final Identifier PROJECTION_TELEMETRY_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_telemetry");
@@ -60,6 +64,8 @@ public final class ModNetworking {
     public static final Identifier PROJECTION_PROFILES_S2C = new Identifier(NeuroLinkMod.MOD_ID, "projection_profiles_sync");
     public static final Identifier OPEN_BIND_NAMING_S2C = new Identifier(NeuroLinkMod.MOD_ID, "open_bind_naming");
     public static final Identifier VITAL_SCAN_S2C = new Identifier(NeuroLinkMod.MOD_ID, "vital_scan_result");
+    public static final Identifier STEALTH_STATE_S2C = new Identifier(NeuroLinkMod.MOD_ID, "stealth_state");
+    public static final Identifier STEALTH_HAZARD_S2C = new Identifier(NeuroLinkMod.MOD_ID, "stealth_hazard");
 
     private ModNetworking() {
     }
@@ -70,7 +76,7 @@ public final class ModNetworking {
                     if (!player.isAlive() || player.isDisconnected() || player.isSpectator()) {
                         return;
                     }
-                    if (ModComponents.PLAYER_NEURAL.get(player).isProjecting()) {
+                    if (ModComponents.PLAYER_NEURAL.get(player).isConsciousnessDetached()) {
                         return;
                     }
                     player.openHandledScreen(new SimpleNamedScreenHandlerFactory(
@@ -154,6 +160,10 @@ public final class ModNetworking {
             int targetEntityId = buf.readableBytes() >= 4 ? buf.readInt() : -1;
             server.execute(() -> VitalScanManager.handleScanRequest(player, targetEntityId));
         });
+
+        ServerPlayNetworking.registerGlobalReceiver(TOGGLE_STEALTH_C2S, (server, player, handler, buf, responseSender) ->
+                server.execute(() -> ConsciousnessStealthManager.toggleStealth(player))
+        );
     }
 
     public static void sendProjectionState(
@@ -264,6 +274,76 @@ public final class ModNetworking {
         PacketByteBuf buf = PacketByteBufs.create();
         writeVitalScanPayload(buf, payload);
         ServerPlayNetworking.send(player, VITAL_SCAN_S2C, buf);
+    }
+
+    public static void sendStealthState(
+            ServerPlayerEntity player,
+            boolean stealthing,
+            Vec3d originPos,
+            float originYaw,
+            float originPitch,
+            boolean forcedBacklash,
+            int maxDurationTicks,
+            int echoDurationTicks,
+            double maxRange
+    ) {
+        if (player == null || originPos == null) {
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        buf.writeBoolean(stealthing);
+        buf.writeDouble(originPos.x);
+        buf.writeDouble(originPos.y);
+        buf.writeDouble(originPos.z);
+        buf.writeFloat(originYaw);
+        buf.writeFloat(originPitch);
+        buf.writeBoolean(forcedBacklash);
+        buf.writeVarInt(Math.max(0, maxDurationTicks));
+        buf.writeVarInt(Math.max(0, echoDurationTicks));
+        buf.writeDouble(maxRange);
+        ServerPlayNetworking.send(player, STEALTH_STATE_S2C, buf);
+    }
+
+    public static void sendStealthHazards(
+            ServerPlayerEntity player,
+            List<HazardMarker> hazards,
+            List<Integer> spottedHostileIds
+    ) {
+        if (player == null) {
+            return;
+        }
+        PacketByteBuf buf = PacketByteBufs.create();
+        int hazardCount = hazards != null ? Math.min(hazards.size(), 32) : 0;
+        buf.writeVarInt(hazardCount);
+        for (int i = 0; i < hazardCount; i++) {
+            HazardMarker h = hazards.get(i);
+            buf.writeDouble(h.x());
+            buf.writeDouble(h.y());
+            buf.writeDouble(h.z());
+            buf.writeByte(h.kind().ordinal());
+        }
+        int mobCount = spottedHostileIds != null ? Math.min(spottedHostileIds.size(), 48) : 0;
+        buf.writeVarInt(mobCount);
+        for (int i = 0; i < mobCount; i++) {
+            buf.writeVarInt(spottedHostileIds.get(i));
+        }
+        ServerPlayNetworking.send(player, STEALTH_HAZARD_S2C, buf);
+    }
+
+    public static List<HazardMarker> readStealthHazards(PacketByteBuf buf) {
+        int count = Math.max(0, Math.min(buf.readVarInt(), 32));
+        HazardKind[] values = HazardKind.values();
+        List<HazardMarker> result = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            double x = buf.readDouble();
+            double y = buf.readDouble();
+            double z = buf.readDouble();
+            int ordinal = buf.readByte();
+            if (ordinal >= 0 && ordinal < values.length) {
+                result.add(new HazardMarker(x, y, z, values[ordinal]));
+            }
+        }
+        return result;
     }
 
     public static void writeVitalScanPayload(PacketByteBuf buf, ScanPayload payload) {

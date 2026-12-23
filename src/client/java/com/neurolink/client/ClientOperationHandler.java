@@ -76,7 +76,7 @@ public final class ClientOperationHandler {
             return false;
         }
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || ClientProjectionState.isProjecting()) {
+        if (client.player == null || ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()) {
             return false;
         }
         return tool.getOwnerUuid()
@@ -101,7 +101,8 @@ public final class ClientOperationHandler {
     }
 
     public static void tick(MinecraftClient client) {
-        if (client.player == null || client.world == null || client.player.isSpectator() || ClientProjectionState.isProjecting()) {
+        if (client.player == null || client.world == null || client.player.isSpectator()
+                || ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()) {
             clearAimedAndPreviews();
             return;
         }

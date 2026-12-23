@@ -99,7 +99,7 @@ public final class ClientProjectileTrackingHandler {
     }
 
     public static boolean canSwitchTargetOnKeyPress() {
-        return !ClientProjectionState.isProjecting()
+        return !ClientProjectionState.isProjecting() && !ClientStealthState.isStealthingOrPlayingBack()
                 && holdingTrackableWeapon
                 && (!coneCandidates.isEmpty() || getLockedTarget() != null);
     }
@@ -150,7 +150,8 @@ public final class ClientProjectileTrackingHandler {
     }
 
     public static void tick(MinecraftClient client) {
-        if (client.player == null || client.world == null || client.player.isSpectator() || ClientProjectionState.isProjecting()) {
+        if (client.player == null || client.world == null || client.player.isSpectator()
+                || ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()) {
             clearAndSyncIfNeeded();
             return;
         }

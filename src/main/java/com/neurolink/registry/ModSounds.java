@@ -42,6 +42,10 @@ public final class ModSounds {
     private static final String PATH_INTERFACE_EQUIP = "interface.equip";
     private static final String PATH_CHARGER_FULL = "charger.full";
 
+    private static final String PATH_STEALTH_START = "stealth.start";
+    private static final String PATH_STEALTH_PLAYBACK = "stealth.playback";
+    private static final String PATH_STEALTH_BACKLASH = "stealth.backlash";
+
     /**
      * Immutable list of all registered NeuroLink sound paths (without the {@code neurolink:} prefix).
      */
@@ -69,7 +73,10 @@ public final class ModSounds {
             PATH_DANGER_WARNING,
             PATH_VITAL_SCAN_COMPLETE,
             PATH_INTERFACE_EQUIP,
-            PATH_CHARGER_FULL
+            PATH_CHARGER_FULL,
+            PATH_STEALTH_START,
+            PATH_STEALTH_PLAYBACK,
+            PATH_STEALTH_BACKLASH
     );
 
     // Consciousness Projection
@@ -103,6 +110,11 @@ public final class ModSounds {
     public static SoundEvent VITAL_SCAN_COMPLETE;
     public static SoundEvent INTERFACE_EQUIP;
     public static SoundEvent CHARGER_FULL;
+
+    // Consciousness Stealth
+    public static SoundEvent STEALTH_START;
+    public static SoundEvent STEALTH_PLAYBACK;
+    public static SoundEvent STEALTH_BACKLASH;
 
     private static boolean registered = false;
 
@@ -147,5 +159,9 @@ public final class ModSounds {
         VITAL_SCAN_COMPLETE = registerEvent(PATH_VITAL_SCAN_COMPLETE);
         INTERFACE_EQUIP = registerEvent(PATH_INTERFACE_EQUIP);
         CHARGER_FULL = registerEvent(PATH_CHARGER_FULL);
+
+        STEALTH_START = registerEvent(PATH_STEALTH_START);
+        STEALTH_PLAYBACK = registerEvent(PATH_STEALTH_PLAYBACK);
+        STEALTH_BACKLASH = registerEvent(PATH_STEALTH_BACKLASH);
     }
 }

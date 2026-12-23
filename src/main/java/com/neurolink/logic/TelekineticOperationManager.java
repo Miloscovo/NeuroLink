@@ -133,7 +133,7 @@ public final class TelekineticOperationManager {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting()) {
+        if (comp.isConsciousnessDetached()) {
             return;
         }
         if (comp.hasActiveTool() || ACTIVE_SESSIONS.containsKey(player.getUuid())) {
@@ -198,7 +198,7 @@ public final class TelekineticOperationManager {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting() || !comp.hasActiveTool() || player.isSpectator()) {
+        if (comp.isConsciousnessDetached() || !comp.hasActiveTool() || player.isSpectator()) {
             return;
         }
         ItemStack equipped = comp.getEquippedInterface();
@@ -343,7 +343,7 @@ public final class TelekineticOperationManager {
             ACTIVE_SESSIONS.remove(player.getUuid());
             return;
         }
-        if (!player.isAlive() || player.isDisconnected() || player.isSpectator() || comp.isProjecting()) {
+        if (!player.isAlive() || player.isDisconnected() || player.isSpectator() || comp.isConsciousnessDetached()) {
             recallTool(player, true, null);
             return;
         }

@@ -10,7 +10,8 @@ public enum NeuralChipType {
     LIGHT_LINK("chip_light_link", 2, 2),
     REMOTE_INTERACT("chip_remote_interact", 2, 2),
     ASSAULT_HIJACK("chip_assault_hijack", 3, 3),
-    PROJECTILE_TRACKING("chip_projectile_tracking", 3, 3);
+    PROJECTILE_TRACKING("chip_projectile_tracking", 3, 3),
+    CONSCIOUSNESS_STEALTH("chip_consciousness_stealth", 3, 2);
 
     private final String id;
     private final int tier;

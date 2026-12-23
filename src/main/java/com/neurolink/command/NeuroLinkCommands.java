@@ -8,6 +8,7 @@ import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.config.NeuroLinkConfig;
 import com.neurolink.config.NeuroLinkConfigManager;
 import com.neurolink.item.NeuralInterfaceItem;
+import com.neurolink.logic.ConsciousnessStealthManager;
 import com.neurolink.logic.NeuralChipType;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.network.ModNetworking;
@@ -111,6 +112,12 @@ public final class NeuroLinkCommands {
                     () -> Text.translatable("command.neurolink.status.projection_active", mobName),
                     false
             );
+        } else if (comp.isStealthing()) {
+            int remSec = Math.max(0, (comp.getStealthTicksRemaining() + 19) / 20);
+            ctx.getSource().sendFeedback(
+                    () -> Text.translatable("command.neurolink.status.stealth_active", remSec),
+                    false
+            );
         } else {
             ctx.getSource().sendFeedback(
                     () -> Text.translatable("command.neurolink.status.projection_inactive"),
@@ -155,14 +162,18 @@ public final class NeuroLinkCommands {
 
     private static int executeDisconnect(CommandContext<ServerCommandSource> ctx, ServerPlayerEntity target) {
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(target);
-        if (!comp.isProjecting() && comp.getBodyEntityUuid() == null) {
+        if (!comp.isConsciousnessDetached() && comp.getBodyEntityUuid() == null) {
             ctx.getSource().sendFeedback(
                     () -> Text.translatable("command.neurolink.disconnect.not_projecting", target.getDisplayName()),
                     false
             );
             return 0;
         }
-        NeuralProjectionManager.disconnectProjection(target, false);
+        if (comp.isStealthing()) {
+            ConsciousnessStealthManager.stopStealth(target, false);
+        } else {
+            NeuralProjectionManager.disconnectProjection(target, false);
+        }
         ctx.getSource().sendFeedback(
                 () -> Text.translatable("command.neurolink.disconnect.success", target.getDisplayName()),
                 true

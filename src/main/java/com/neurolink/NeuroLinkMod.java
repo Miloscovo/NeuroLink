@@ -4,6 +4,7 @@ import com.neurolink.block.NeuralChargerBlock;
 import com.neurolink.command.NeuroLinkCommands;
 import com.neurolink.config.NeuroLinkConfig;
 import com.neurolink.config.NeuroLinkConfigManager;
+import com.neurolink.logic.ConsciousnessStealthManager;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.logic.ProjectileTrackingManager;
 import com.neurolink.logic.ProjectionMobRegistry;
@@ -47,12 +48,14 @@ public class NeuroLinkMod implements ModInitializer {
         NeuroLinkCommands.register();
         NeuralChargerBlock.registerEvents();
         NeuralProjectionManager.registerEvents();
+        ConsciousnessStealthManager.registerEvents();
         TelekinesisPullManager.registerEvents();
         TelekineticOperationManager.registerEvents();
         RemoteInteractManager.registerEvents();
         ProjectileTrackingManager.registerEvents();
         NeuralInterfaceScreenHandler.setEquipmentChangeListener(player -> {
             NeuralProjectionManager.onEquipmentChanged(player);
+            ConsciousnessStealthManager.onEquipmentChanged(player);
             RemoteInteractManager.onEquipmentChanged(player);
         });
         ResourceManagerHelper.get(ResourceType.SERVER_DATA).registerReloadListener(new ProjectionProfileReloader());

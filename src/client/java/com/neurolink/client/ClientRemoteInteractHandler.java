@@ -44,7 +44,8 @@ public final class ClientRemoteInteractHandler {
     }
 
     public static void tick(MinecraftClient client) {
-        if (client.player == null || client.world == null || client.player.isSpectator() || ClientProjectionState.isProjecting()) {
+        if (client.player == null || client.world == null || client.player.isSpectator()
+                || ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()) {
             reset();
             return;
         }

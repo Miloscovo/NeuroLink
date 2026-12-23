@@ -2,6 +2,7 @@ package com.neurolink.client.hud;
 
 import com.neurolink.client.ClientOperationHandler;
 import com.neurolink.client.ClientProjectionState;
+import com.neurolink.client.ClientStealthState;
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
 import com.neurolink.config.NeuroLinkConfigManager;
@@ -23,8 +24,10 @@ import net.minecraft.item.ItemStack;
 public final class NeuralHudOverlay {
     private static boolean wasEquipped = false;
     private static boolean wasProjecting = false;
+    private static boolean wasStealthing = false;
     private static long equipBootStartMs = 0L;
     private static long projectionBootStartMs = 0L;
+    private static long stealthBootStartMs = 0L;
 
     private NeuralHudOverlay() {
     }
@@ -32,8 +35,10 @@ public final class NeuralHudOverlay {
     public static void reset() {
         wasEquipped = false;
         wasProjecting = false;
+        wasStealthing = false;
         equipBootStartMs = 0L;
         projectionBootStartMs = 0L;
+        stealthBootStartMs = 0L;
         CrosshairArRenderer.reset();
         ProjectileTrackingHudRenderer.reset();
         DangerWarningHudRenderer.reset();
@@ -49,6 +54,8 @@ public final class NeuralHudOverlay {
         ItemStack equipped = comp.getEquippedInterface();
         boolean isEquipped = !equipped.isEmpty() && equipped.getItem() instanceof NeuralInterfaceItem;
         boolean projecting = ClientProjectionState.isProjecting();
+        boolean stealthing = ClientStealthState.isStealthing();
+        boolean stealthPlayback = ClientStealthState.isPlayingBack();
         TransitionKind activeTransition = ClientProjectionState.getActiveTransitionKind();
         float transitionProgress = ClientProjectionState.getTransitionProgress();
 
@@ -69,7 +76,15 @@ public final class NeuralHudOverlay {
         }
         wasProjecting = projecting;
 
-        if (!isEquipped && !projecting && activeTransition == TransitionKind.NONE) {
+        if (stealthing && !wasStealthing) {
+            stealthBootStartMs = now;
+        }
+        if (!stealthing) {
+            stealthBootStartMs = 0L;
+        }
+        wasStealthing = stealthing;
+
+        if (!isEquipped && !projecting && !stealthing && !stealthPlayback && activeTransition == TransitionKind.NONE) {
             DangerWarningHudRenderer.reset();
             return;
         }
@@ -85,6 +100,9 @@ public final class NeuralHudOverlay {
                 ? (activeTransition == TransitionKind.CONNECT
                         ? ProjectionTransitionMath.computeConnectCockpitReveal(transitionProgress)
                         : NeuralHudMath.computeBootProgress(now - projectionBootStartMs, NeuralHudMath.BOOT_ANIMATION_DURATION_MS))
+                : 1.0f;
+        float stealthBoot = stealthing
+                ? NeuralHudMath.computeBootProgress(now - stealthBootStartMs, NeuralHudMath.BOOT_ANIMATION_DURATION_MS)
                 : 1.0f;
         float returnReveal = (!projecting && activeTransition.isDisconnect())
                 ? ProjectionTransitionMath.computeReturnTelemetryReveal(transitionProgress)
@@ -134,7 +152,7 @@ public final class NeuralHudOverlay {
                     primary,
                     core,
                     secondary,
-                    projecting,
+                    projecting || stealthing || stealthPlayback,
                     projecting,
                     alertActive
             );
@@ -144,7 +162,7 @@ public final class NeuralHudOverlay {
             ArDrawHelper.drawAlertEdgeOverlay(context, width, height, highOverload, outOfRange, bodyAttackTicks);
         }
 
-        if (enableArHud && !projecting && isEquipped) {
+        if (enableArHud && !projecting && !stealthing && !stealthPlayback && isEquipped) {
             LeftTelemetryPanelRenderer.render(
                     context,
                     client,
@@ -166,7 +184,22 @@ public final class NeuralHudOverlay {
             );
         }
 
-        if (enableArHud && isEquipped) {
+        if (stealthing || stealthPlayback) {
+            StealthCockpitRenderer.render(
+                    context,
+                    client,
+                    tr,
+                    equipped,
+                    width,
+                    height,
+                    stealthing,
+                    stealthPlayback,
+                    activeOverload,
+                    stealthBoot
+            );
+        }
+
+        if (enableArHud && isEquipped && !stealthing && !stealthPlayback) {
             if (!projecting) {
                 ProjectileTrackingHudRenderer.render(context, client, tr, width, height);
                 DangerWarningHudRenderer.render(context, client, tr, equipped, width, height);

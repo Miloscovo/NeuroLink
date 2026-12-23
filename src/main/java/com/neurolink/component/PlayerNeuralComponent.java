@@ -21,6 +21,9 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
     private ItemStack equippedInterface = ItemStack.EMPTY;
 
     private boolean projecting = false;
+    private boolean stealthing = false;
+    private int stealthTicksRemaining = 0;
+    private int stealthCooldownTicks = 0;
     private UUID possessedEntityUuid = null;
     private UUID bodyEntityUuid = null;
     private String bodyDimensionId = null;
@@ -94,6 +97,34 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
 
     public void setProjecting(boolean projecting) {
         this.projecting = projecting;
+    }
+
+    public boolean isStealthing() {
+        return stealthing;
+    }
+
+    public void setStealthing(boolean stealthing) {
+        this.stealthing = stealthing;
+    }
+
+    public int getStealthTicksRemaining() {
+        return stealthTicksRemaining;
+    }
+
+    public void setStealthTicksRemaining(int stealthTicksRemaining) {
+        this.stealthTicksRemaining = Math.max(0, stealthTicksRemaining);
+    }
+
+    public int getStealthCooldownTicks() {
+        return stealthCooldownTicks;
+    }
+
+    public void setStealthCooldownTicks(int stealthCooldownTicks) {
+        this.stealthCooldownTicks = Math.max(0, stealthCooldownTicks);
+    }
+
+    public boolean isConsciousnessDetached() {
+        return projecting || stealthing;
     }
 
     public UUID getPossessedEntityUuid() {
@@ -289,6 +320,17 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
         this.lastSignalRatio = 0.0;
     }
 
+    public void clearStealthTransientState() {
+        this.stealthing = false;
+        this.stealthTicksRemaining = 0;
+        if (!this.projecting) {
+            this.bodyEntityUuid = null;
+            clearBodyFallbackLocation();
+            this.outOfRangeTicks = 0;
+            this.lastSignalRatio = 0.0;
+        }
+    }
+
     public void copyFromRespawn(PlayerNeuralComponent original, boolean lossless, boolean keepInventory) {
         if (lossless || keepInventory) {
             this.equippedInterface = original.equippedInterface.copy();
@@ -300,8 +342,10 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
             this.activeToolEntityUuid = null;
         }
         clearProjectionTransientState();
+        clearStealthTransientState();
         this.overload = 0.0;
         this.projectionCooldownTicks = 0;
+        this.stealthCooldownTicks = 0;
         this.bodyAttackAlertTicks = 0;
     }
 
@@ -326,6 +370,7 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
             buf.writeNbt(nbt);
         } else {
             buf.writeBoolean(this.projecting);
+            buf.writeBoolean(this.stealthing);
             buf.writeByte(computeLocalInterfaceTier());
             buf.writeBoolean(computeLocalInterfacePowered());
         }
@@ -341,6 +386,7 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
             }
         } else {
             this.projecting = buf.readBoolean();
+            this.stealthing = buf.readBoolean();
             this.remoteInterfaceTier = buf.readByte();
             this.remoteInterfacePowered = buf.readBoolean();
         }
@@ -355,6 +401,9 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
         }
 
         this.projecting = tag.getBoolean("Projecting");
+        this.stealthing = tag.getBoolean("Stealthing");
+        this.stealthTicksRemaining = Math.max(0, tag.getInt("StealthTicksRemaining"));
+        this.stealthCooldownTicks = Math.max(0, tag.getInt("StealthCooldown"));
         this.possessedEntityUuid = tag.containsUuid("PossessedUuid") ? tag.getUuid("PossessedUuid") : null;
         this.bodyEntityUuid = tag.containsUuid("BodyUuid") ? tag.getUuid("BodyUuid") : null;
         if (tag.contains("BodyDimensionId", NbtElement.STRING_TYPE) && tag.getBoolean("HasBodyFallbackPos")) {
@@ -390,6 +439,9 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
         }
 
         tag.putBoolean("Projecting", this.projecting);
+        tag.putBoolean("Stealthing", this.stealthing);
+        tag.putInt("StealthTicksRemaining", this.stealthTicksRemaining);
+        tag.putInt("StealthCooldown", this.stealthCooldownTicks);
         if (this.possessedEntityUuid != null) {
             tag.putUuid("PossessedUuid", this.possessedEntityUuid);
         }

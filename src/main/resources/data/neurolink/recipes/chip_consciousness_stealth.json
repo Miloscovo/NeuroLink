@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ERE",
+    "ACA",
+    " G "
+  ],
+  "key": {
+    "E": { "item": "minecraft:echo_shard" },
+    "R": { "item": "minecraft:redstone" },
+    "A": { "item": "minecraft:amethyst_block" },
+    "C": { "item": "minecraft:clock" },
+    "G": { "item": "minecraft:ender_eye" }
+  },
+  "result": {
+    "item": "neurolink:chip_consciousness_stealth",
+    "count": 1
+  }
+}

@@ -94,7 +94,9 @@ public final class NeuralProjectionManager {
                 return;
             }
             PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-            if (comp.isProjecting() || comp.getBodyEntityUuid() != null) {
+            if (comp.isStealthing()) {
+                ConsciousnessStealthManager.stopStealth(player, false);
+            } else if (comp.isProjecting() || comp.getBodyEntityUuid() != null) {
                 disconnectProjection(player, false);
             }
         }));
@@ -206,6 +208,10 @@ public final class NeuralProjectionManager {
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
         if (comp.isProjecting()) {
             disconnectProjection(player, false);
+            return;
+        }
+        if (comp.isStealthing()) {
+            player.sendMessage(Text.translatable("message.neurolink.proj_blocked_stealthing"), true);
             return;
         }
 
@@ -392,6 +398,9 @@ public final class NeuralProjectionManager {
         if (!comp.isProjecting() && comp.getBodyEntityUuid() == null && ticket == null) {
             return;
         }
+        if (comp.isStealthing()) {
+            return;
+        }
 
         UUID bodyUuid = comp.getBodyEntityUuid();
         UUID mobUuid = comp.getPossessedEntityUuid();
@@ -552,7 +561,7 @@ public final class NeuralProjectionManager {
         }
 
         if (!comp.isProjecting()) {
-            if (!comp.hasActiveTool()) {
+            if (!comp.hasActiveTool() && !comp.isStealthing()) {
                 double prevOverload = comp.getOverload();
                 if (prevOverload > 0.0) {
                     double nextOverload = OverloadCalculator.stepOverload(prevOverload, 0.0, 0.05);

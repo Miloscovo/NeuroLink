@@ -2,6 +2,7 @@ package com.neurolink.client.mixin;
 
 import com.neurolink.client.ClientOperationHandler;
 import com.neurolink.client.ClientProjectionTargetHandler;
+import com.neurolink.client.ClientStealthState;
 import com.neurolink.client.ClientTelekinesisHandler;
 import com.neurolink.entity.TelekineticToolEntity;
 import com.neurolink.logic.NeuralProjectionRules;
@@ -27,6 +28,8 @@ public abstract class EntityOutlineColorMixin {
             cir.setReturnValue(ClientOperationHandler.getToolOutlineColor(tool));
         } else if (ClientProjectionTargetHandler.isHighlightedTarget(self)) {
             cir.setReturnValue(NeuralProjectionRules.HIJACK_OUTLINE_COLOR);
+        } else if (ClientStealthState.isSpottedHostileOutlined(self)) {
+            cir.setReturnValue(ClientStealthState.getSpottedHostileOutlineColor(self));
         }
     }
 }

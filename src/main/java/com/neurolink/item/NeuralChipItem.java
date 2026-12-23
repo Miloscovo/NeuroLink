@@ -60,6 +60,9 @@ public class NeuralChipItem extends Item {
                     Text.translatable("tooltip.neurolink." + chipType.id(), keyLabel, sneakUseCombo);
             case DANGER_WARNING ->
                     Text.translatable("tooltip.neurolink." + chipType.id());
+            case CONSCIOUSNESS_STEALTH ->
+                    Text.translatable("tooltip.neurolink." + chipType.id(),
+                            KeybindLabelFormatter.getConsciousnessStealthKeyLabel());
         };
         tooltip.add(desc.copy().formatted(Formatting.GRAY));
 

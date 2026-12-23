@@ -2,6 +2,7 @@ package com.neurolink.entity;
 
 import com.neurolink.component.ModComponents;
 import com.neurolink.component.PlayerNeuralComponent;
+import com.neurolink.logic.ConsciousnessStealthManager;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.logic.NeuralProjectionRules;
 import com.neurolink.network.ModNetworking;
@@ -210,8 +211,8 @@ public class NeuralBodyEntity extends PathAwareEntity {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(owner);
-        boolean validProjection = comp.isProjecting() && this.getUuid().equals(comp.getBodyEntityUuid());
-        if (!validProjection) {
+        boolean validDetached = comp.isConsciousnessDetached() && this.getUuid().equals(comp.getBodyEntityUuid());
+        if (!validDetached) {
             this.discard();
             return;
         }
@@ -263,7 +264,9 @@ public class NeuralBodyEntity extends PathAwareEntity {
             comp.setBodyAttackAlertTicks(60);
             ModNetworking.sendBodyAttackAlert(owner, 60);
 
-            if (!owner.isAlive()) {
+            if (comp.isStealthing()) {
+                ConsciousnessStealthManager.stopStealth(owner, true);
+            } else if (!owner.isAlive()) {
                 NeuralProjectionManager.disconnectProjection(owner, false);
             }
         }
@@ -282,7 +285,12 @@ public class NeuralBodyEntity extends PathAwareEntity {
             getOwnerUuid().ifPresent(uuid -> {
                 ServerPlayerEntity owner = serverWorld.getServer().getPlayerManager().getPlayer(uuid);
                 if (owner != null) {
-                    NeuralProjectionManager.disconnectProjection(owner, false);
+                    PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(owner);
+                    if (comp.isStealthing()) {
+                        ConsciousnessStealthManager.stopStealth(owner, false);
+                    } else {
+                        NeuralProjectionManager.disconnectProjection(owner, false);
+                    }
                 }
             });
         }

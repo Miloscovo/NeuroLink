@@ -68,6 +68,11 @@ public final class ModItems {
             new NeuralChipItem(NeuralChipType.PROJECTILE_TRACKING, new Item.Settings())
     );
 
+    public static final NeuralChipItem CHIP_CONSCIOUSNESS_STEALTH = register(
+            NeuralChipType.CONSCIOUSNESS_STEALTH.id(),
+            new NeuralChipItem(NeuralChipType.CONSCIOUSNESS_STEALTH, new Item.Settings())
+    );
+
     public static final NeuralLinkConnectorItem NEURAL_LINK_CONNECTOR = register(
             "neural_link_connector",
             new NeuralLinkConnectorItem(new Item.Settings())
@@ -92,6 +97,7 @@ public final class ModItems {
                         entries.add(CHIP_REMOTE_INTERACT);
                         entries.add(CHIP_ASSAULT_HIJACK);
                         entries.add(CHIP_PROJECTILE_TRACKING);
+                        entries.add(CHIP_CONSCIOUSNESS_STEALTH);
                     })
                     .build()
     );

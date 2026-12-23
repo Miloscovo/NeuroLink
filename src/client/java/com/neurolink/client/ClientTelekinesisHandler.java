@@ -42,7 +42,8 @@ public final class ClientTelekinesisHandler {
     }
 
     public static void tick(MinecraftClient client) {
-        if (client.player == null || client.world == null || ClientProjectionState.isProjecting()) {
+        if (client.player == null || client.world == null
+                || ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()) {
             aimedItemEntity = null;
             return;
         }

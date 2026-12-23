@@ -47,7 +47,7 @@ public final class VitalScanManager {
             return;
         }
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(player);
-        if (comp.isProjecting()) {
+        if (comp.isConsciousnessDetached()) {
             return;
         }
         ItemStack equipped = comp.getEquippedInterface();

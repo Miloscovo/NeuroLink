@@ -78,7 +78,7 @@ public class NeuralInterfaceItem extends Item {
         }
 
         PlayerNeuralComponent comp = ModComponents.PLAYER_NEURAL.get(user);
-        if (comp.isProjecting()) {
+        if (comp.isConsciousnessDetached()) {
             return TypedActionResult.fail(held);
         }
 
