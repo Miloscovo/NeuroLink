@@ -162,7 +162,6 @@ public record NeuroLinkConfig(
             buf.writeDouble(abilities.projectileTrackingMaxRange());
             buf.writeDouble(abilities.projectileTrackingConeHalfAngle());
             buf.writeDouble(abilities.stealthMaxRange());
-            buf.writeVarInt(abilities.stealthMaxDurationTicks());
             buf.writeVarInt(abilities.stealthCooldownTicks());
         }
 
@@ -221,7 +220,6 @@ public record NeuroLinkConfig(
                     buf.readDouble(),
                     buf.readDouble(),
                     buf.readDouble(),
-                    buf.readVarInt(),
                     buf.readVarInt()
             );
             return new ServerSyncSnapshot(ifaces, energyCfg, overloadCfg, abilitiesCfg);
@@ -544,7 +542,6 @@ public record NeuroLinkConfig(
             double projectileTrackingMaxRange,
             double projectileTrackingConeHalfAngle,
             double stealthMaxRange,
-            int stealthMaxDurationTicks,
             int stealthCooldownTicks
     ) {
         public static final double MIN_RANGE = 4.0;
@@ -557,8 +554,6 @@ public record NeuroLinkConfig(
         public static final double MAX_CONE_ANGLE = 90.0;
         public static final double MIN_STEALTH_RANGE = 8.0;
         public static final double MAX_STEALTH_RANGE = 512.0;
-        public static final int MIN_STEALTH_DURATION_TICKS = 40;
-        public static final int MAX_STEALTH_DURATION_TICKS = 1_200;
         public static final int MIN_STEALTH_COOLDOWN_TICKS = 20;
         public static final int MAX_STEALTH_COOLDOWN_TICKS = 1_200;
 
@@ -567,7 +562,7 @@ public record NeuroLinkConfig(
                 16.0, 22.0, 28.0,
                 24.0, 6,
                 48.0, 45.0,
-                64.0, 600, 200
+                64.0, 200
         );
 
         public AbilitiesConfig(
@@ -590,7 +585,6 @@ public record NeuroLinkConfig(
                     projectileTrackingMaxRange,
                     projectileTrackingConeHalfAngle,
                     64.0,
-                    600,
                     200
             );
         }
@@ -605,7 +599,6 @@ public record NeuroLinkConfig(
             projectileTrackingMaxRange = Bounds.clampDouble(projectileTrackingMaxRange, 48.0, MIN_TRACK_RANGE, MAX_TRACK_RANGE);
             projectileTrackingConeHalfAngle = Bounds.clampDouble(projectileTrackingConeHalfAngle, 45.0, MIN_CONE_ANGLE, MAX_CONE_ANGLE);
             stealthMaxRange = Bounds.clampDouble(stealthMaxRange, 64.0, MIN_STEALTH_RANGE, MAX_STEALTH_RANGE);
-            stealthMaxDurationTicks = Bounds.clampInt(stealthMaxDurationTicks, MIN_STEALTH_DURATION_TICKS, MAX_STEALTH_DURATION_TICKS);
             stealthCooldownTicks = Bounds.clampInt(stealthCooldownTicks, MIN_STEALTH_COOLDOWN_TICKS, MAX_STEALTH_COOLDOWN_TICKS);
         }
 
@@ -635,20 +628,24 @@ public record NeuroLinkConfig(
             obj.addProperty("projectileTrackingMaxRange", projectileTrackingMaxRange);
             obj.addProperty("projectileTrackingConeHalfAngle", projectileTrackingConeHalfAngle);
             obj.addProperty("stealthMaxRange", stealthMaxRange);
-            obj.addProperty("stealthMaxDurationTicks", stealthMaxDurationTicks);
             obj.addProperty("stealthCooldownTicks", stealthCooldownTicks);
             return obj;
         }
 
         static AbilitiesConfig fromJson(JsonObject obj, ValidationContext ctx) {
             AbilitiesConfig d = DEFAULTS;
-            ctx.checkUnexpectedKeys(obj, "abilities", List.of(
-                    "remotePullMaxRange",
-                    "telekineticWorkT1Range", "telekineticWorkT2Range", "telekineticWorkT3Range",
-                    "remoteInteractMaxRange", "remoteInteractMaxBindings",
-                    "projectileTrackingMaxRange", "projectileTrackingConeHalfAngle",
-                    "stealthMaxRange", "stealthMaxDurationTicks", "stealthCooldownTicks"
-            ));
+            ctx.checkUnexpectedKeys(
+                    obj,
+                    "abilities",
+                    List.of(
+                            "remotePullMaxRange",
+                            "telekineticWorkT1Range", "telekineticWorkT2Range", "telekineticWorkT3Range",
+                            "remoteInteractMaxRange", "remoteInteractMaxBindings",
+                            "projectileTrackingMaxRange", "projectileTrackingConeHalfAngle",
+                            "stealthMaxRange", "stealthCooldownTicks"
+                    ),
+                    List.of("stealthMaxDurationTicks")
+            );
             return new AbilitiesConfig(
                     ctx.readDouble(obj, "abilities", "remotePullMaxRange", d.remotePullMaxRange, MIN_RANGE, MAX_RANGE),
                     ctx.readDouble(obj, "abilities", "telekineticWorkT1Range", d.telekineticWorkT1Range, MIN_RANGE, MAX_RANGE),
@@ -659,7 +656,6 @@ public record NeuroLinkConfig(
                     ctx.readDouble(obj, "abilities", "projectileTrackingMaxRange", d.projectileTrackingMaxRange, MIN_TRACK_RANGE, MAX_TRACK_RANGE),
                     ctx.readDouble(obj, "abilities", "projectileTrackingConeHalfAngle", d.projectileTrackingConeHalfAngle, MIN_CONE_ANGLE, MAX_CONE_ANGLE),
                     ctx.readDouble(obj, "abilities", "stealthMaxRange", d.stealthMaxRange, MIN_STEALTH_RANGE, MAX_STEALTH_RANGE),
-                    ctx.readInt(obj, "abilities", "stealthMaxDurationTicks", d.stealthMaxDurationTicks, MIN_STEALTH_DURATION_TICKS, MAX_STEALTH_DURATION_TICKS),
                     ctx.readInt(obj, "abilities", "stealthCooldownTicks", d.stealthCooldownTicks, MIN_STEALTH_COOLDOWN_TICKS, MAX_STEALTH_COOLDOWN_TICKS)
             );
         }
@@ -771,11 +767,25 @@ public record NeuroLinkConfig(
         }
 
         void checkUnexpectedKeys(JsonObject obj, String sectionName, List<String> allowedKeys) {
+            checkUnexpectedKeys(obj, sectionName, allowedKeys, List.of());
+        }
+
+        void checkUnexpectedKeys(
+                JsonObject obj,
+                String sectionName,
+                List<String> allowedKeys,
+                List<String> legacyIgnoredKeys
+        ) {
             for (String key : obj.keySet()) {
-                if (!allowedKeys.contains(key)) {
-                    warnings.add("Removing unrecognized key '" + sectionName + "." + key + "'.");
-                    modified = true;
+                if (allowedKeys.contains(key)) {
+                    continue;
                 }
+                if (legacyIgnoredKeys.contains(key)) {
+                    modified = true;
+                    continue;
+                }
+                warnings.add("Removing unrecognized key '" + sectionName + "." + key + "'.");
+                modified = true;
             }
         }
 

@@ -16,6 +16,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
@@ -68,7 +69,6 @@ public final class ConsciousnessStealthManager {
         final float originYaw;
         final float originPitch;
         final double maxRange;
-        final int maxDurationTicks;
 
         double peakFallDistance = 0.0;
         boolean wasOnGround = true;
@@ -84,7 +84,6 @@ public final class ConsciousnessStealthManager {
                 float originYaw,
                 float originPitch,
                 double maxRange,
-                int maxDurationTicks,
                 boolean initialOnGround
         ) {
             this.worldKey = worldKey;
@@ -93,7 +92,6 @@ public final class ConsciousnessStealthManager {
             this.originYaw = originYaw;
             this.originPitch = originPitch;
             this.maxRange = maxRange;
-            this.maxDurationTicks = maxDurationTicks;
             this.wasOnGround = initialOnGround;
         }
     }
@@ -148,7 +146,6 @@ public final class ConsciousnessStealthManager {
             return null;
         }
         comp.setStealthing(false);
-        comp.setStealthTicksRemaining(0);
         return new HandoffBody(
                 session.worldKey,
                 session.chunkPos,
@@ -182,6 +179,10 @@ public final class ConsciousnessStealthManager {
                 stopStealth(player, false);
             }
         });
+
+        PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) ->
+                player == null || !ModComponents.PLAYER_NEURAL.get(player).isConsciousnessDetached()
+        );
     }
 
     public static void onEquipmentChanged(ServerPlayerEntity player) {
@@ -281,7 +282,6 @@ public final class ConsciousnessStealthManager {
         ChunkPos chunkPos = new ChunkPos(BlockPos.ofFloored(originPos));
         world.getChunkManager().addTicket(NeuralProjectionManager.BODY_TICKET, chunkPos, 2, chunkPos);
 
-        int maxDuration = cfg.abilities().stealthMaxDurationTicks();
         double maxRange = cfg.abilities().stealthMaxRange();
 
         ACTIVE_SESSIONS.put(player.getUuid(), new StealthSession(
@@ -291,12 +291,10 @@ public final class ConsciousnessStealthManager {
                 originYaw,
                 originPitch,
                 maxRange,
-                maxDuration,
                 player.isOnGround()
         ));
 
         comp.setStealthing(true);
-        comp.setStealthTicksRemaining(maxDuration);
         comp.setBodyEntityUuid(body.getUuid());
         comp.setBodyFallbackLocation(world.getRegistryKey().getValue().toString(), originPos, originYaw);
         comp.setOutOfRangeTicks(0);
@@ -310,7 +308,7 @@ public final class ConsciousnessStealthManager {
 
         world.playSound(null, BlockPos.ofFloored(originPos), ModSounds.STEALTH_START,
                 SoundCategory.PLAYERS, 0.65f, 1.25f);
-        ModNetworking.sendStealthState(player, true, originPos, originYaw, originPitch, false, maxDuration, maxRange);
+        ModNetworking.sendStealthState(player, true, originPos, originYaw, originPitch, false, maxRange);
         ModNetworking.sendOperationTelemetry(player, (float) comp.getOverload());
         player.sendMessage(Text.translatable("message.neurolink.stealth_started"), true);
     }
@@ -442,7 +440,7 @@ public final class ConsciousnessStealthManager {
 
         comp.sync();
         if (!player.isDisconnected()) {
-            ModNetworking.sendStealthState(player, false, returnPos, returnYaw, returnPitch, isForced, 0, maxRange);
+            ModNetworking.sendStealthState(player, false, returnPos, returnYaw, returnPitch, isForced, maxRange);
             ModNetworking.sendOperationTelemetry(player, (float) comp.getOverload());
         }
     }
@@ -540,14 +538,7 @@ public final class ConsciousnessStealthManager {
             return;
         }
 
-        // 3. Remaining duration & per-second battery drain
-        int remaining = comp.getStealthTicksRemaining() - 1;
-        comp.setStealthTicksRemaining(remaining);
-        if (remaining <= 0) {
-            stopStealth(player, false);
-            return;
-        }
-
+        // 3. Per-second battery drain (no hard duration limit)
         NeuroLinkConfig cfg = NeuroLinkConfigManager.getActive();
         if (session.tickCounter % 20 == 0) {
             int perSecCost = NeuralEnergyRules.scaleEnergyCost(
@@ -561,13 +552,13 @@ public final class ConsciousnessStealthManager {
             }
         }
 
-        // 4. Overload progression (baseline scales to ~80% at full maxDuration, steep spike past maxRange)
+        // 4. Overload progression (decays gently inside maxRange, steep spike past maxRange)
         double distance = player.getPos().distanceTo(session.originPos);
         double nextOverload = ConsciousnessStealthRules.stepStealthOverload(
                 comp.getOverload(),
                 distance,
                 session.maxRange,
-                session.maxDurationTicks,
+                cfg.overload().naturalDecayPerSecond(),
                 0.05
         );
         comp.setOverload(nextOverload);

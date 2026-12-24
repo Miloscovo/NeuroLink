@@ -113,9 +113,8 @@ public final class NeuroLinkCommands {
                     false
             );
         } else if (comp.isStealthing()) {
-            int remSec = Math.max(0, (comp.getStealthTicksRemaining() + 19) / 20);
             ctx.getSource().sendFeedback(
-                    () -> Text.translatable("command.neurolink.status.stealth_active", remSec),
+                    () -> Text.translatable("command.neurolink.status.stealth_active"),
                     false
             );
         } else {

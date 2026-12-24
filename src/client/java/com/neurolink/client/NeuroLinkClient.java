@@ -401,10 +401,9 @@ public class NeuroLinkClient implements ClientModInitializer {
             float yaw = buf.readFloat();
             float pitch = buf.readFloat();
             boolean forcedBacklash = buf.readBoolean();
-            int maxDurationTicks = buf.readVarInt();
             double maxRange = buf.readDouble();
             client.execute(() -> ClientStealthState.onStealthStatePacket(
-                    stealthing, origin, yaw, pitch, forcedBacklash, maxDurationTicks, maxRange
+                    stealthing, origin, yaw, pitch, forcedBacklash, maxRange
             ));
         });
 

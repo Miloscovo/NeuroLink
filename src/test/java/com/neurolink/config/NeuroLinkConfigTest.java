@@ -65,7 +65,6 @@ class NeuroLinkConfigTest {
         assertEquals(64.0, def.abilities().projectileFlightMaxRange(), 1e-6);
         assertEquals(45.0, def.abilities().projectileTrackingConeHalfAngle(), 1e-6);
         assertEquals(64.0, def.abilities().stealthMaxRange(), 1e-6);
-        assertEquals(600, def.abilities().stealthMaxDurationTicks());
         assertEquals(200, def.abilities().stealthCooldownTicks());
 
         assertTrue(def.client().enableArHud());
@@ -95,7 +94,6 @@ class NeuroLinkConfigTest {
         assertEquals(25, parsed.config().energy().stealthStartCost());
         assertEquals(12, parsed.config().energy().stealthCostPerSecond());
         assertEquals(64.0, parsed.config().abilities().stealthMaxRange(), 1e-6);
-        assertEquals(600, parsed.config().abilities().stealthMaxDurationTicks());
         assertEquals(200, parsed.config().abilities().stealthCooldownTicks());
         assertEquals(NeuroLinkConfig.EnergyConfig.DEFAULT_CHARGER_FUELS, parsed.config().energy().chargerFuels());
         assertEquals(1000, parsed.config().interfaces().t1MaxEnergy());
@@ -129,7 +127,6 @@ class NeuroLinkConfigTest {
                     "remoteInteractMaxBindings": 99,
                     "projectileTrackingMaxRange": 100.0,
                     "stealthMaxRange": 999.0,
-                    "stealthMaxDurationTicks": 10,
                     "stealthCooldownTicks": 5000
                   },
                   "client": {
@@ -163,7 +160,6 @@ class NeuroLinkConfigTest {
         assertEquals(100.0, cfg.abilities().projectileTrackingMaxRange(), 1e-6);
         assertEquals(116.0, cfg.abilities().projectileFlightMaxRange(), 1e-6);
         assertEquals(NeuroLinkConfig.AbilitiesConfig.MAX_STEALTH_RANGE, cfg.abilities().stealthMaxRange(), 1e-6);
-        assertEquals(NeuroLinkConfig.AbilitiesConfig.MIN_STEALTH_DURATION_TICKS, cfg.abilities().stealthMaxDurationTicks());
         assertEquals(NeuroLinkConfig.AbilitiesConfig.MAX_STEALTH_COOLDOWN_TICKS, cfg.abilities().stealthCooldownTicks());
 
         assertTrue(cfg.client().enableArHud());
@@ -217,7 +213,7 @@ class NeuroLinkConfigTest {
                 new NeuroLinkConfig.InterfacesConfig(2000, 5000, 9000, 32, 64, 128, 4000, 3),
                 new NeuroLinkConfig.EnergyConfig(2.0, 15, 12, 30, 6, 10, 1.5, 40, 18, customFuels),
                 new NeuroLinkConfig.OverloadConfig(5.0, 2.5, 5.0, 20.0),
-                new NeuroLinkConfig.AbilitiesConfig(32.0, 20.0, 28.0, 36.0, 32.0, 10, 72.0, 60.0, 48.0, 300, 240),
+                new NeuroLinkConfig.AbilitiesConfig(32.0, 20.0, 28.0, 36.0, 32.0, 10, 72.0, 60.0, 48.0, 240),
                 new NeuroLinkConfig.ClientConfig(true, 1.0, true)
         );
         NeuroLinkConfig.ServerSyncSnapshot expectedSync = serverSource.toServerSyncSnapshot();
@@ -236,7 +232,6 @@ class NeuroLinkConfigTest {
             assertEquals(40, NeuroLinkConfigManager.getActive().energy().stealthStartCost());
             assertEquals(18, NeuroLinkConfigManager.getActive().energy().stealthCostPerSecond());
             assertEquals(48.0, NeuroLinkConfigManager.getActive().abilities().stealthMaxRange(), 1e-6);
-            assertEquals(300, NeuroLinkConfigManager.getActive().abilities().stealthMaxDurationTicks());
             assertEquals(240, NeuroLinkConfigManager.getActive().abilities().stealthCooldownTicks());
             assertEquals(customFuels, NeuroLinkConfigManager.getActive().energy().chargerFuels());
             assertEquals(List.copyOf(customFuels.keySet()), List.copyOf(decoded.energy().chargerFuels().keySet()));
@@ -252,6 +247,16 @@ class NeuroLinkConfigTest {
         } finally {
             buf.release();
         }
+    }
+
+    @Test
+    void legacyStealthMaxDurationKeyIsSilentlyStripped() {
+        String legacy = NeuroLinkConfig.DEFAULTS.toJson();
+        legacy = legacy.replace("\"stealthCooldownTicks\": 200", "\"stealthMaxDurationTicks\": 600,\n    \"stealthCooldownTicks\": 200");
+        NeuroLinkConfig.ParseResult parsed = NeuroLinkConfig.parseJson(legacy);
+        assertTrue(parsed.modified());
+        assertTrue(parsed.warnings().isEmpty(), () -> "Expected no warnings, got: " + parsed.warnings());
+        assertFalse(parsed.config().toJson().contains("stealthMaxDurationTicks"));
     }
 
     @Test

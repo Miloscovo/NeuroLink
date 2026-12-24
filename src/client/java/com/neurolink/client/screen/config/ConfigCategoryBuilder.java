@@ -178,9 +178,6 @@ public final class ConfigCategoryBuilder {
                 addSection(rows, "abilities_stealth");
                 addDoubleField(rows, "stealth_max_range", AbilitiesConfig.MIN_STEALTH_RANGE, AbilitiesConfig.MAX_STEALTH_RANGE, defA.stealthMaxRange(),
                         () -> draft.stealthMaxRange, v -> draft.stealthMaxRange = v, onStateChange);
-                addTicksSecondsSlider(rows, "stealth_max_duration_ticks",
-                        AbilitiesConfig.MIN_STEALTH_DURATION_TICKS, AbilitiesConfig.MAX_STEALTH_DURATION_TICKS, defA.stealthMaxDurationTicks(),
-                        () -> draft.stealthMaxDurationTicks, v -> draft.stealthMaxDurationTicks = v, onStateChange);
                 addTicksSecondsSlider(rows, "stealth_cooldown_ticks",
                         AbilitiesConfig.MIN_STEALTH_COOLDOWN_TICKS, AbilitiesConfig.MAX_STEALTH_COOLDOWN_TICKS, defA.stealthCooldownTicks(),
                         () -> draft.stealthCooldownTicks, v -> draft.stealthCooldownTicks = v, onStateChange);
@@ -348,7 +345,6 @@ public final class ConfigCategoryBuilder {
         public double projectileTrackingMaxRange;
         public double projectileTrackingConeHalfAngle;
         public double stealthMaxRange;
-        public int stealthMaxDurationTicks;
         public int stealthCooldownTicks;
 
         public boolean enableArHud;
@@ -394,7 +390,6 @@ public final class ConfigCategoryBuilder {
             d.projectileTrackingMaxRange = gameplay.abilities().projectileTrackingMaxRange();
             d.projectileTrackingConeHalfAngle = gameplay.abilities().projectileTrackingConeHalfAngle();
             d.stealthMaxRange = gameplay.abilities().stealthMaxRange();
-            d.stealthMaxDurationTicks = gameplay.abilities().stealthMaxDurationTicks();
             d.stealthCooldownTicks = gameplay.abilities().stealthCooldownTicks();
 
             d.enableArHud = clientCfg.enableArHud();
@@ -451,7 +446,6 @@ public final class ConfigCategoryBuilder {
                         || diff(projectileTrackingMaxRange, other.projectileTrackingMaxRange)
                         || diff(projectileTrackingConeHalfAngle, other.projectileTrackingConeHalfAngle)
                         || diff(stealthMaxRange, other.stealthMaxRange)
-                        || stealthMaxDurationTicks != other.stealthMaxDurationTicks
                         || stealthCooldownTicks != other.stealthCooldownTicks;
                 case CLIENT -> enableArHud != other.enableArHud
                         || diff(hudOpacity, other.hudOpacity)
@@ -525,7 +519,6 @@ public final class ConfigCategoryBuilder {
             projectileTrackingMaxRange = other.projectileTrackingMaxRange;
             projectileTrackingConeHalfAngle = other.projectileTrackingConeHalfAngle;
             stealthMaxRange = other.stealthMaxRange;
-            stealthMaxDurationTicks = other.stealthMaxDurationTicks;
             stealthCooldownTicks = other.stealthCooldownTicks;
         }
 
@@ -564,7 +557,7 @@ public final class ConfigCategoryBuilder {
                             telekineticWorkT1Range, telekineticWorkT2Range, telekineticWorkT3Range,
                             remoteInteractMaxRange, remoteInteractMaxBindings,
                             projectileTrackingMaxRange, projectileTrackingConeHalfAngle,
-                            stealthMaxRange, stealthMaxDurationTicks, stealthCooldownTicks
+                            stealthMaxRange, stealthCooldownTicks
                     ),
                     toClientConfig()
             );

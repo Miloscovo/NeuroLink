@@ -22,7 +22,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
 
     private boolean projecting = false;
     private boolean stealthing = false;
-    private int stealthTicksRemaining = 0;
     private int stealthCooldownTicks = 0;
     private UUID possessedEntityUuid = null;
     private UUID bodyEntityUuid = null;
@@ -105,14 +104,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
 
     public void setStealthing(boolean stealthing) {
         this.stealthing = stealthing;
-    }
-
-    public int getStealthTicksRemaining() {
-        return stealthTicksRemaining;
-    }
-
-    public void setStealthTicksRemaining(int stealthTicksRemaining) {
-        this.stealthTicksRemaining = Math.max(0, stealthTicksRemaining);
     }
 
     public int getStealthCooldownTicks() {
@@ -322,7 +313,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
 
     public void clearStealthTransientState() {
         this.stealthing = false;
-        this.stealthTicksRemaining = 0;
         if (!this.projecting) {
             this.bodyEntityUuid = null;
             clearBodyFallbackLocation();
@@ -402,7 +392,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
 
         this.projecting = tag.getBoolean("Projecting");
         this.stealthing = tag.getBoolean("Stealthing");
-        this.stealthTicksRemaining = Math.max(0, tag.getInt("StealthTicksRemaining"));
         this.stealthCooldownTicks = Math.max(0, tag.getInt("StealthCooldown"));
         this.possessedEntityUuid = tag.containsUuid("PossessedUuid") ? tag.getUuid("PossessedUuid") : null;
         this.bodyEntityUuid = tag.containsUuid("BodyUuid") ? tag.getUuid("BodyUuid") : null;
@@ -440,7 +429,6 @@ public class PlayerNeuralComponent implements AutoSyncedComponent {
 
         tag.putBoolean("Projecting", this.projecting);
         tag.putBoolean("Stealthing", this.stealthing);
-        tag.putInt("StealthTicksRemaining", this.stealthTicksRemaining);
         tag.putInt("StealthCooldown", this.stealthCooldownTicks);
         if (this.possessedEntityUuid != null) {
             tag.putUuid("PossessedUuid", this.possessedEntityUuid);

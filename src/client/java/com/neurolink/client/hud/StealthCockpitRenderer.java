@@ -12,7 +12,6 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 
 /**
@@ -124,13 +123,6 @@ public final class StealthCockpitRenderer {
         }
 
         try {
-            int remTicks = ClientStealthState.getRemainingTicks();
-            int maxTicks = Math.max(1, ClientStealthState.getMaxDurationTicks());
-            int remSec = Math.max(0, (remTicks + 19) / 20);
-            float timeRatio = MathHelper.clamp(remTicks / (float) maxTicks, 0.0f, 1.0f);
-            int timeCol = remTicks <= 60
-                    ? (remTicks <= 30 ? ArDrawHelper.COLOR_RED_ALERT : ArDrawHelper.COLOR_AMBER)
-                    : ArDrawHelper.COLOR_CYAN;
             int olColor = overload >= 75.0f
                     ? ArDrawHelper.COLOR_RED_ALERT
                     : (overload >= 50.0f ? ArDrawHelper.COLOR_AMBER : ArDrawHelper.COLOR_AMETHYST_BRIGHT);
@@ -143,14 +135,9 @@ public final class StealthCockpitRenderer {
             );
             context.fill(px + 6, py + 1, px + panelW - 6, py + 2, ArDrawHelper.hudColor(ArDrawHelper.COLOR_CYAN));
 
-            // Row 1 Left: "SANDBOX · Xs" + 10-segment time bar
-            Text titleText = Text.translatable("hud.neurolink.stealth_title", remSec);
-            ArDrawHelper.drawScaledTextFitted(context, tr, titleText, px + 8, py + 5.0f, panelW / 2 - 14.0f, SCALE, ArDrawHelper.COLOR_TEXT_MAIN);
-            ArDrawHelper.drawSegmentedBar(
-                    context, px + 8, py + 14, panelW / 2 - 14, 3,
-                    10, NeuralHudMath.computeActiveSegments(timeRatio, 10),
-                    timeCol, ArDrawHelper.COLOR_SEG_EMPTY
-            );
+            // Row 1 Left: pure title vertically centered in the upper row (no duration limit)
+            Text titleText = Text.translatable("hud.neurolink.stealth_title");
+            ArDrawHelper.drawScaledTextFitted(context, tr, titleText, px + 8, py + 7.5f, panelW / 2 - 14.0f, SCALE, ArDrawHelper.COLOR_TEXT_MAIN);
 
             // Row 1 Right: Overload % + 10-segment bar
             Text olText = Text.translatable("hud.neurolink.overload", Math.round(overload));

@@ -285,7 +285,6 @@ public final class ModNetworking {
             float originYaw,
             float originPitch,
             boolean forcedBacklash,
-            int maxDurationTicks,
             double maxRange
     ) {
         if (player == null || originPos == null) {
@@ -299,7 +298,6 @@ public final class ModNetworking {
         buf.writeFloat(originYaw);
         buf.writeFloat(originPitch);
         buf.writeBoolean(forcedBacklash);
-        buf.writeVarInt(Math.max(0, maxDurationTicks));
         buf.writeDouble(maxRange);
         ServerPlayNetworking.send(player, STEALTH_STATE_S2C, buf);
     }

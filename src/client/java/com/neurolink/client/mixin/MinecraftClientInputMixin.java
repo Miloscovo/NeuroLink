@@ -7,10 +7,12 @@ import com.neurolink.network.ModNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.client.option.GameOptions;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.network.PacketByteBuf;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -28,6 +30,10 @@ public abstract class MinecraftClientInputMixin {
     @Shadow
     @Final
     public GameOptions options;
+
+    @Shadow
+    @Nullable
+    public ClientPlayerInteractionManager interactionManager;
 
     @Shadow
     private int itemUseCooldown;
@@ -54,6 +60,17 @@ public abstract class MinecraftClientInputMixin {
         } else if (ClientStealthState.isStealthingOrPlayingBack()) {
             cir.setReturnValue(false);
         }
+    }
+
+    @Inject(method = "handleBlockBreaking", at = @At("HEAD"), cancellable = true)
+    private void neurolink$blockContinuousMining(boolean breaking, CallbackInfo ci) {
+        if (!ClientProjectionState.isProjecting() && !ClientStealthState.isStealthingOrPlayingBack()) {
+            return;
+        }
+        if (this.interactionManager != null && this.interactionManager.isBreakingBlock()) {
+            this.interactionManager.cancelBlockBreaking();
+        }
+        ci.cancel();
     }
 
     @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)

@@ -30,8 +30,6 @@ public final class ClientStealthState {
     private static float originYaw = 0.0f;
     private static float originPitch = 0.0f;
     private static double maxRange = 64.0;
-    private static int maxDurationTicks = 600;
-    private static int remainingTicks = 0;
 
     private static long enterTransitionStartMs = 0L;
     private static long playbackStartMs = 0L;
@@ -105,14 +103,6 @@ public final class ClientStealthState {
         return maxRange;
     }
 
-    public static int getMaxDurationTicks() {
-        return maxDurationTicks;
-    }
-
-    public static int getRemainingTicks() {
-        return remainingTicks;
-    }
-
     public static float getPlaybackProgress() {
         if (!isPlayingBack()) {
             return 1.0f;
@@ -175,7 +165,6 @@ public final class ClientStealthState {
             float yaw,
             float pitch,
             boolean nextForcedBacklash,
-            int nextMaxDurationTicks,
             double nextMaxRange
     ) {
         if (nextStealthing) {
@@ -184,12 +173,10 @@ public final class ClientStealthState {
             originYaw = yaw;
             originPitch = pitch;
             maxRange = Math.max(8.0, nextMaxRange);
-            maxDurationTicks = Math.max(1, nextMaxDurationTicks);
             forcedBacklash = false;
             playingBack = false;
             enterTransitionStartMs = System.currentTimeMillis();
             playbackStartMs = 0L;
-            remainingTicks = maxDurationTicks;
             stealthing = true;
             synchronized (TRAIL) {
                 TRAIL.clear();
@@ -207,7 +194,6 @@ public final class ClientStealthState {
             forcedBacklash = nextForcedBacklash;
             stealthing = false;
             enterTransitionStartMs = 0L;
-            remainingTicks = 0;
             playingBack = true;
             playbackStartMs = System.currentTimeMillis();
             long outlineExpiry = playbackStartMs
@@ -232,9 +218,6 @@ public final class ClientStealthState {
 
     public static void tick(MinecraftClient client) {
         if (stealthing) {
-            if (remainingTicks > 0) {
-                remainingTicks--;
-            }
             if (client != null && client.player != null) {
                 TrailPoint pt = new TrailPoint(
                         client.player.getX(),
@@ -303,7 +286,6 @@ public final class ClientStealthState {
         playingBack = false;
         forcedBacklash = false;
         enterTransitionStartMs = 0L;
-        remainingTicks = 0;
         playbackStartMs = 0L;
         synchronized (TRAIL) {
             TRAIL.clear();
@@ -317,7 +299,6 @@ public final class ClientStealthState {
         playingBack = false;
         forcedBacklash = false;
         enterTransitionStartMs = 0L;
-        remainingTicks = 0;
         playbackStartMs = 0L;
         clearCachedData();
     }

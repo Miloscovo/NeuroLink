@@ -89,22 +89,18 @@ class ConsciousnessStealthRulesTest {
     }
 
     @Test
-    void overloadRampAllowsCleanFullRunInRangeAndSpikesOutOfRange() {
-        // Default 30s (600 ticks) run reaches ~80% cleanly without backlash
-        double overload30s = 0.0;
-        for (int i = 0; i < 600; i++) {
-            overload30s = ConsciousnessStealthRules.stepStealthOverload(overload30s, 16.0, 32.0, 600, 0.05);
+    void overloadDecaysInsideSafeRangeAndSpikesOutOfRange() {
+        // Inside safe range, overload stays at 0 even over long runs and decays gently if elevated
+        double overload = 0.0;
+        for (int i = 0; i < 1200; i++) {
+            overload = ConsciousnessStealthRules.stepStealthOverload(overload, 16.0, 64.0, 3.0, 0.05);
         }
-        assertEquals(80.0, overload30s, 1.0E-3);
+        assertEquals(0.0, overload, 1.0E-6);
 
-        // Custom 10s (200 ticks) run also scales to ~80% cleanly
-        double overload10s = 0.0;
-        for (int i = 0; i < 200; i++) {
-            overload10s = ConsciousnessStealthRules.stepStealthOverload(overload10s, 16.0, 32.0, 200, 0.05);
-        }
-        assertEquals(80.0, overload10s, 1.0E-3);
+        double decayed = ConsciousnessStealthRules.stepStealthOverload(30.0, 64.0, 64.0, 3.0, 2.0);
+        assertEquals(24.0, decayed, 1.0E-6);
 
-        double spiked = ConsciousnessStealthRules.stepStealthOverload(overload30s, 48.0, 32.0, 600, 0.5);
+        double spiked = ConsciousnessStealthRules.stepStealthOverload(decayed, 96.0, 64.0, 3.0, 2.0);
         assertTrue(spiked >= 100.0);
     }
 

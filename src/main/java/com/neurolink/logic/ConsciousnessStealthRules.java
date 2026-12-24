@@ -18,9 +18,6 @@ public final class ConsciousnessStealthRules {
     public static final double FATAL_FALL_BLOCKS = 12.0;
     public static final double VOID_MARGIN_BELOW_BOTTOM = 2.0;
 
-    public static final int DEFAULT_MAX_DURATION_TICKS = 600; // 30s
-    public static final double TARGET_FULL_DURATION_OVERLOAD = 80.0;
-    public static final double BASE_OVERLOAD_PER_SECOND = TARGET_FULL_DURATION_OVERLOAD / (DEFAULT_MAX_DURATION_TICKS / 20.0);
     public static final double MAX_OVER_RANGE_BONUS_PER_SECOND = 60.0;
     public static final double BASE_OVER_RANGE_BONUS_PER_SECOND = 20.0;
 
@@ -201,35 +198,42 @@ public final class ConsciousnessStealthRules {
     }
 
     /**
-     * Advances stealth overload with a baseline rate scaled to {@code maxDurationTicks}
-     * (so a full normal run reaches ~80% regardless of configured duration),
-     * accelerating sharply when exceeding {@code maxRange}.
+     * Advances stealth overload: decays gently toward 0% while inside {@code maxRange},
+     * and ramps steeply when exceeding {@code maxRange}.
      */
     public static double stepStealthOverload(double currentOverload, double distance, double maxRange, double deltaSeconds) {
-        return stepStealthOverload(currentOverload, distance, maxRange, DEFAULT_MAX_DURATION_TICKS, deltaSeconds);
+        return stepStealthOverload(
+                currentOverload,
+                distance,
+                maxRange,
+                OverloadCalculator.NATURAL_DECAY_PER_SECOND,
+                deltaSeconds
+        );
     }
 
     public static double stepStealthOverload(
             double currentOverload,
             double distance,
             double maxRange,
-            int maxDurationTicks,
+            double naturalDecayPerSecond,
             double deltaSeconds
     ) {
         if (deltaSeconds <= 0.0) {
             return OverloadCalculator.clampOverload(currentOverload);
         }
-        int safeDurationTicks = maxDurationTicks > 0 ? maxDurationTicks : DEFAULT_MAX_DURATION_TICKS;
-        double durationSeconds = safeDurationTicks / 20.0;
-        double rate = TARGET_FULL_DURATION_OVERLOAD / durationSeconds;
         double safeRange = Double.isFinite(maxRange) && maxRange > 0.0 ? maxRange : 64.0;
+        double rate;
         if (Double.isFinite(distance) && distance > safeRange) {
             double excessRatio = (distance - safeRange) / safeRange;
-            double overRangeRate = Math.min(
+            rate = Math.min(
                     MAX_OVER_RANGE_BONUS_PER_SECOND,
                     BASE_OVER_RANGE_BONUS_PER_SECOND + excessRatio * MAX_OVER_RANGE_BONUS_PER_SECOND
             );
-            rate += overRangeRate;
+        } else {
+            double safeDecay = Double.isFinite(naturalDecayPerSecond) && naturalDecayPerSecond > 0.0
+                    ? naturalDecayPerSecond
+                    : OverloadCalculator.NATURAL_DECAY_PER_SECOND;
+            rate = -safeDecay;
         }
         return OverloadCalculator.clampOverload(currentOverload + rate * deltaSeconds);
     }
