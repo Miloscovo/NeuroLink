@@ -32,7 +32,12 @@
   "mixins": [
     "neurolink.mixins.json",
     {
-      "config": "neurolink-fabric.mixins.json",
+      "config": "neurolink.client.mixins.json",
+      "environment": "client"
+    },
+    "neurolink-fabric.mixins.json",
+    {
+      "config": "neurolink-fabric.client.mixins.json",
       "environment": "client"
     }
   ],

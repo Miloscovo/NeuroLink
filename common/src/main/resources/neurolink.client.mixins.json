@@ -1,0 +1,26 @@
+{
+  "required": true,
+  "package": "com.neurolink.client.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "neurolink.refmap.json",
+  "client": [
+    "CameraMixin",
+    "ClientEntityLookMixin",
+    "ClientLivingEntityLookMixin",
+    "ClientPlayerInputMixin",
+    "EntityOutlineColorMixin",
+    "GameRendererMixin",
+    "HeldItemRendererMixin",
+    "InGameOverlayRendererMixin",
+    "InventoryScreenMixin",
+    "LightmapTextureManagerMixin",
+    "LivingEntityRendererInvoker",
+    "MinecraftClientInputMixin",
+    "MinecraftClientOutlineMixin",
+    "PlayerEntityRendererMixin",
+    "SlotEnabledMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

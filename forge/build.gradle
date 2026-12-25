@@ -29,7 +29,6 @@ minecraft {
             workingDirectory project.file('run')
             property 'forge.logging.console.level', 'info'
             ideaModule "${rootProject.name}.${project.name}.main"
-            taskName 'Forge Client'
             mods {
                 "${mod_id}" {
                     source sourceSets.main
@@ -41,7 +40,6 @@ minecraft {
             property 'forge.logging.console.level', 'info'
             arg '--nogui'
             ideaModule "${rootProject.name}.${project.name}.main"
-            taskName 'Forge Server'
             mods {
                 "${mod_id}" {
                     source sourceSets.main
@@ -70,6 +68,7 @@ dependencies {
 mixin {
     add sourceSets.main, "${mod_id}.refmap.json"
     config "${mod_id}.mixins.json"
+    config "${mod_id}.client.mixins.json"
     config "${mod_id}-forge.mixins.json"
 }
 
@@ -105,7 +104,7 @@ jar {
     archiveClassifier.set('slim')
     manifest {
         attributes([
-            'MixinConfigs': "${mod_id}.mixins.json,${mod_id}-forge.mixins.json"
+            'MixinConfigs': "${mod_id}.mixins.json,${mod_id}.client.mixins.json,${mod_id}-forge.mixins.json"
         ])
     }
     finalizedBy 'reobfJar'
@@ -115,7 +114,7 @@ tasks.named('jarJar') {
     archiveClassifier.set('')
     manifest {
         attributes([
-            'MixinConfigs': "${mod_id}.mixins.json,${mod_id}-forge.mixins.json"
+            'MixinConfigs': "${mod_id}.mixins.json,${mod_id}.client.mixins.json,${mod_id}-forge.mixins.json"
         ])
     }
     finalizedBy 'reobfJarJar'

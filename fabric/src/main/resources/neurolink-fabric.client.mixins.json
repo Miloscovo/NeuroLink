@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "com.neurolink.fabric.client.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "neurolink.refmap.json",
+  "client": [
+    "InGameHudMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
