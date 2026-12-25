@@ -100,6 +100,40 @@ processResources {
     }
 }
 
+def mixinShadowSource = layout.buildDirectory.file('tmp/compileJava/compileJava-mappings.tsrg')
+def mixinShadowTsrg2 = layout.buildDirectory.file('tmp/compileJava/mixin-shadow-tsrg2.tsrg')
+
+def convertMixinShadowMappings = tasks.register('convertMixinShadowMappings') {
+    dependsOn tasks.named('compileJava')
+    inputs.file(mixinShadowSource)
+    outputs.file(mixinShadowTsrg2)
+    doLast {
+        def src = mixinShadowSource.get().asFile
+        def out = mixinShadowTsrg2.get().asFile
+        out.parentFile.mkdirs()
+        def byClass = new LinkedHashMap<String, List<String>>()
+        if (src.exists()) {
+            src.eachLine('UTF-8') { raw ->
+                def line = raw.trim()
+                if (!line.isEmpty()) {
+                    def parts = line.split(/\s+/)
+                    if (parts.length == 3) {
+                        byClass.computeIfAbsent(parts[0], { [] }).add("\t${parts[1]} ${parts[2]}")
+                    } else if (parts.length == 4) {
+                        byClass.computeIfAbsent(parts[0], { [] }).add("\t${parts[1]} ${parts[2]} ${parts[3]}")
+                    }
+                }
+            }
+        }
+        def sb = new StringBuilder("tsrg2 left right\n")
+        byClass.each { cls, members ->
+            sb.append("${cls} ${cls}\n")
+            members.each { m -> sb.append(m).append('\n') }
+        }
+        out.setText(sb.toString(), 'UTF-8')
+    }
+}
+
 jar {
     archiveClassifier.set('slim')
     manifest {
@@ -118,6 +152,11 @@ tasks.named('jarJar') {
         ])
     }
     finalizedBy 'reobfJarJar'
+}
+
+tasks.matching { it.name == 'reobfJar' || it.name == 'reobfJarJar' }.configureEach {
+    dependsOn convertMixinShadowMappings
+    extraMappings.from(mixinShadowTsrg2)
 }
 
 tasks.named('build') {
