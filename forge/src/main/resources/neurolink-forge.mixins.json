@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "com.neurolink.forge.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "BlockEntityContainerCanUseMixin",
+    "EnderChestContainerCanUseMixin",
+    "LecternContainerCanUseMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

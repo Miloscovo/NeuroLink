@@ -1,4 +1,4 @@
-package com.neurolink.mixin;
+package com.neurolink.fabric.mixin;
 
 import com.neurolink.logic.RemoteInteractManager;
 import net.minecraft.core.BlockPos;
@@ -12,8 +12,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Allows authorized Remote Interact Chip sessions to keep BlockEntity containers (chests, furnaces,
- * ender chests, shulker boxes, lecterns, etc.) open up to 24 blocks while preserving break checks.
+ * Fabric-only interface mixin allowing authorized Remote Interact Chip sessions to keep
+ * vanilla and modded BlockEntity containers open up to 24 blocks while preserving break checks.
+ * (Forge uses concrete-class mixins because upstream Sponge Mixin 0.8.5 disallows interface injectors.)
  */
 @Mixin(Container.class)
 public interface InventoryCanUseMixin {

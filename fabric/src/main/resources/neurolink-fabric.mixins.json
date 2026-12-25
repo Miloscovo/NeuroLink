@@ -1,9 +1,12 @@
 {
   "required": true,
-  "package": "com.neurolink.fabric.client.mixin",
+  "package": "com.neurolink.fabric",
   "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "mixin.InventoryCanUseMixin"
+  ],
   "client": [
-    "InGameHudMixin"
+    "client.mixin.InGameHudMixin"
   ],
   "injectors": {
     "defaultRequire": 1

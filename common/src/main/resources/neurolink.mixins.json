@@ -9,7 +9,6 @@
     "mixin.EntityIsolationMixin",
     "mixin.ForgingScreenHandlerCanUseMixin",
     "mixin.GuardianEntityAccessor",
-    "mixin.InventoryCanUseMixin",
     "mixin.IronGolemEntityAccessor",
     "mixin.LivingEntityMixin",
     "mixin.MobEntityMixin",
