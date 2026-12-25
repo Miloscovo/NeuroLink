@@ -1,0 +1,46 @@
+{
+  "required": true,
+  "package": "com.neurolink",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "mixin.ActiveTargetGoalMixin",
+    "mixin.BlazeEntityAccessor",
+    "mixin.CreeperEntityAccessor",
+    "mixin.EntityIsolationMixin",
+    "mixin.ForgingScreenHandlerCanUseMixin",
+    "mixin.GuardianEntityAccessor",
+    "mixin.InventoryCanUseMixin",
+    "mixin.IronGolemEntityAccessor",
+    "mixin.LivingEntityMixin",
+    "mixin.MobEntityMixin",
+    "mixin.PersistentProjectileEntityAccessor",
+    "mixin.PlayerEntityMixin",
+    "mixin.ScreenHandlerCanUseMixin",
+    "mixin.ServerPlayNetworkHandlerMixin",
+    "mixin.ShulkerEntityAccessor",
+    "mixin.SpellcastingIllagerEntityAccessor",
+    "mixin.TrapdoorBlockAccessor",
+    "mixin.TridentEntityAccessor",
+    "mixin.VexEntityAccessor"
+  ],
+  "client": [
+    "client.mixin.CameraMixin",
+    "client.mixin.ClientEntityLookMixin",
+    "client.mixin.ClientLivingEntityLookMixin",
+    "client.mixin.ClientPlayerInputMixin",
+    "client.mixin.EntityOutlineColorMixin",
+    "client.mixin.GameRendererMixin",
+    "client.mixin.HeldItemRendererMixin",
+    "client.mixin.InGameOverlayRendererMixin",
+    "client.mixin.InventoryScreenMixin",
+    "client.mixin.LightmapTextureManagerMixin",
+    "client.mixin.LivingEntityRendererInvoker",
+    "client.mixin.MinecraftClientInputMixin",
+    "client.mixin.MinecraftClientOutlineMixin",
+    "client.mixin.PlayerEntityRendererMixin",
+    "client.mixin.SlotEnabledMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
