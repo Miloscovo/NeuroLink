@@ -1,0 +1,141 @@
+package com.neurolink.logic;
+
+import com.neurolink.logic.ConsciousnessStealthRules.HazardCheckResult;
+import com.neurolink.logic.ConsciousnessStealthRules.HazardKind;
+import com.neurolink.logic.ConsciousnessStealthRules.HazardMarker;
+import com.neurolink.logic.ConsciousnessStealthRules.PlaybackSample;
+import com.neurolink.logic.ConsciousnessStealthRules.TrailPoint;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ConsciousnessStealthRulesTest {
+
+    @Test
+    void recordPointDeduplicatesAndCapsWhilePreservingOrigin() {
+        List<TrailPoint> trail = new ArrayList<>();
+        TrailPoint origin = new TrailPoint(0.0, 64.0, 0.0, 0.0f, 0.0f);
+
+        assertTrue(ConsciousnessStealthRules.recordPoint(trail, origin, 5));
+        // Virtually identical position & look should be skipped
+        assertFalse(ConsciousnessStealthRules.recordPoint(trail, new TrailPoint(0.05, 64.0, 0.05, 1.0f, 0.5f), 5));
+        // Pure rotation beyond threshold should record
+        assertTrue(ConsciousnessStealthRules.recordPoint(trail, new TrailPoint(0.05, 64.0, 0.05, 10.0f, 0.0f), 5));
+
+        for (int i = 1; i <= 10; i++) {
+            ConsciousnessStealthRules.recordPoint(trail, new TrailPoint(i, 64.0, 0.0, 0.0f, 0.0f), 5);
+        }
+
+        assertEquals(5, trail.size());
+        assertEquals(origin, trail.get(0));
+        assertEquals(10.0, trail.get(trail.size() - 1).x(), 1.0E-6);
+
+        assertFalse(ConsciousnessStealthRules.isTeleportJump(origin, new TrailPoint(4.0, 64.0, 0.0, 0.0f, 0.0f)));
+        assertTrue(ConsciousnessStealthRules.isTeleportJump(origin, new TrailPoint(9.0, 64.0, 0.0, 0.0f, 0.0f)));
+    }
+
+    @Test
+    void samplePlaybackInterpolatesEndMidpointAndOriginContinuously() {
+        List<TrailPoint> trail = List.of(
+                new TrailPoint(0.0, 64.0, 0.0, 350.0f, 0.0f),
+                new TrailPoint(5.0, 66.0, 0.0, 0.0f, 10.0f),
+                new TrailPoint(10.0, 68.0, 0.0, 10.0f, 20.0f)
+        );
+
+        PlaybackSample start = ConsciousnessStealthRules.samplePlayback(trail, 0L, 450L);
+        assertEquals(10.0, start.x(), 1.0E-5);
+        assertEquals(68.0, start.y(), 1.0E-5);
+        assertEquals(10.0f, start.yaw(), 1.0E-3f);
+        assertEquals(0.0f, start.progress(), 1.0E-5f);
+
+        PlaybackSample mid = ConsciousnessStealthRules.samplePlayback(trail, 225L, 450L);
+        assertEquals(5.0, mid.x(), 1.0E-4);
+        assertEquals(66.0, mid.y(), 1.0E-4);
+        assertEquals(0.0f, mid.yaw(), 1.0E-2f);
+        assertEquals(10.0f, mid.pitch(), 1.0E-2f);
+        assertEquals(0.5f, mid.progress(), 1.0E-5f);
+
+        PlaybackSample end = ConsciousnessStealthRules.samplePlayback(trail, 450L, 450L);
+        assertEquals(0.0, end.x(), 1.0E-5);
+        assertEquals(64.0, end.y(), 1.0E-5);
+        assertEquals(350.0f, end.yaw(), 1.0E-3f);
+        assertEquals(1.0f, end.progress(), 1.0E-5f);
+
+        // Verify angle wrap midpoint across 350 -> 10 passes through 0 rather than 180
+        assertEquals(0.0f, ConsciousnessStealthRules.lerpAngleDegrees(350.0f, 10.0f, 0.5f), 1.0E-3f);
+    }
+
+    @Test
+    void evaluateEnvironmentHazardDetectsLavaVoidAndFatalFall() {
+        assertEquals(HazardKind.LAVA, ConsciousnessStealthRules.evaluateEnvironmentHazard(true, 64.0, -64, 0.0, false));
+        assertEquals(HazardKind.VOID, ConsciousnessStealthRules.evaluateEnvironmentHazard(false, -67.0, -64, 20.0, false));
+        assertNull(ConsciousnessStealthRules.evaluateEnvironmentHazard(false, 64.0, -64, 15.0, false));
+        assertNull(ConsciousnessStealthRules.evaluateEnvironmentHazard(false, 64.0, -64, 11.9, true));
+        assertEquals(HazardKind.FALL, ConsciousnessStealthRules.evaluateEnvironmentHazard(false, 64.0, -64, 12.0, true));
+    }
+
+    @Test
+    void evaluateMobProximityMarksWithoutTriggeringEmergencyStealth() {
+        assertEquals(HazardCheckResult.NONE, ConsciousnessStealthRules.evaluateMobProximity(false, 3.0));
+        assertEquals(new HazardCheckResult(HazardKind.HOSTILE, false), ConsciousnessStealthRules.evaluateMobProximity(false, 2.2));
+        assertEquals(new HazardCheckResult(HazardKind.HOSTILE, false), ConsciousnessStealthRules.evaluateMobProximity(false, 1.4));
+
+        assertEquals(HazardCheckResult.NONE, ConsciousnessStealthRules.evaluateMobProximity(true, 6.0));
+        assertEquals(new HazardCheckResult(HazardKind.WARDEN_SCULK, false), ConsciousnessStealthRules.evaluateMobProximity(true, 4.5));
+        assertEquals(new HazardCheckResult(HazardKind.WARDEN_SCULK, false), ConsciousnessStealthRules.evaluateMobProximity(true, 2.9));
+    }
+
+    @Test
+    void overloadDecaysInsideSafeRangeAndSpikesOutOfRange() {
+        // Inside safe range, overload stays at 0 even over long runs and decays gently if elevated
+        double overload = 0.0;
+        for (int i = 0; i < 1200; i++) {
+            overload = ConsciousnessStealthRules.stepStealthOverload(overload, 16.0, 64.0, 3.0, 0.05);
+        }
+        assertEquals(0.0, overload, 1.0E-6);
+
+        double decayed = ConsciousnessStealthRules.stepStealthOverload(30.0, 64.0, 64.0, 3.0, 2.0);
+        assertEquals(24.0, decayed, 1.0E-6);
+
+        double spiked = ConsciousnessStealthRules.stepStealthOverload(decayed, 96.0, 64.0, 3.0, 2.0);
+        assertTrue(spiked >= 100.0);
+    }
+
+    @Test
+    void hazardDeduplicationAndOutlineFadeBehaveAtBoundaries() {
+        assertEquals(1.0f, ConsciousnessStealthRules.computeOutlineFade(7_000L, 7_000L), 1.0E-5f);
+        assertEquals(0.5f, ConsciousnessStealthRules.computeOutlineFade(3_500L, 7_000L), 1.0E-5f);
+        assertEquals(0.0f, ConsciousnessStealthRules.computeOutlineFade(0L, 7_000L), 1.0E-5f);
+        assertEquals(0.0f, ConsciousnessStealthRules.computeOutlineFade(-50L, 7_000L), 1.0E-5f);
+
+        List<HazardMarker> markers = new ArrayList<>();
+        HazardMarker m1 = new HazardMarker(1.0, 64.0, 1.0, HazardKind.LAVA);
+        assertTrue(ConsciousnessStealthRules.shouldAddHazardMarker(markers, m1));
+        markers.add(m1);
+        assertFalse(ConsciousnessStealthRules.shouldAddHazardMarker(markers, new HazardMarker(2.0, 64.0, 1.0, HazardKind.LAVA)));
+        assertTrue(ConsciousnessStealthRules.shouldAddHazardMarker(markers, new HazardMarker(1.0, 64.0, 1.0, HazardKind.HOSTILE)));
+    }
+
+    @Test
+    void hologramAnimationCurvesStayInSafeVisualBounds() {
+        for (long t = 0L; t <= 4_000L; t += 125L) {
+            float alpha = ConsciousnessStealthRules.computeHologramAlpha(t);
+            assertTrue(alpha >= 0.36f && alpha <= 0.64f, "alpha out of range at " + t + ": " + alpha);
+            float mix = ConsciousnessStealthRules.computeHologramColorMix(t);
+            assertTrue(mix >= 0.0f && mix <= 1.0f, "mix out of range at " + t + ": " + mix);
+        }
+    }
+
+    @Test
+    void ownBodyHideDistanceRespectsThresholdAndNonFiniteValues() {
+        assertTrue(ConsciousnessStealthRules.shouldHideOwnBody(0.0));
+        assertTrue(ConsciousnessStealthRules.shouldHideOwnBody(0.80));
+        assertFalse(ConsciousnessStealthRules.shouldHideOwnBody(0.81));
+        assertFalse(ConsciousnessStealthRules.shouldHideOwnBody(4.0));
+        assertFalse(ConsciousnessStealthRules.shouldHideOwnBody(Double.NaN));
+        assertFalse(ConsciousnessStealthRules.shouldHideOwnBody(Double.POSITIVE_INFINITY));
+    }
+}

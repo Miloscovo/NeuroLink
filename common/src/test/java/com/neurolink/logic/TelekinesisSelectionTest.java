@@ -1,0 +1,46 @@
+package com.neurolink.logic;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+import java.util.List;
+import net.minecraft.world.phys.Vec3;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class TelekinesisSelectionTest {
+    @Test
+    void remotePullChipFitsTier1WithinBandwidth3() {
+        assertEquals(1, NeuralChipType.REMOTE_PULL.tier());
+        assertEquals(1, NeuralChipType.REMOTE_PULL.bandwidthCost());
+
+        List<NeuralChipType> rack = Arrays.asList(
+                NeuralChipType.REMOTE_WORK,
+                null, null, null, null, null
+        );
+        assertTrue(NeuralInterfaceSpec.canInstallChip(1, 3, rack, 1, NeuralChipType.REMOTE_PULL));
+        assertFalse(NeuralInterfaceSpec.canInstallChip(1, 3, Arrays.asList(
+                NeuralChipType.REMOTE_PULL,
+                NeuralChipType.REMOTE_WORK,
+                null, null, null, null
+        ), 2, NeuralChipType.REMOTE_PULL));
+    }
+
+    @Test
+    void perpendicularDistanceAndPullSpeedStayWithinConfiguredBounds() {
+        Vec3 start = new Vec3(0, 64, 0);
+        Vec3 dir = new Vec3(0, 0, 1);
+
+        double centerDistSq = TelekinesisConstants.perpendicularDistanceSqToRay(start, dir, new Vec3(0.05, 64, 10));
+        double offsetDistSq = TelekinesisConstants.perpendicularDistanceSqToRay(start, dir, new Vec3(0.35, 64, 6));
+        assertTrue(centerDistSq < offsetDistSq);
+
+        double nearSpeed = TelekinesisConstants.computePullSpeed(TelekinesisConstants.ARRIVAL_DISTANCE);
+        double midSpeed = TelekinesisConstants.computePullSpeed(10.0);
+        double farSpeed = TelekinesisConstants.computePullSpeed(TelekinesisConstants.MAX_PULL_RANGE + 5.0);
+
+        assertEquals(TelekinesisConstants.MIN_PULL_SPEED, nearSpeed, 1e-6);
+        assertTrue(midSpeed >= TelekinesisConstants.MIN_PULL_SPEED && midSpeed <= TelekinesisConstants.MAX_PULL_SPEED);
+        assertEquals(TelekinesisConstants.MAX_PULL_SPEED, farSpeed, 1e-6);
+    }
+}
