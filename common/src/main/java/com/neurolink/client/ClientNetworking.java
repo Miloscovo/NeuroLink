@@ -3,6 +3,8 @@ package com.neurolink.client;
 import com.neurolink.client.hud.CrosshairArRenderer;
 import com.neurolink.client.screen.RemoteTargetNameScreen;
 import com.neurolink.config.NeuroLinkConfigManager;
+import com.neurolink.logic.DangerScanManager.ScannedTarget;
+import com.neurolink.logic.DangerScanRules;
 import com.neurolink.logic.ProjectionMobRegistry;
 import com.neurolink.network.ModNetworking;
 import com.neurolink.platform.Services;
@@ -19,7 +21,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 
 /**
- * Centralizes all 11 S2C client receivers and all outgoing C2S client sends via {@link Services#NETWORK}.
+ * Centralizes all 12 S2C client receivers and all outgoing C2S client sends via {@link Services#NETWORK}.
  */
 public final class ClientNetworking {
     @FunctionalInterface
@@ -107,6 +109,28 @@ public final class ClientNetworking {
             client.execute(() -> ClientStealthState.onHazardPacket(hazards, mobIds));
         });
 
+        map.put(ModNetworking.DANGER_SCAN_PULSE_S2C, (client, buf) -> {
+            double originX = buf.readDouble();
+            double originY = buf.readDouble();
+            double originZ = buf.readDouble();
+            float maxRadius = buf.readFloat();
+            int waveDurationMs = buf.readInt();
+            int outlineDurationMs = buf.readInt();
+            int cooldownTicks = buf.readInt();
+            int rawCount = Math.max(0, Math.min(buf.readInt(), DangerScanRules.MAX_TARGETS));
+            List<ScannedTarget> targets = new ArrayList<>(rawCount);
+            for (int i = 0; i < rawCount; i++) {
+                int entityId = buf.readInt();
+                float distance = buf.readFloat();
+                targets.add(new ScannedTarget(entityId, distance));
+            }
+            client.execute(() -> ClientDangerScanState.onPulsePacket(
+                    originX, originY, originZ,
+                    maxRadius, waveDurationMs, outlineDurationMs, cooldownTicks,
+                    targets
+            ));
+        });
+
         return Map.copyOf(map);
     }
 
@@ -125,6 +149,10 @@ public final class ClientNetworking {
 
     public static void sendToggleStealth() {
         sendEmpty(ModNetworking.TOGGLE_STEALTH_C2S);
+    }
+
+    public static void sendDangerScan() {
+        sendEmpty(ModNetworking.DANGER_SCAN_C2S);
     }
 
     public static void sendOpenGui() {

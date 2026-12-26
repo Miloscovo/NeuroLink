@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import com.neurolink.logic.DangerScanRules;
 import com.neurolink.logic.NeuralEnergyRules;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -140,6 +141,7 @@ public record NeuroLinkConfig(
             buf.writeDouble(energy.projectionEnergyMultiplier());
             buf.writeVarInt(energy.stealthStartCost());
             buf.writeVarInt(energy.stealthCostPerSecond());
+            buf.writeVarInt(energy.dangerScanCost());
             Map<String, Integer> fuels = energy.chargerFuels();
             buf.writeVarInt(fuels.size());
             for (Map.Entry<String, Integer> entry : fuels.entrySet()) {
@@ -162,6 +164,8 @@ public record NeuroLinkConfig(
             buf.writeDouble(abilities.projectileTrackingConeHalfAngle());
             buf.writeDouble(abilities.stealthMaxRange());
             buf.writeVarInt(abilities.stealthCooldownTicks());
+            buf.writeDouble(abilities.dangerScanRadius());
+            buf.writeVarInt(abilities.dangerScanCooldownTicks());
         }
 
         public static ServerSyncSnapshot readFromBuf(FriendlyByteBuf buf) {
@@ -184,6 +188,7 @@ public record NeuroLinkConfig(
             double projectionEnergyMultiplier = buf.readDouble();
             int stealthStartCost = buf.readVarInt();
             int stealthCostPerSecond = buf.readVarInt();
+            int dangerScanCost = buf.readVarInt();
             int fuelCount = Math.max(0, buf.readVarInt());
             Map<String, Integer> chargerFuels = new LinkedHashMap<>();
             for (int i = 0; i < fuelCount; i++) {
@@ -201,6 +206,7 @@ public record NeuroLinkConfig(
                     projectionEnergyMultiplier,
                     stealthStartCost,
                     stealthCostPerSecond,
+                    dangerScanCost,
                     chargerFuels
             );
             OverloadConfig overloadCfg = new OverloadConfig(
@@ -218,6 +224,8 @@ public record NeuroLinkConfig(
                     buf.readVarInt(),
                     buf.readDouble(),
                     buf.readDouble(),
+                    buf.readDouble(),
+                    buf.readVarInt(),
                     buf.readDouble(),
                     buf.readVarInt()
             );
@@ -320,6 +328,7 @@ public record NeuroLinkConfig(
             double projectionEnergyMultiplier,
             int stealthStartCost,
             int stealthCostPerSecond,
+            int dangerScanCost,
             Map<String, Integer> chargerFuels
     ) {
         public static final double MIN_MULTIPLIER = 0.0;
@@ -330,13 +339,15 @@ public record NeuroLinkConfig(
         public static final int MAX_STEALTH_START_COST = 500;
         public static final int MIN_STEALTH_PER_SEC_COST = 0;
         public static final int MAX_STEALTH_PER_SEC_COST = 200;
+        public static final int MIN_DANGER_SCAN_COST = 0;
+        public static final int MAX_DANGER_SCAN_COST = 32;
         public static final int MIN_FUEL_VALUE = 1;
         public static final int MAX_FUEL_VALUE = 100_000;
         private static final Pattern FUEL_ID_PATTERN = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
 
         public static final Map<String, Integer> DEFAULT_CHARGER_FUELS = buildDefaultChargerFuels();
         public static final EnergyConfig DEFAULTS = new EnergyConfig(
-                1.0, 10, 10, 20, 4, 8, 1.0, 25, 12, DEFAULT_CHARGER_FUELS
+                1.0, 10, 10, 20, 4, 8, 1.0, 25, 12, DangerScanRules.DEFAULT_ENERGY_COST, DEFAULT_CHARGER_FUELS
         );
 
         public EnergyConfig(
@@ -358,6 +369,7 @@ public record NeuroLinkConfig(
                     projectionEnergyMultiplier,
                     25,
                     12,
+                    DangerScanRules.DEFAULT_ENERGY_COST,
                     DEFAULT_CHARGER_FUELS
             );
         }
@@ -382,6 +394,34 @@ public record NeuroLinkConfig(
                     projectionEnergyMultiplier,
                     25,
                     12,
+                    DangerScanRules.DEFAULT_ENERGY_COST,
+                    chargerFuels
+            );
+        }
+
+        public EnergyConfig(
+                double energyCostMultiplier,
+                int remotePullCost,
+                int remoteInteractCost,
+                int projectileTrackingCost,
+                int telekineticHoverCost,
+                int telekineticActionCost,
+                double projectionEnergyMultiplier,
+                int stealthStartCost,
+                int stealthCostPerSecond,
+                Map<String, Integer> chargerFuels
+        ) {
+            this(
+                    energyCostMultiplier,
+                    remotePullCost,
+                    remoteInteractCost,
+                    projectileTrackingCost,
+                    telekineticHoverCost,
+                    telekineticActionCost,
+                    projectionEnergyMultiplier,
+                    stealthStartCost,
+                    stealthCostPerSecond,
+                    DangerScanRules.DEFAULT_ENERGY_COST,
                     chargerFuels
             );
         }
@@ -396,6 +436,7 @@ public record NeuroLinkConfig(
             projectionEnergyMultiplier = Bounds.clampDouble(projectionEnergyMultiplier, 1.0, MIN_MULTIPLIER, MAX_MULTIPLIER);
             stealthStartCost = Bounds.clampInt(stealthStartCost, MIN_STEALTH_START_COST, MAX_STEALTH_START_COST);
             stealthCostPerSecond = Bounds.clampInt(stealthCostPerSecond, MIN_STEALTH_PER_SEC_COST, MAX_STEALTH_PER_SEC_COST);
+            dangerScanCost = Bounds.clampInt(dangerScanCost, MIN_DANGER_SCAN_COST, MAX_DANGER_SCAN_COST);
             chargerFuels = sanitizeFuelMap(chargerFuels);
         }
 
@@ -441,6 +482,7 @@ public record NeuroLinkConfig(
             obj.addProperty("projectionEnergyMultiplier", projectionEnergyMultiplier);
             obj.addProperty("stealthStartCost", stealthStartCost);
             obj.addProperty("stealthCostPerSecond", stealthCostPerSecond);
+            obj.addProperty("dangerScanCost", dangerScanCost);
             JsonObject fuelsObj = new JsonObject();
             for (Map.Entry<String, Integer> entry : chargerFuels.entrySet()) {
                 fuelsObj.addProperty(entry.getKey(), entry.getValue());
@@ -454,7 +496,8 @@ public record NeuroLinkConfig(
             ctx.checkUnexpectedKeys(obj, "energy", List.of(
                     "energyCostMultiplier", "remotePullCost", "remoteInteractCost",
                     "projectileTrackingCost", "telekineticHoverCost", "telekineticActionCost",
-                    "projectionEnergyMultiplier", "stealthStartCost", "stealthCostPerSecond", "chargerFuels"
+                    "projectionEnergyMultiplier", "stealthStartCost", "stealthCostPerSecond",
+                    "dangerScanCost", "chargerFuels"
             ));
             return new EnergyConfig(
                     ctx.readDouble(obj, "energy", "energyCostMultiplier", d.energyCostMultiplier, MIN_MULTIPLIER, MAX_MULTIPLIER),
@@ -466,6 +509,7 @@ public record NeuroLinkConfig(
                     ctx.readDouble(obj, "energy", "projectionEnergyMultiplier", d.projectionEnergyMultiplier, MIN_MULTIPLIER, MAX_MULTIPLIER),
                     ctx.readInt(obj, "energy", "stealthStartCost", d.stealthStartCost, MIN_STEALTH_START_COST, MAX_STEALTH_START_COST),
                     ctx.readInt(obj, "energy", "stealthCostPerSecond", d.stealthCostPerSecond, MIN_STEALTH_PER_SEC_COST, MAX_STEALTH_PER_SEC_COST),
+                    ctx.readInt(obj, "energy", "dangerScanCost", d.dangerScanCost, MIN_DANGER_SCAN_COST, MAX_DANGER_SCAN_COST),
                     ctx.readFuelMap(obj, "energy", "chargerFuels", d.chargerFuels, MIN_FUEL_VALUE, MAX_FUEL_VALUE)
             );
         }
@@ -541,7 +585,9 @@ public record NeuroLinkConfig(
             double projectileTrackingMaxRange,
             double projectileTrackingConeHalfAngle,
             double stealthMaxRange,
-            int stealthCooldownTicks
+            int stealthCooldownTicks,
+            double dangerScanRadius,
+            int dangerScanCooldownTicks
     ) {
         public static final double MIN_RANGE = 4.0;
         public static final double MAX_RANGE = 64.0;
@@ -555,13 +601,18 @@ public record NeuroLinkConfig(
         public static final double MAX_STEALTH_RANGE = 512.0;
         public static final int MIN_STEALTH_COOLDOWN_TICKS = 20;
         public static final int MAX_STEALTH_COOLDOWN_TICKS = 1_200;
+        public static final double MIN_DANGER_SCAN_RADIUS = 8.0;
+        public static final double MAX_DANGER_SCAN_RADIUS = 48.0;
+        public static final int MIN_DANGER_SCAN_COOLDOWN_TICKS = 20;
+        public static final int MAX_DANGER_SCAN_COOLDOWN_TICKS = 1_200;
 
         public static final AbilitiesConfig DEFAULTS = new AbilitiesConfig(
                 20.0,
                 16.0, 22.0, 28.0,
                 24.0, 6,
                 48.0, 45.0,
-                64.0, 200
+                64.0, 200,
+                DangerScanRules.DEFAULT_RADIUS, DangerScanRules.DEFAULT_COOLDOWN_TICKS
         );
 
         public AbilitiesConfig(
@@ -584,7 +635,37 @@ public record NeuroLinkConfig(
                     projectileTrackingMaxRange,
                     projectileTrackingConeHalfAngle,
                     64.0,
-                    200
+                    200,
+                    DangerScanRules.DEFAULT_RADIUS,
+                    DangerScanRules.DEFAULT_COOLDOWN_TICKS
+            );
+        }
+
+        public AbilitiesConfig(
+                double remotePullMaxRange,
+                double telekineticWorkT1Range,
+                double telekineticWorkT2Range,
+                double telekineticWorkT3Range,
+                double remoteInteractMaxRange,
+                int remoteInteractMaxBindings,
+                double projectileTrackingMaxRange,
+                double projectileTrackingConeHalfAngle,
+                double stealthMaxRange,
+                int stealthCooldownTicks
+        ) {
+            this(
+                    remotePullMaxRange,
+                    telekineticWorkT1Range,
+                    telekineticWorkT2Range,
+                    telekineticWorkT3Range,
+                    remoteInteractMaxRange,
+                    remoteInteractMaxBindings,
+                    projectileTrackingMaxRange,
+                    projectileTrackingConeHalfAngle,
+                    stealthMaxRange,
+                    stealthCooldownTicks,
+                    DangerScanRules.DEFAULT_RADIUS,
+                    DangerScanRules.DEFAULT_COOLDOWN_TICKS
             );
         }
 
@@ -599,6 +680,8 @@ public record NeuroLinkConfig(
             projectileTrackingConeHalfAngle = Bounds.clampDouble(projectileTrackingConeHalfAngle, 45.0, MIN_CONE_ANGLE, MAX_CONE_ANGLE);
             stealthMaxRange = Bounds.clampDouble(stealthMaxRange, 64.0, MIN_STEALTH_RANGE, MAX_STEALTH_RANGE);
             stealthCooldownTicks = Bounds.clampInt(stealthCooldownTicks, MIN_STEALTH_COOLDOWN_TICKS, MAX_STEALTH_COOLDOWN_TICKS);
+            dangerScanRadius = Bounds.clampDouble(dangerScanRadius, DangerScanRules.DEFAULT_RADIUS, MIN_DANGER_SCAN_RADIUS, MAX_DANGER_SCAN_RADIUS);
+            dangerScanCooldownTicks = Bounds.clampInt(dangerScanCooldownTicks, MIN_DANGER_SCAN_COOLDOWN_TICKS, MAX_DANGER_SCAN_COOLDOWN_TICKS);
         }
 
         public AbilitiesConfig sanitized() {
@@ -628,6 +711,8 @@ public record NeuroLinkConfig(
             obj.addProperty("projectileTrackingConeHalfAngle", projectileTrackingConeHalfAngle);
             obj.addProperty("stealthMaxRange", stealthMaxRange);
             obj.addProperty("stealthCooldownTicks", stealthCooldownTicks);
+            obj.addProperty("dangerScanRadius", dangerScanRadius);
+            obj.addProperty("dangerScanCooldownTicks", dangerScanCooldownTicks);
             return obj;
         }
 
@@ -641,7 +726,8 @@ public record NeuroLinkConfig(
                             "telekineticWorkT1Range", "telekineticWorkT2Range", "telekineticWorkT3Range",
                             "remoteInteractMaxRange", "remoteInteractMaxBindings",
                             "projectileTrackingMaxRange", "projectileTrackingConeHalfAngle",
-                            "stealthMaxRange", "stealthCooldownTicks"
+                            "stealthMaxRange", "stealthCooldownTicks",
+                            "dangerScanRadius", "dangerScanCooldownTicks"
                     ),
                     List.of("stealthMaxDurationTicks")
             );
@@ -655,7 +741,9 @@ public record NeuroLinkConfig(
                     ctx.readDouble(obj, "abilities", "projectileTrackingMaxRange", d.projectileTrackingMaxRange, MIN_TRACK_RANGE, MAX_TRACK_RANGE),
                     ctx.readDouble(obj, "abilities", "projectileTrackingConeHalfAngle", d.projectileTrackingConeHalfAngle, MIN_CONE_ANGLE, MAX_CONE_ANGLE),
                     ctx.readDouble(obj, "abilities", "stealthMaxRange", d.stealthMaxRange, MIN_STEALTH_RANGE, MAX_STEALTH_RANGE),
-                    ctx.readInt(obj, "abilities", "stealthCooldownTicks", d.stealthCooldownTicks, MIN_STEALTH_COOLDOWN_TICKS, MAX_STEALTH_COOLDOWN_TICKS)
+                    ctx.readInt(obj, "abilities", "stealthCooldownTicks", d.stealthCooldownTicks, MIN_STEALTH_COOLDOWN_TICKS, MAX_STEALTH_COOLDOWN_TICKS),
+                    ctx.readDouble(obj, "abilities", "dangerScanRadius", d.dangerScanRadius, MIN_DANGER_SCAN_RADIUS, MAX_DANGER_SCAN_RADIUS),
+                    ctx.readInt(obj, "abilities", "dangerScanCooldownTicks", d.dangerScanCooldownTicks, MIN_DANGER_SCAN_COOLDOWN_TICKS, MAX_DANGER_SCAN_COOLDOWN_TICKS)
             );
         }
     }

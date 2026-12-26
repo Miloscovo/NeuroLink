@@ -42,6 +42,7 @@ public final class ModSounds {
     private static final String PATH_PROJECTILE_LOCK_CYCLE = "projectile.lock_cycle";
     private static final String PATH_PROJECTILE_LAUNCH_LOCK = "projectile.launch_lock";
     private static final String PATH_DANGER_WARNING = "danger.warning";
+    private static final String PATH_DANGER_SCAN_PULSE = "danger.scan_pulse";
     private static final String PATH_VITAL_SCAN_COMPLETE = "vital_scan.complete";
     private static final String PATH_INTERFACE_EQUIP = "interface.equip";
     private static final String PATH_CHARGER_FULL = "charger.full";
@@ -72,6 +73,7 @@ public final class ModSounds {
             PATH_PROJECTILE_LOCK_CYCLE,
             PATH_PROJECTILE_LAUNCH_LOCK,
             PATH_DANGER_WARNING,
+            PATH_DANGER_SCAN_PULSE,
             PATH_VITAL_SCAN_COMPLETE,
             PATH_INTERFACE_EQUIP,
             PATH_CHARGER_FULL,
@@ -104,6 +106,7 @@ public final class ModSounds {
     public static Supplier<SoundEvent> PROJECTILE_LOCK_CYCLE;
     public static Supplier<SoundEvent> PROJECTILE_LAUNCH_LOCK;
     public static Supplier<SoundEvent> DANGER_WARNING;
+    public static Supplier<SoundEvent> DANGER_SCAN_PULSE;
     public static Supplier<SoundEvent> VITAL_SCAN_COMPLETE;
     public static Supplier<SoundEvent> INTERFACE_EQUIP;
     public static Supplier<SoundEvent> CHARGER_FULL;
@@ -151,6 +154,7 @@ public final class ModSounds {
         PROJECTILE_LOCK_CYCLE = registerEvent(registrar, PATH_PROJECTILE_LOCK_CYCLE);
         PROJECTILE_LAUNCH_LOCK = registerEvent(registrar, PATH_PROJECTILE_LAUNCH_LOCK);
         DANGER_WARNING = registerEvent(registrar, PATH_DANGER_WARNING);
+        DANGER_SCAN_PULSE = registerEvent(registrar, PATH_DANGER_SCAN_PULSE);
         VITAL_SCAN_COMPLETE = registerEvent(registrar, PATH_VITAL_SCAN_COMPLETE);
         INTERFACE_EQUIP = registerEvent(registrar, PATH_INTERFACE_EQUIP);
         CHARGER_FULL = registerEvent(registrar, PATH_CHARGER_FULL);

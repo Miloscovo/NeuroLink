@@ -112,6 +112,8 @@ public final class ConfigCategoryBuilder {
                         () -> draft.telekineticHoverCost, v -> draft.telekineticHoverCost = v, onStateChange);
                 addIntField(rows, "telekinetic_action_cost", EnergyConfig.MIN_COST, EnergyConfig.MAX_COST, defE.telekineticActionCost(),
                         () -> draft.telekineticActionCost, v -> draft.telekineticActionCost = v, onStateChange);
+                addIntSlider(rows, "danger_scan_cost", EnergyConfig.MIN_DANGER_SCAN_COST, EnergyConfig.MAX_DANGER_SCAN_COST, defE.dangerScanCost(), " NL",
+                        () -> draft.dangerScanCost, v -> draft.dangerScanCost = v, onStateChange);
 
                 addSection(rows, "energy_stealth");
                 addIntField(rows, "stealth_start_cost", EnergyConfig.MIN_STEALTH_START_COST, EnergyConfig.MAX_STEALTH_START_COST, defE.stealthStartCost(),
@@ -180,6 +182,14 @@ public final class ConfigCategoryBuilder {
                 addTicksSecondsSlider(rows, "stealth_cooldown_ticks",
                         AbilitiesConfig.MIN_STEALTH_COOLDOWN_TICKS, AbilitiesConfig.MAX_STEALTH_COOLDOWN_TICKS, defA.stealthCooldownTicks(),
                         () -> draft.stealthCooldownTicks, v -> draft.stealthCooldownTicks = v, onStateChange);
+
+                addSection(rows, "abilities_danger_scan");
+                addDoubleSlider(rows, "danger_scan_radius", AbilitiesConfig.MIN_DANGER_SCAN_RADIUS, AbilitiesConfig.MAX_DANGER_SCAN_RADIUS, 1.0, defA.dangerScanRadius(),
+                        v -> ConfigOptionRows.formatDouble(v) + "m",
+                        () -> draft.dangerScanRadius, v -> draft.dangerScanRadius = v, onStateChange);
+                addTicksSecondsSlider(rows, "danger_scan_cooldown_ticks",
+                        AbilitiesConfig.MIN_DANGER_SCAN_COOLDOWN_TICKS, AbilitiesConfig.MAX_DANGER_SCAN_COOLDOWN_TICKS, defA.dangerScanCooldownTicks(),
+                        () -> draft.dangerScanCooldownTicks, v -> draft.dangerScanCooldownTicks = v, onStateChange);
             }
             case CLIENT -> {
                 addSection(rows, "client_hud");
@@ -328,6 +338,7 @@ public final class ConfigCategoryBuilder {
         public double projectionEnergyMultiplier;
         public int stealthStartCost;
         public int stealthCostPerSecond;
+        public int dangerScanCost;
         public Map<String, Integer> chargerFuels = new LinkedHashMap<>(EnergyConfig.DEFAULT_CHARGER_FUELS);
 
         public double naturalDecayPerSecond;
@@ -345,6 +356,8 @@ public final class ConfigCategoryBuilder {
         public double projectileTrackingConeHalfAngle;
         public double stealthMaxRange;
         public int stealthCooldownTicks;
+        public double dangerScanRadius;
+        public int dangerScanCooldownTicks;
 
         public boolean enableArHud;
         public double hudOpacity;
@@ -373,6 +386,7 @@ public final class ConfigCategoryBuilder {
             d.projectionEnergyMultiplier = gameplay.energy().projectionEnergyMultiplier();
             d.stealthStartCost = gameplay.energy().stealthStartCost();
             d.stealthCostPerSecond = gameplay.energy().stealthCostPerSecond();
+            d.dangerScanCost = gameplay.energy().dangerScanCost();
             d.chargerFuels = new LinkedHashMap<>(gameplay.energy().chargerFuels());
 
             d.naturalDecayPerSecond = gameplay.overload().naturalDecayPerSecond();
@@ -390,6 +404,8 @@ public final class ConfigCategoryBuilder {
             d.projectileTrackingConeHalfAngle = gameplay.abilities().projectileTrackingConeHalfAngle();
             d.stealthMaxRange = gameplay.abilities().stealthMaxRange();
             d.stealthCooldownTicks = gameplay.abilities().stealthCooldownTicks();
+            d.dangerScanRadius = gameplay.abilities().dangerScanRadius();
+            d.dangerScanCooldownTicks = gameplay.abilities().dangerScanCooldownTicks();
 
             d.enableArHud = clientCfg.enableArHud();
             d.hudOpacity = clientCfg.hudOpacity();
@@ -431,6 +447,7 @@ public final class ConfigCategoryBuilder {
                         || telekineticActionCost != other.telekineticActionCost
                         || stealthStartCost != other.stealthStartCost
                         || stealthCostPerSecond != other.stealthCostPerSecond
+                        || dangerScanCost != other.dangerScanCost
                         || !chargerFuels.equals(other.chargerFuels);
                 case OVERLOAD -> diff(naturalDecayPerSecond, other.naturalDecayPerSecond)
                         || diff(damageOverloadMultiplier, other.damageOverloadMultiplier)
@@ -445,7 +462,9 @@ public final class ConfigCategoryBuilder {
                         || diff(projectileTrackingMaxRange, other.projectileTrackingMaxRange)
                         || diff(projectileTrackingConeHalfAngle, other.projectileTrackingConeHalfAngle)
                         || diff(stealthMaxRange, other.stealthMaxRange)
-                        || stealthCooldownTicks != other.stealthCooldownTicks;
+                        || stealthCooldownTicks != other.stealthCooldownTicks
+                        || diff(dangerScanRadius, other.dangerScanRadius)
+                        || dangerScanCooldownTicks != other.dangerScanCooldownTicks;
                 case CLIENT -> enableArHud != other.enableArHud
                         || diff(hudOpacity, other.hudOpacity)
                         || showCrosshairActionCards != other.showCrosshairActionCards
@@ -502,6 +521,7 @@ public final class ConfigCategoryBuilder {
             projectionEnergyMultiplier = other.projectionEnergyMultiplier;
             stealthStartCost = other.stealthStartCost;
             stealthCostPerSecond = other.stealthCostPerSecond;
+            dangerScanCost = other.dangerScanCost;
             chargerFuels = new LinkedHashMap<>(other.chargerFuels);
 
             naturalDecayPerSecond = other.naturalDecayPerSecond;
@@ -519,6 +539,8 @@ public final class ConfigCategoryBuilder {
             projectileTrackingConeHalfAngle = other.projectileTrackingConeHalfAngle;
             stealthMaxRange = other.stealthMaxRange;
             stealthCooldownTicks = other.stealthCooldownTicks;
+            dangerScanRadius = other.dangerScanRadius;
+            dangerScanCooldownTicks = other.dangerScanCooldownTicks;
         }
 
         public ClientConfig toClientConfig() {
@@ -545,6 +567,7 @@ public final class ConfigCategoryBuilder {
                             telekineticHoverCost, telekineticActionCost,
                             projectionEnergyMultiplier,
                             stealthStartCost, stealthCostPerSecond,
+                            dangerScanCost,
                             chargerFuels
                     ),
                     new OverloadConfig(
@@ -556,7 +579,8 @@ public final class ConfigCategoryBuilder {
                             telekineticWorkT1Range, telekineticWorkT2Range, telekineticWorkT3Range,
                             remoteInteractMaxRange, remoteInteractMaxBindings,
                             projectileTrackingMaxRange, projectileTrackingConeHalfAngle,
-                            stealthMaxRange, stealthCooldownTicks
+                            stealthMaxRange, stealthCooldownTicks,
+                            dangerScanRadius, dangerScanCooldownTicks
                     ),
                     toClientConfig()
             );

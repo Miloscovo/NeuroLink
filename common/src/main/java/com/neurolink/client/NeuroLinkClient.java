@@ -32,6 +32,7 @@ public final class NeuroLinkClient {
     private static KeyMapping activeAbilityKey;
     private static KeyMapping openRemoteTerminalKey;
     private static KeyMapping consciousnessStealthKey;
+    private static KeyMapping dangerScanKey;
     private static boolean openConfigScreenNextTick = false;
 
     private NeuroLinkClient() {
@@ -66,10 +67,17 @@ public final class NeuroLinkClient {
                 GLFW.GLFW_KEY_X,
                 "key.categories.neurolink"
         );
+        dangerScanKey = new KeyMapping(
+                "key.neurolink.danger_scan",
+                InputConstants.Type.KEYSYM,
+                InputConstants.UNKNOWN.getValue(),
+                "key.categories.neurolink"
+        );
         registrar.accept(openGuiKey);
         registrar.accept(activeAbilityKey);
         registrar.accept(openRemoteTerminalKey);
         registrar.accept(consciousnessStealthKey);
+        registrar.accept(dangerScanKey);
     }
 
     public static void initCommonClient() {
@@ -141,6 +149,7 @@ public final class NeuroLinkClient {
         ProjectionMobRegistry.clearDatapackProfiles();
         ClientProjectionState.reset();
         ClientStealthState.reset();
+        ClientDangerScanState.reset();
         ClientProjectionTargetHandler.reset();
         ClientProjectileTrackingHandler.reset();
         ClientTelekinesisHandler.reset();
@@ -164,6 +173,20 @@ public final class NeuroLinkClient {
         ClientRemoteInteractHandler.tick(client);
         ClientOperationHandler.tick(client);
         ClientStealthState.tick(client);
+        ClientDangerScanState.tick(client);
+
+        if (dangerScanKey != null) {
+            while (dangerScanKey.consumeClick()) {
+                if (ClientProjectionState.isProjecting() || ClientStealthState.isStealthingOrPlayingBack()
+                        || client.player.isSpectator() || !client.player.isAlive()) {
+                    continue;
+                }
+                var equipped = ModComponents.getPlayerNeural(client.player).getEquippedInterface();
+                if (!equipped.isEmpty() && NeuralInterfaceItem.hasChip(equipped, NeuralChipType.DANGER_WARNING)) {
+                    ClientNetworking.sendDangerScan();
+                }
+            }
+        }
 
         if (consciousnessStealthKey != null) {
             while (consciousnessStealthKey.consumeClick()) {
@@ -217,6 +240,8 @@ public final class NeuroLinkClient {
                 boolean hasTrackingSwitch = ClientProjectileTrackingHandler.canSwitchTargetOnKeyPress();
                 boolean hasInteract = ClientRemoteInteractHandler.hasValidTarget();
                 boolean hasVitalScan = CrosshairArRenderer.canTriggerVitalScan(client, equipped);
+                boolean hasDangerWarningChip = !equipped.isEmpty()
+                        && NeuralInterfaceItem.hasChip(equipped, NeuralChipType.DANGER_WARNING);
 
                 var action = NeuralActionPriority.resolveKeyAction(
                         sneaking,
@@ -226,7 +251,8 @@ public final class NeuroLinkClient {
                         aimedMob != null,
                         aimedItem != null,
                         hasInteract,
-                        hasVitalScan
+                        hasVitalScan,
+                        hasDangerWarningChip
                 );
                 switch (action) {
                     case DEPLOY_OR_RECALL_TOOL -> {
@@ -254,6 +280,7 @@ public final class NeuroLinkClient {
                         }
                     }
                     case VITAL_SCAN -> CrosshairArRenderer.triggerVitalScan(client);
+                    case DANGER_PULSE_SCAN -> ClientNetworking.sendDangerScan();
                     case NONE -> {
                     }
                 }
@@ -276,6 +303,10 @@ public final class NeuroLinkClient {
 
     public static KeyMapping getConsciousnessStealthKey() {
         return consciousnessStealthKey;
+    }
+
+    public static KeyMapping getDangerScanKey() {
+        return dangerScanKey;
     }
 
     public static String getKeyLabel(KeyMapping key, String fallback) {

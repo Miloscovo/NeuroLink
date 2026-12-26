@@ -188,6 +188,15 @@
       }
     ]
   },
+  "danger.scan_pulse": {
+    "subtitle": "subtitles.neurolink.danger.scan_pulse",
+    "sounds": [
+      {
+        "name": "minecraft:block.conduit.activate",
+        "type": "event"
+      }
+    ]
+  },
   "vital_scan.complete": {
     "subtitle": "subtitles.neurolink.vital_scan.complete",
     "sounds": [

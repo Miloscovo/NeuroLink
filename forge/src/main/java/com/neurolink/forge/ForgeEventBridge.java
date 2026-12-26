@@ -6,6 +6,7 @@ import com.neurolink.command.NeuroLinkCommands;
 import com.neurolink.forge.capability.ForgeNeuralCapabilities;
 import com.neurolink.forge.network.ForgeNetwork;
 import com.neurolink.logic.ConsciousnessStealthManager;
+import com.neurolink.logic.DangerScanManager;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.logic.ProjectileTrackingManager;
 import com.neurolink.logic.ProjectionProfileReloader;
@@ -95,6 +96,7 @@ public final class ForgeEventBridge {
         forgeBus.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player && player.getServer() != null) {
                 ConsciousnessStealthManager.onPlayerDisconnect(player);
+                DangerScanManager.onPlayerDisconnect(player);
                 NeuralProjectionManager.onPlayerDisconnect(player);
                 TelekinesisPullManager.onPlayerDisconnect(player, player.getServer());
                 TelekineticOperationManager.onPlayerDisconnect(player);
@@ -106,6 +108,7 @@ public final class ForgeEventBridge {
         forgeBus.addListener((ServerStoppingEvent event) -> {
             var server = event.getServer();
             ConsciousnessStealthManager.onServerStopping(server);
+            DangerScanManager.onServerStopping(server);
             NeuralProjectionManager.onServerStopping(server);
             TelekinesisPullManager.onServerStopping(server);
             TelekineticOperationManager.onServerStopping(server);

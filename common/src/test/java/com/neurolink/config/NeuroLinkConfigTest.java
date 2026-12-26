@@ -43,6 +43,7 @@ class NeuroLinkConfigTest {
         assertEquals(1.0, def.energy().projectionEnergyMultiplier(), 1e-6);
         assertEquals(25, def.energy().stealthStartCost());
         assertEquals(12, def.energy().stealthCostPerSecond());
+        assertEquals(3, def.energy().dangerScanCost());
         assertEquals(100, def.energy().chargerFuels().get("minecraft:redstone"));
         assertEquals(150, def.energy().chargerFuels().get("minecraft:amethyst_shard"));
         assertEquals(900, def.energy().chargerFuels().get("minecraft:redstone_block"));
@@ -66,6 +67,8 @@ class NeuroLinkConfigTest {
         assertEquals(45.0, def.abilities().projectileTrackingConeHalfAngle(), 1e-6);
         assertEquals(64.0, def.abilities().stealthMaxRange(), 1e-6);
         assertEquals(200, def.abilities().stealthCooldownTicks());
+        assertEquals(24.0, def.abilities().dangerScanRadius(), 1e-6);
+        assertEquals(200, def.abilities().dangerScanCooldownTicks());
 
         assertTrue(def.client().enableArHud());
         assertEquals(1.0, def.client().hudOpacity(), 1e-6);
@@ -93,8 +96,11 @@ class NeuroLinkConfigTest {
         assertEquals(10, parsed.config().energy().remotePullCost());
         assertEquals(25, parsed.config().energy().stealthStartCost());
         assertEquals(12, parsed.config().energy().stealthCostPerSecond());
+        assertEquals(3, parsed.config().energy().dangerScanCost());
         assertEquals(64.0, parsed.config().abilities().stealthMaxRange(), 1e-6);
         assertEquals(200, parsed.config().abilities().stealthCooldownTicks());
+        assertEquals(24.0, parsed.config().abilities().dangerScanRadius(), 1e-6);
+        assertEquals(200, parsed.config().abilities().dangerScanCooldownTicks());
         assertEquals(NeuroLinkConfig.EnergyConfig.DEFAULT_CHARGER_FUELS, parsed.config().energy().chargerFuels());
         assertEquals(1000, parsed.config().interfaces().t1MaxEnergy());
         assertEquals(0.6, parsed.config().client().hudOpacity(), 1e-6);
@@ -117,7 +123,8 @@ class NeuroLinkConfigTest {
                     "energyCostMultiplier": 99.0,
                     "remotePullCost": "bad_value",
                     "stealthStartCost": 9999,
-                    "stealthCostPerSecond": -10
+                    "stealthCostPerSecond": -10,
+                    "dangerScanCost": 99
                   },
                   "overload": {
                     "naturalDecayPerSecond": 0.0,
@@ -127,7 +134,9 @@ class NeuroLinkConfigTest {
                     "remoteInteractMaxBindings": 99,
                     "projectileTrackingMaxRange": 100.0,
                     "stealthMaxRange": 999.0,
-                    "stealthCooldownTicks": 5000
+                    "stealthCooldownTicks": 5000,
+                    "dangerScanRadius": 100.0,
+                    "dangerScanCooldownTicks": 5
                   },
                   "client": {
                     "enableArHud": "not_a_boolean",
@@ -152,6 +161,7 @@ class NeuroLinkConfigTest {
         assertEquals(10, cfg.energy().remotePullCost());
         assertEquals(NeuroLinkConfig.EnergyConfig.MAX_STEALTH_START_COST, cfg.energy().stealthStartCost());
         assertEquals(NeuroLinkConfig.EnergyConfig.MIN_STEALTH_PER_SEC_COST, cfg.energy().stealthCostPerSecond());
+        assertEquals(NeuroLinkConfig.EnergyConfig.MAX_DANGER_SCAN_COST, cfg.energy().dangerScanCost());
 
         assertEquals(NeuroLinkConfig.OverloadConfig.MIN_DECAY, cfg.overload().naturalDecayPerSecond(), 1e-6);
         assertEquals(NeuroLinkConfig.OverloadConfig.MIN_DAMAGE_MULT, cfg.overload().damageOverloadMultiplier(), 1e-6);
@@ -161,6 +171,8 @@ class NeuroLinkConfigTest {
         assertEquals(116.0, cfg.abilities().projectileFlightMaxRange(), 1e-6);
         assertEquals(NeuroLinkConfig.AbilitiesConfig.MAX_STEALTH_RANGE, cfg.abilities().stealthMaxRange(), 1e-6);
         assertEquals(NeuroLinkConfig.AbilitiesConfig.MAX_STEALTH_COOLDOWN_TICKS, cfg.abilities().stealthCooldownTicks());
+        assertEquals(NeuroLinkConfig.AbilitiesConfig.MAX_DANGER_SCAN_RADIUS, cfg.abilities().dangerScanRadius(), 1e-6);
+        assertEquals(NeuroLinkConfig.AbilitiesConfig.MIN_DANGER_SCAN_COOLDOWN_TICKS, cfg.abilities().dangerScanCooldownTicks());
 
         assertTrue(cfg.client().enableArHud());
         assertEquals(NeuroLinkConfig.ClientConfig.MIN_OPACITY, cfg.client().hudOpacity(), 1e-6);
@@ -211,9 +223,9 @@ class NeuroLinkConfigTest {
         customFuels.put("custom:energy_cell", 750);
         NeuroLinkConfig serverSource = new NeuroLinkConfig(
                 new NeuroLinkConfig.InterfacesConfig(2000, 5000, 9000, 32, 64, 128, 4000, 3),
-                new NeuroLinkConfig.EnergyConfig(2.0, 15, 12, 30, 6, 10, 1.5, 40, 18, customFuels),
+                new NeuroLinkConfig.EnergyConfig(2.0, 15, 12, 30, 6, 10, 1.5, 40, 18, 7, customFuels),
                 new NeuroLinkConfig.OverloadConfig(5.0, 2.5, 5.0, 20.0),
-                new NeuroLinkConfig.AbilitiesConfig(32.0, 20.0, 28.0, 36.0, 32.0, 10, 72.0, 60.0, 48.0, 240),
+                new NeuroLinkConfig.AbilitiesConfig(32.0, 20.0, 28.0, 36.0, 32.0, 10, 72.0, 60.0, 48.0, 240, 32.0, 140),
                 new NeuroLinkConfig.ClientConfig(true, 1.0, true)
         );
         NeuroLinkConfig.ServerSyncSnapshot expectedSync = serverSource.toServerSyncSnapshot();
@@ -231,8 +243,11 @@ class NeuroLinkConfigTest {
             assertEquals(10, NeuroLinkConfigManager.getActive().abilities().remoteInteractMaxBindings());
             assertEquals(40, NeuroLinkConfigManager.getActive().energy().stealthStartCost());
             assertEquals(18, NeuroLinkConfigManager.getActive().energy().stealthCostPerSecond());
+            assertEquals(7, NeuroLinkConfigManager.getActive().energy().dangerScanCost());
             assertEquals(48.0, NeuroLinkConfigManager.getActive().abilities().stealthMaxRange(), 1e-6);
             assertEquals(240, NeuroLinkConfigManager.getActive().abilities().stealthCooldownTicks());
+            assertEquals(32.0, NeuroLinkConfigManager.getActive().abilities().dangerScanRadius(), 1e-6);
+            assertEquals(140, NeuroLinkConfigManager.getActive().abilities().dangerScanCooldownTicks());
             assertEquals(customFuels, NeuroLinkConfigManager.getActive().energy().chargerFuels());
             assertEquals(List.copyOf(customFuels.keySet()), List.copyOf(decoded.energy().chargerFuels().keySet()));
             // Client section must remain driven by local preferences while server sync is active

@@ -4,6 +4,7 @@ import com.neurolink.client.ClientProjectionState;
 import com.neurolink.client.ClientStealthState;
 import com.neurolink.client.NeuroLinkClient;
 import com.neurolink.client.hud.NeuralHudOverlay;
+import com.neurolink.client.render.DangerScanPulseRenderer;
 import com.neurolink.client.render.NeuralBodyEntityRenderer;
 import com.neurolink.client.render.NeuralChargerBlockEntityRenderer;
 import com.neurolink.client.render.NeuralInterfaceFeatureRenderer;
@@ -143,6 +144,9 @@ public final class ForgeClientInit {
             );
             ProjectileTrackingReticleRenderer.render(
                     mc.level, event.getPoseStack(), bufferSource, event.getCamera(), event.getProjectionMatrix(), event.getPartialTick()
+            );
+            DangerScanPulseRenderer.render(
+                    mc.level, event.getPoseStack(), bufferSource, event.getCamera(), event.getPartialTick()
             );
             bufferSource.endBatch();
         });

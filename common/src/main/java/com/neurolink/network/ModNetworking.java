@@ -7,6 +7,9 @@ import com.neurolink.config.NeuroLinkConfig;
 import com.neurolink.logic.ConsciousnessStealthManager;
 import com.neurolink.logic.ConsciousnessStealthRules.HazardKind;
 import com.neurolink.logic.ConsciousnessStealthRules.HazardMarker;
+import com.neurolink.logic.DangerScanManager;
+import com.neurolink.logic.DangerScanManager.ScannedTarget;
+import com.neurolink.logic.DangerScanRules;
 import com.neurolink.logic.DatapackProjectionProfile;
 import com.neurolink.logic.DatapackProjectionProfile.CustomProfileEntry;
 import com.neurolink.logic.MobControlExecutor;
@@ -38,7 +41,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 
 /**
- * Defines all 14 C2S and 11 S2C networking channels, payload codecs, and server dispatch handlers.
+ * Defines all 15 C2S and 12 S2C networking channels, payload codecs, and server dispatch handlers.
  */
 public final class ModNetworking {
     @FunctionalInterface
@@ -60,6 +63,7 @@ public final class ModNetworking {
     public static final ResourceLocation CONTROL_INPUT_C2S = new ResourceLocation(NeuroLinkMod.MOD_ID, "control_input");
     public static final ResourceLocation VITAL_SCAN_C2S = new ResourceLocation(NeuroLinkMod.MOD_ID, "vital_scan");
     public static final ResourceLocation TOGGLE_STEALTH_C2S = new ResourceLocation(NeuroLinkMod.MOD_ID, "toggle_stealth");
+    public static final ResourceLocation DANGER_SCAN_C2S = new ResourceLocation(NeuroLinkMod.MOD_ID, "danger_scan");
 
     public static final ResourceLocation PROJECTION_STATE_S2C = new ResourceLocation(NeuroLinkMod.MOD_ID, "projection_state");
     public static final ResourceLocation PROJECTION_TELEMETRY_S2C = new ResourceLocation(NeuroLinkMod.MOD_ID, "projection_telemetry");
@@ -72,6 +76,7 @@ public final class ModNetworking {
     public static final ResourceLocation VITAL_SCAN_S2C = new ResourceLocation(NeuroLinkMod.MOD_ID, "vital_scan_result");
     public static final ResourceLocation STEALTH_STATE_S2C = new ResourceLocation(NeuroLinkMod.MOD_ID, "stealth_state");
     public static final ResourceLocation STEALTH_HAZARD_S2C = new ResourceLocation(NeuroLinkMod.MOD_ID, "stealth_hazard");
+    public static final ResourceLocation DANGER_SCAN_PULSE_S2C = new ResourceLocation(NeuroLinkMod.MOD_ID, "danger_scan_pulse");
 
     private ModNetworking() {
     }
@@ -173,6 +178,10 @@ public final class ModNetworking {
 
         map.put(TOGGLE_STEALTH_C2S, (server, player, buf) ->
                 server.execute(() -> ConsciousnessStealthManager.toggleStealth(player))
+        );
+
+        map.put(DANGER_SCAN_C2S, (server, player, buf) ->
+                server.execute(() -> DangerScanManager.tryTriggerScan(player))
         );
 
         return Map.copyOf(map);
@@ -344,6 +353,39 @@ public final class ModNetworking {
             }
         }
         return result;
+    }
+
+    public static void sendDangerScanPulse(
+            ServerPlayer player,
+            double originX,
+            double originY,
+            double originZ,
+            float maxRadius,
+            int waveDurationMs,
+            int outlineDurationMs,
+            int cooldownTicks,
+            List<ScannedTarget> targets
+    ) {
+        if (player == null) {
+            return;
+        }
+        List<ScannedTarget> safeTargets = targets != null ? targets : List.of();
+        int count = Math.min(safeTargets.size(), DangerScanRules.MAX_TARGETS);
+        Services.NETWORK.sendToPlayer(player, DANGER_SCAN_PULSE_S2C, buf -> {
+            buf.writeDouble(originX);
+            buf.writeDouble(originY);
+            buf.writeDouble(originZ);
+            buf.writeFloat(maxRadius);
+            buf.writeInt(waveDurationMs);
+            buf.writeInt(outlineDurationMs);
+            buf.writeInt(cooldownTicks);
+            buf.writeInt(count);
+            for (int i = 0; i < count; i++) {
+                ScannedTarget t = safeTargets.get(i);
+                buf.writeInt(t.entityId());
+                buf.writeFloat(t.distance());
+            }
+        });
     }
 
     public static void writeVitalScanPayload(FriendlyByteBuf buf, ScanPayload payload) {

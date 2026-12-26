@@ -1,6 +1,8 @@
 package com.neurolink.client.hud;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.neurolink.client.ClientDangerScanState;
+import com.neurolink.client.ClientDangerScanState.ScanStatus;
 import com.neurolink.client.ClientProjectionState;
 import com.neurolink.item.NeuralInterfaceItem;
 import com.neurolink.logic.DangerWarningRules;
@@ -65,6 +67,7 @@ public final class DangerWarningHudRenderer {
     private static final float CRITICAL_HALF_SPAN_DEG = 17.0f;
     private static final float ENV_TEXT_SCALE = 0.78f;
     private static final int ENV_OFFSET_Y = 48;
+    private static final int SCAN_STATUS_OFFSET_Y_BELOW_ENV = 64;
     private static final int COLOR_BACKING = 0x99071218;
     private static final float ALERT_SOUND_PITCH = 1.35f;
     private static final float ALERT_SOUND_VOLUME = 0.28f;
@@ -111,12 +114,18 @@ public final class DangerWarningHudRenderer {
                 client.player.isSpectator(),
                 ClientProjectionState.isProjecting()
         );
+        long now = System.currentTimeMillis();
+        int cx = width / 2;
+        int cy = height / 2;
+        boolean canShowScanStatus = hasInterface && hasChip && !client.player.isSpectator() && !ClientProjectionState.isProjecting();
         if (!active) {
             reset();
+            if (canShowScanStatus) {
+                renderScanStatusPill(context, tr, cx, cy, width, height, ENV_OFFSET_Y, now);
+            }
             return;
         }
 
-        long now = System.currentTimeMillis();
         if (lastScanMs == 0L || (now - lastScanMs) >= SCAN_INTERVAL_MS) {
             lastScanMs = now;
             scanWorld(client.level, client.player);
@@ -152,15 +161,15 @@ public final class DangerWarningHudRenderer {
             ));
         }
 
-        int cx = width / 2;
-        int cy = height / 2;
-
         for (AggregatedArc arc : arcs) {
             drawThreatArc(context, cx, cy, arc, now);
         }
 
         if (cachedHazard != EnvironmentalHazard.NONE) {
             renderEnvironmentalPill(context, tr, cx, cy, width, height, cachedHazard, now);
+            renderScanStatusPill(context, tr, cx, cy, width, height, SCAN_STATUS_OFFSET_Y_BELOW_ENV, now);
+        } else {
+            renderScanStatusPill(context, tr, cx, cy, width, height, ENV_OFFSET_Y, now);
         }
     }
 
@@ -472,6 +481,49 @@ public final class DangerWarningHudRenderer {
         int fillCol = ArDrawHelper.withAlpha(ArDrawHelper.COLOR_BG_DEEP, 0.72f * pulse);
         int borderCol = ArDrawHelper.withAlpha(accent, 0.90f * pulse);
         int textCol = ArDrawHelper.withAlpha(accent, Mth.clamp(pulse + 0.1f, 0.0f, 1.0f));
+
+        ArDrawHelper.drawPixelChamferedPanel(context, panelX, panelY, panelW, panelH, 2, 2, 2, 2, fillCol, borderCol);
+        ArDrawHelper.drawScaledText(context, tr, label, panelX + (panelW - tw) * 0.5f, panelY + 3.0f, ENV_TEXT_SCALE, textCol);
+    }
+
+    private static void renderScanStatusPill(
+            GuiGraphics context,
+            Font tr,
+            int cx,
+            int cy,
+            int width,
+            int height,
+            int offsetY,
+            long now
+    ) {
+        ScanStatus status = ClientDangerScanState.getStatusDisplay(now);
+        if (status == null || status.alpha() <= 0.02f) {
+            return;
+        }
+        int accent;
+        Component label;
+        float pulse = status.alpha();
+        if (status.scanning()) {
+            accent = ArDrawHelper.COLOR_CYAN;
+            pulse = 0.72f + 0.28f * (float) (0.5 + 0.5 * Math.sin(now / 110.0));
+            label = Component.translatable("hud.neurolink.danger_scan_scanning");
+        } else if (status.detectedCount() > 0) {
+            accent = ArDrawHelper.COLOR_RED_ALERT;
+            label = Component.translatable("hud.neurolink.danger_scan_found", status.detectedCount());
+        } else {
+            accent = ArDrawHelper.COLOR_CYAN;
+            label = Component.translatable("hud.neurolink.danger_scan_clear");
+        }
+
+        int tw = Math.round(tr.width(label) * ENV_TEXT_SCALE);
+        int panelW = Math.max(64, tw + 12);
+        int panelH = 12;
+        int panelX = Mth.clamp(cx - panelW / 2, 4, Math.max(4, width - panelW - 4));
+        int panelY = Math.min(height - panelH - 4, cy + offsetY);
+
+        int fillCol = ArDrawHelper.withAlpha(ArDrawHelper.COLOR_BG_DEEP, 0.72f * pulse);
+        int borderCol = ArDrawHelper.withAlpha(accent, 0.86f * pulse);
+        int textCol = ArDrawHelper.withAlpha(accent, Mth.clamp(pulse + 0.08f, 0.0f, 1.0f));
 
         ArDrawHelper.drawPixelChamferedPanel(context, panelX, panelY, panelW, panelH, 2, 2, 2, 2, fillCol, borderCol);
         ArDrawHelper.drawScaledText(context, tr, label, panelX + (panelW - tw) * 0.5f, panelY + 3.0f, ENV_TEXT_SCALE, textCol);

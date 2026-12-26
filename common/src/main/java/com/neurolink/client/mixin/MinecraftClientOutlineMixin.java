@@ -1,5 +1,6 @@
 package com.neurolink.client.mixin;
 
+import com.neurolink.client.ClientDangerScanState;
 import com.neurolink.client.ClientOperationHandler;
 import com.neurolink.client.ClientProjectionTargetHandler;
 import com.neurolink.client.ClientStealthState;
@@ -21,7 +22,8 @@ public abstract class MinecraftClientOutlineMixin {
         if (ClientTelekinesisHandler.isAimedEntity(entity)
                 || ClientOperationHandler.isHighlightedTool(entity)
                 || ClientProjectionTargetHandler.isHighlightedTarget(entity)
-                || ClientStealthState.isSpottedHostileOutlined(entity)) {
+                || ClientStealthState.isSpottedHostileOutlined(entity)
+                || ClientDangerScanState.isScannedHostileOutlined(entity)) {
             cir.setReturnValue(true);
         }
     }

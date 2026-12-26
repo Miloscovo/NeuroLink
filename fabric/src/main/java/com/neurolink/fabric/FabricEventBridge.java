@@ -4,6 +4,7 @@ import com.neurolink.NeuroLinkMod;
 import com.neurolink.block.NeuralChargerBlock;
 import com.neurolink.command.NeuroLinkCommands;
 import com.neurolink.logic.ConsciousnessStealthManager;
+import com.neurolink.logic.DangerScanManager;
 import com.neurolink.logic.NeuralProjectionManager;
 import com.neurolink.logic.ProjectileTrackingManager;
 import com.neurolink.logic.ProjectionProfileReloader;
@@ -79,6 +80,7 @@ public final class FabricEventBridge {
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             ConsciousnessStealthManager.onPlayerDisconnect(handler.player);
+            DangerScanManager.onPlayerDisconnect(handler.player);
             NeuralProjectionManager.onPlayerDisconnect(handler.player);
             TelekinesisPullManager.onPlayerDisconnect(handler.player, server);
             TelekineticOperationManager.onPlayerDisconnect(handler.player);
@@ -88,6 +90,7 @@ public final class FabricEventBridge {
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             ConsciousnessStealthManager.onServerStopping(server);
+            DangerScanManager.onServerStopping(server);
             NeuralProjectionManager.onServerStopping(server);
             TelekinesisPullManager.onServerStopping(server);
             TelekineticOperationManager.onServerStopping(server);

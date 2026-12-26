@@ -3,6 +3,7 @@ package com.neurolink.fabric.client;
 import com.neurolink.client.ClientNetworking;
 import com.neurolink.client.NeuroLinkClient;
 import com.neurolink.client.hud.NeuralHudOverlay;
+import com.neurolink.client.render.DangerScanPulseRenderer;
 import com.neurolink.client.render.NeuralBodyEntityRenderer;
 import com.neurolink.client.render.NeuralChargerBlockEntityRenderer;
 import com.neurolink.client.render.NeuralInterfaceFeatureRenderer;
@@ -73,6 +74,9 @@ public final class NeuroLinkFabricClient implements ClientModInitializer {
             );
             ProjectileTrackingReticleRenderer.render(
                     ctx.world(), ctx.matrixStack(), ctx.consumers(), ctx.camera(), ctx.projectionMatrix(), ctx.tickDelta()
+            );
+            DangerScanPulseRenderer.render(
+                    ctx.world(), ctx.matrixStack(), ctx.consumers(), ctx.camera(), ctx.tickDelta()
             );
         });
 
