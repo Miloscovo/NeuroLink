@@ -30,19 +30,14 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -52,11 +47,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * interactions/damage/aggro, detects simulated hazards, and idempotently restores the player.
  */
 public final class ConsciousnessStealthManager {
-    private static final double HOSTILE_SCAN_RANGE = 24.0;
-    private static final double HOSTILE_SCAN_CLOSE_DIST_SQ = 64.0; // 8 blocks
-    private static final double HOSTILE_SCAN_CONE_DOT = 0.35;
-    private static final int MAX_SPOTTED_HOSTILES = 48;
-
     private static final class StealthSession {
         final ResourceKey<Level> worldKey;
         final ChunkPos chunkPos;
@@ -69,7 +59,6 @@ public final class ConsciousnessStealthManager {
         boolean wasOnGround = true;
         int tickCounter = 0;
         final List<HazardMarker> reportedHazards = new ArrayList<>();
-        final Set<Integer> spottedHostileIds = new HashSet<>();
         float lastSentOverload = -1.0f;
 
         StealthSession(
@@ -521,12 +510,11 @@ public final class ConsciousnessStealthManager {
             return;
         }
 
-        // 2. Hostile proximity warning/lethal check & spotted mob memory outline scan
+        // 2. Hostile proximity warning/lethal check
         List<HazardMarker> newHazards = new ArrayList<>();
-        List<Integer> newHostileIds = new ArrayList<>();
-        HazardKind lethalMobHazard = checkHostileHazardsAndScan(world, player, session, newHazards, newHostileIds);
-        if (!newHazards.isEmpty() || !newHostileIds.isEmpty()) {
-            ModNetworking.sendStealthHazards(player, newHazards, newHostileIds);
+        HazardKind lethalMobHazard = checkHostileHazards(world, player, session, newHazards);
+        if (!newHazards.isEmpty()) {
+            ModNetworking.sendStealthHazards(player, newHazards, List.of());
         }
         if (lethalMobHazard != null) {
             stopStealthInternal(player, false, lethalMobHazard);
@@ -571,14 +559,12 @@ public final class ConsciousnessStealthManager {
         }
     }
 
-    private static HazardKind checkHostileHazardsAndScan(
+    private static HazardKind checkHostileHazards(
             ServerLevel world,
             ServerPlayer player,
             StealthSession session,
-            List<HazardMarker> newHazards,
-            List<Integer> newHostileIds
+            List<HazardMarker> newHazards
     ) {
-        Vec3 playerPos = player.position();
         AABB proxBox = player.getBoundingBox().inflate(ConsciousnessStealthRules.WARDEN_MARK_DISTANCE + 0.5);
         for (Mob mob : world.getEntitiesOfClass(Mob.class, proxBox,
                 m -> m.isAlive() && (m instanceof Enemy || m instanceof Warden))) {
@@ -591,45 +577,8 @@ public final class ConsciousnessStealthManager {
                     session.reportedHazards.add(marker);
                     newHazards.add(marker);
                 }
-                if (session.spottedHostileIds.size() < MAX_SPOTTED_HOSTILES && session.spottedHostileIds.add(mob.getId())) {
-                    newHostileIds.add(mob.getId());
-                }
                 if (result.lethal()) {
                     return result.markKind();
-                }
-            }
-        }
-
-        if (session.tickCounter % 4 == 0 && session.spottedHostileIds.size() < MAX_SPOTTED_HOSTILES) {
-            Vec3 eyePos = player.getEyePosition();
-            Vec3 look = player.getViewVector(1.0f).normalize();
-            AABB scanBox = player.getBoundingBox().inflate(HOSTILE_SCAN_RANGE);
-            for (Mob mob : world.getEntitiesOfClass(Mob.class, scanBox,
-                    m -> m.isAlive() && (m instanceof Enemy || m instanceof Warden))) {
-                if (session.spottedHostileIds.contains(mob.getId())) {
-                    continue;
-                }
-                Vec3 center = mob.getBoundingBox().getCenter();
-                double distSq = center.distanceToSqr(eyePos);
-                if (distSq > HOSTILE_SCAN_RANGE * HOSTILE_SCAN_RANGE) {
-                    continue;
-                }
-                if (distSq > HOSTILE_SCAN_CLOSE_DIST_SQ) {
-                    Vec3 toMob = center.subtract(eyePos).normalize();
-                    if (look.dot(toMob) < HOSTILE_SCAN_CONE_DOT) {
-                        continue;
-                    }
-                }
-                BlockHitResult hit = world.clip(new ClipContext(
-                        eyePos, center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player
-                ));
-                if (hit.getType() == HitResult.Type.MISS) {
-                    if (session.spottedHostileIds.add(mob.getId())) {
-                        newHostileIds.add(mob.getId());
-                        if (session.spottedHostileIds.size() >= MAX_SPOTTED_HOSTILES) {
-                            break;
-                        }
-                    }
                 }
             }
         }

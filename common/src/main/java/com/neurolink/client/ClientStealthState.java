@@ -7,18 +7,13 @@ import com.neurolink.logic.ConsciousnessStealthRules.TrailPoint;
 import com.neurolink.logic.ProjectionTransitionMath;
 import com.neurolink.logic.ProjectionTransitionMath.TransitionKind;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * Holds client-side state for the Consciousness Stealth Chip:
- * silent path sampling solely for the 450ms reverse camera playback,
- * and 7-second fading red memory outlines for spotted hostile mobs.
+ * silent path sampling solely for the 450ms reverse camera playback.
  */
 public final class ClientStealthState {
     private static boolean stealthing = false;
@@ -34,7 +29,6 @@ public final class ClientStealthState {
     private static long playbackStartMs = 0L;
 
     private static final List<TrailPoint> TRAIL = new ArrayList<>();
-    private static final Map<Integer, Long> SPOTTED_HOSTILE_EXPIRY_MS = new ConcurrentHashMap<>();
 
     private ClientStealthState() {
     }
@@ -122,42 +116,6 @@ public final class ClientStealthState {
         return ConsciousnessStealthRules.samplePlayback(TRAIL, elapsed, ConsciousnessStealthRules.PLAYBACK_DURATION_MS);
     }
 
-    public static boolean isSpottedHostileOutlined(Entity entity) {
-        if (entity == null || SPOTTED_HOSTILE_EXPIRY_MS.isEmpty()) {
-            return false;
-        }
-        Long expiry = SPOTTED_HOSTILE_EXPIRY_MS.get(entity.getId());
-        if (expiry == null) {
-            return false;
-        }
-        if (stealthing || isPlayingBack()) {
-            return true;
-        }
-        if (System.currentTimeMillis() >= expiry) {
-            SPOTTED_HOSTILE_EXPIRY_MS.remove(entity.getId());
-            return false;
-        }
-        return true;
-    }
-
-    public static int getSpottedHostileOutlineColor(Entity entity) {
-        if (entity == null) {
-            return 0xFF4444;
-        }
-        Long expiry = SPOTTED_HOSTILE_EXPIRY_MS.get(entity.getId());
-        if (expiry == null || stealthing || isPlayingBack()) {
-            return 0xFF5555;
-        }
-        long remaining = Math.max(0L, expiry - System.currentTimeMillis());
-        float fade = ConsciousnessStealthRules.computeOutlineFade(remaining, ConsciousnessStealthRules.ENEMY_OUTLINE_DURATION_MS);
-        float pulse = 0.85f + 0.15f * (float) Math.sin(System.currentTimeMillis() * 0.012);
-        float intensity = Math.max(0.28f, fade * pulse);
-        int r = Math.min(255, Math.round(255 * intensity));
-        int g = Math.min(255, Math.round(88 * intensity));
-        int b = Math.min(255, Math.round(92 * intensity));
-        return (r << 16) | (g << 8) | b;
-    }
-
     public static void onStealthStatePacket(
             boolean nextStealthing,
             Vec3 origin,
@@ -195,24 +153,13 @@ public final class ClientStealthState {
             enterTransitionStartMs = 0L;
             playingBack = true;
             playbackStartMs = System.currentTimeMillis();
-            long outlineExpiry = playbackStartMs
-                    + ConsciousnessStealthRules.PLAYBACK_DURATION_MS
-                    + ConsciousnessStealthRules.ENEMY_OUTLINE_DURATION_MS;
-            SPOTTED_HOSTILE_EXPIRY_MS.replaceAll((id, old) -> outlineExpiry);
         } else {
             reset();
         }
     }
 
-    public static void onHazardPacket(List<HazardMarker> ignoredHazards, List<Integer> hostileIds) {
-        if (hostileIds != null && !hostileIds.isEmpty()) {
-            long expiry = (stealthing || playingBack)
-                    ? Long.MAX_VALUE
-                    : System.currentTimeMillis() + ConsciousnessStealthRules.ENEMY_OUTLINE_DURATION_MS;
-            for (int id : hostileIds) {
-                SPOTTED_HOSTILE_EXPIRY_MS.put(id, expiry);
-            }
-        }
+    public static void onHazardPacket(List<HazardMarker> ignoredHazards, List<Integer> ignoredHostileIds) {
+        // Hostile red outlines are exclusively owned by the Danger Warning Chip.
     }
 
     public static void tick(Minecraft client) {
@@ -239,17 +186,6 @@ public final class ClientStealthState {
             if (System.currentTimeMillis() - playbackStartMs >= ConsciousnessStealthRules.PLAYBACK_DURATION_MS) {
                 finishPlayback();
             }
-            return;
-        }
-
-        long now = System.currentTimeMillis();
-        if (!SPOTTED_HOSTILE_EXPIRY_MS.isEmpty()) {
-            Iterator<Map.Entry<Integer, Long>> it = SPOTTED_HOSTILE_EXPIRY_MS.entrySet().iterator();
-            while (it.hasNext()) {
-                if (now >= it.next().getValue()) {
-                    it.remove();
-                }
-            }
         }
     }
 
@@ -273,12 +209,11 @@ public final class ClientStealthState {
         synchronized (TRAIL) {
             TRAIL.clear();
         }
-        SPOTTED_HOSTILE_EXPIRY_MS.clear();
     }
 
     /**
      * Ends client-side stealth silently when transitioning directly into consciousness projection
-     * without triggering the 450ms reverse playback camera; existing enemy outlines fade normally.
+     * without triggering the 450ms reverse playback camera.
      */
     public static void cancelForProjectionHandoff() {
         stealthing = false;
@@ -289,8 +224,6 @@ public final class ClientStealthState {
         synchronized (TRAIL) {
             TRAIL.clear();
         }
-        long expiry = System.currentTimeMillis() + ConsciousnessStealthRules.ENEMY_OUTLINE_DURATION_MS;
-        SPOTTED_HOSTILE_EXPIRY_MS.replaceAll((id, old) -> expiry);
     }
 
     public static void reset() {

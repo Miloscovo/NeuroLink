@@ -76,7 +76,7 @@
   "tooltip.neurolink.remote_interact_bound_header": "已绑定目标（%s/%s）：",
   "tooltip.neurolink.chip_assault_hijack": "解锁铁傀儡、苦力怕（全状态）及主世界/下界/袭击/深暗之域非 Boss 敌对生物的 4.5 格近身强袭劫持（对准目标按 %s 发起）",
   "tooltip.neurolink.chip_projectile_tracking": "持有弹射武器时自动锁定 48 格内前向 45° 视锥目标，按 [%s] 切换/固定目标，发射制导追踪（20 NL/次）",
-  "tooltip.neurolink.chip_consciousness_stealth": "按 [%s] 将本体留在原地并以全息形态潜行侦察；准心对准生物自动静默生命扫描，近身（4.5 格）右键可接管生物直接投射，并短暂保留敌情红色轮廓",
+  "tooltip.neurolink.chip_consciousness_stealth": "按 [%s] 将本体留在原地并以全息形态潜行侦察；准心对准生物自动静默生命扫描，近身（4.5 格）右键可接管生物直接投射，并在退出或遭遇致命危险时高速回归本体",
 
   "message.neurolink.equipped_interface": "已穿戴：%s",
   "message.neurolink.need_chip_tier": "当前操作需要佩戴 T%s 及以上阶位脑机。",
