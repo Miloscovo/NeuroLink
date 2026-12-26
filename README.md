@@ -17,7 +17,7 @@
   - `危险预警`（T1）：零耗电被动战术雷达（需供电），AR 弧标预警敌对/发怒生物与来袭弹射物，并提示前方岩浆与悬崖落差
   - `轻型链路`（T2）：解锁全系列原版非敌对生物意识投射
   - `远程交互`（T2）：视线远程交互方块，配合神经链路连接器绑定最多 6 个容器/界面方块并在背包「远程终端」分页信号半径内访问
-  - `意识潜行`（T2）：脱离躯体进行侦察并标定危险源与敌对目标，结束后沿轨迹回放归位
+  - `意识潜行`（T3）：脱离躯体进行侦察并标定危险源与敌对目标，结束后沿轨迹回放归位
   - `强袭劫持`（T3）：解锁铁傀儡、苦力怕及主世界/下界/袭击/深暗之域非 Boss 敌对生物意识投射
   - `弹射物追踪`（T3）：手持弹射武器时在 45° 视锥内自动锁定并追踪目标
 - **配套设施与工具**：脑机充能台（支持红石/紫水晶燃料与漏斗自动化）、神经链路连接器（潜行+右键绑定/解绑容器与 GUI 方块，终端支持右键重命名）
@@ -65,8 +65,8 @@
 .\gradlew.bat :forge:build
 
 # 产物路径
-#   fabric/build/libs/neurolink-fabric-1.20.1-1.1.0.jar
-#   forge/build/libs/neurolink-forge-1.20.1-1.1.0.jar
+#   fabric/build/libs/neurolink-fabric-1.20.1-1.1.1.jar
+#   forge/build/libs/neurolink-forge-1.20.1-1.1.1.jar
 
 # 启动开发客户端 / 专用服务器
 .\gradlew.bat :fabric:runClient
@@ -102,7 +102,7 @@
   - `Danger Warning` (T1): Passive zero-drain tactical radar (requires power) with directional AR arcs for hostile/angered mobs and incoming projectiles, plus ahead lava and cliff drop alerts
   - `Light Link` (T2): Unlocks consciousness projection for all non-hostile vanilla mobs
   - `Remote Interact` (T2): Gaze interaction plus up to 6 bound containers/GUI blocks linked via the Neural Link Connector and accessed from the Inventory screen's Remote Terminal tab within signal range
-  - `Consciousness Stealth` (T2): Detaches consciousness for scouting and marking hazards/hostiles, then replays the path back to the body
+  - `Consciousness Stealth` (T3): Detaches consciousness for scouting and marking hazards/hostiles, then replays the path back to the body
   - `Assault Hijack` (T3): Unlocks hijacking of Iron Golems, Creepers, and non-boss hostile mobs across the Overworld, Nether, Raids, and Deep Dark
   - `Projectile Tracking` (T3): Auto-locks targets in a 45° cone while holding ranged weapons for homing projectiles
 - **Support Blocks & Tools**: Neural Charger (Redstone/Amethyst fueling with hopper & comparator support) and Neural Link Connector (Sneak + Right-Click to bind/unbind containers & GUI blocks, with right-click renaming in the Remote Terminal)
@@ -124,8 +124,8 @@
 .\gradlew.bat clean test build
 
 # Outputs:
-#   fabric/build/libs/neurolink-fabric-1.20.1-1.1.0.jar
-#   forge/build/libs/neurolink-forge-1.20.1-1.1.0.jar
+#   fabric/build/libs/neurolink-fabric-1.20.1-1.1.1.jar
+#   forge/build/libs/neurolink-forge-1.20.1-1.1.1.jar
 
 # Launch dev client or dedicated server
 .\gradlew.bat :fabric:runClient
