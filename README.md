@@ -65,8 +65,8 @@
 .\gradlew.bat :forge:build
 
 # 产物路径
-#   fabric/build/libs/neurolink-fabric-1.20.1-1.1.1.jar
-#   forge/build/libs/neurolink-forge-1.20.1-1.1.1.jar
+#   fabric/build/libs/neurolink-fabric-1.20.1-1.1.2.jar
+#   forge/build/libs/neurolink-forge-1.20.1-1.1.2.jar
 
 # 启动开发客户端 / 专用服务器
 .\gradlew.bat :fabric:runClient
@@ -124,8 +124,8 @@
 .\gradlew.bat clean test build
 
 # Outputs:
-#   fabric/build/libs/neurolink-fabric-1.20.1-1.1.1.jar
-#   forge/build/libs/neurolink-forge-1.20.1-1.1.1.jar
+#   fabric/build/libs/neurolink-fabric-1.20.1-1.1.2.jar
+#   forge/build/libs/neurolink-forge-1.20.1-1.1.2.jar
 
 # Launch dev client or dedicated server
 .\gradlew.bat :fabric:runClient

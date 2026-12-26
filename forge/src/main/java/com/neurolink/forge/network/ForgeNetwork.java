@@ -199,8 +199,9 @@ public final class ForgeNetwork {
         }
 
         public static MobNeuralSyncPacket decode(FriendlyByteBuf buf) {
+            int entityId = buf.readVarInt();
             CompoundTag tag = buf.readNbt();
-            return new MobNeuralSyncPacket(buf.readVarInt(), tag != null ? tag : new CompoundTag());
+            return new MobNeuralSyncPacket(entityId, tag != null ? tag : new CompoundTag());
         }
 
         public static void handle(MobNeuralSyncPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {

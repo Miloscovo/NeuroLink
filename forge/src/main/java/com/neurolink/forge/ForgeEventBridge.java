@@ -28,6 +28,7 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
 
 /**
@@ -85,7 +86,6 @@ public final class ForgeEventBridge {
         forgeBus.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player && player.getServer() != null) {
                 ForgeNetwork.syncPlayerNeural(player);
-                NeuroLinkMod.onPlayerJoinSync(player);
                 NeuralProjectionManager.onPlayerJoin(player);
                 TelekineticOperationManager.onPlayerJoin(player);
                 ProjectileTrackingManager.onPlayerJoin(player, player.getServer());
@@ -130,7 +130,10 @@ public final class ForgeEventBridge {
             }
         });
 
-        forgeBus.addListener((LivingDeathEvent event) -> {
+        forgeBus.addListener(EventPriority.LOWEST, (LivingDeathEvent event) -> {
+            if (event.getEntity().level().isClientSide) {
+                return;
+            }
             var entity = event.getEntity();
             ConsciousnessStealthManager.onLivingDeath(entity);
             NeuralProjectionManager.onLivingDeath(entity);
